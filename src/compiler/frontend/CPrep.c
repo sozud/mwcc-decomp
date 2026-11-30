@@ -6880,7 +6880,7 @@ all_done:
     }
 
 #if MWCCPSP
-    extern void COS_FileMakeSpec(CWFileSpec * spec, const char* path); // 0x439800
+    extern int COS_FileMakeSpec(CWFileSpec * spec, const char* path); // 0x439800
 
     // 3.0.1: a #line file name only renames the current file
     static void prepline(void) {
@@ -6937,6 +6937,81 @@ all_done:
             CPrep_PreprocessDumpFileInfo(FALSE);
         }
     }
+#elif MWCC_CORE
+#if MWCC_CORE == MWCC_CORE_B52
+extern void COS_FileMakeSpec(CWFileSpec* spec, const char* path); // b52 0x42D850
+#else
+extern void COS_FileMakeFSSpec(FSSpec* spec, ConstStringPtr name); // b69 0x4418B0
+extern unsigned char* CTool_CtoPstr(char* cstr);
+#endif
+
+// the PS2 builds before 3.0.1 (b69 0x4402E0, 011126 0x440540, 2.3.3 0x4446C0,
+// b52 0x441FB0): as 3.0.1, a #line file name only renames the current file,
+// with no search for it
+static void prepline(void) {
+    short t;
+    short len;
+    char buf[256];
+
+    cprep_hasprepline = TRUE;
+    if (!notendofline()) {
+        CPrep_Error(ERR_UNEXPECTED_END_LINE);
+        return;
+    }
+
+    if (plex() != TK_INTCONST) {
+        CPrep_Error(ERR_PREPROCESSOR_SYNTAX_ERROR);
+        skipendofline();
+        return;
+    }
+
+    linenumber = CInt64_GetULong(&tkintconst) - 1;
+    if (!notendofline()) {
+        return;
+    }
+
+    if (prepnextchar() != '"') {
+        CPrep_Error(ERR_PREPROCESSOR_SYNTAX_ERROR);
+        skipendofline();
+        return;
+    }
+
+    len = 0;
+    while ((t = prepnextchar()) != '"') {
+        if (!t) {
+            break;
+        }
+        if (len > 252) {
+            CPrep_Error(ERR_STRING_TOO_LONG);
+            skipendofline();
+            return;
+        }
+        buf[len] = t;
+        len++;
+    }
+    buf[len] = 0;
+
+#if MWCC_CORE == MWCC_CORE_B52
+    // b52 inlines CPrep_GetSourceFilePath and names files by path
+    if (!filestack[filesp]->nameNode) {
+        filestack[filesp]->nameNode = CTool_GetPathName(&filestack[filesp]->textfile, NULL);
+    }
+    COS_FileMakeSpec(&filestack[filesp]->textfile, buf);
+#else
+    CTool_CtoPstr(buf);
+#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 keeps no name in the file info
+    filestack[filesp]->nameNode = CPrep_GetSourceFilePath(filestack[filesp]);
+#endif
+    COS_FileMakeFSSpec(&filestack[filesp]->textfile, (StringPtr)buf);
+#endif
+    goendofline();
+
+#if MWCC_CORE != MWCC_CORE_B233
+    if (preprocessing_only && !copts.simple_prepdump) {
+        CPrep_PreprocessDumpFileInfo(FALSE);
+    }
+#endif
+}
 #else
 static void prepline(void) {
     short t;

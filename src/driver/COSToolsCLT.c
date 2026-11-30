@@ -18,6 +18,7 @@
 #include "driver/oslib.h"
 #include "driver/TextUtils.h"
 #if MWCCPSP
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 #endif
@@ -519,6 +520,106 @@ int COS_FileReadAt(COSFileRef refNum, SInt32 pos, void* buffer, SInt32 count) {
     return err;
 }
 
+// 0x439710 (PS2 0x439510): a path in Windows form: "//c/dir" is "c:\dir", a
+// drive letter is upper case, '/' is '\'. dst NULL converts in place
+static int COS_FileFixPath(const char* src, char* dst) {
+    const char* s;
+    char* d;
+    char c;
+
+    if (strlen(src) > 260) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    if (!dst) {
+        dst = (char*)src;
+    }
+    s = src;
+    d = dst;
+    c = src[0];
+    if (c == '/' && src[1] == '/' && isalpha(src[2]) && (src[3] == '/' || src[3] == 0)) {
+        dst[0] = src[2];
+        dst[1] = ':';
+        d += 2;
+        s += 3;
+    } else if (isalpha(c) && src[1] == ':') {
+        dst[0] = c & ~0x20;
+        dst[1] = ':';
+        d += 2;
+        s += 2;
+    }
+    for (; *s; s++) {
+        *d++ = *s == '/' ? '\\' : *s;
+    }
+    *d = 0;
+    return 0;
+}
+
+// 0x439800 (PS2 0x439600): the spec for a path (a #line file name). A name
+// ending in '.' keeps it (GetFullPathName drops it); a directory gets a
+// trailing '\'
+int COS_FileMakeSpec(COSFileSpec* spec, const char* path) {
+    char fixed[260];
+    char full[260];
+    char* filepart;
+    char* name;
+    char* end;
+    DWORD attr;
+    int len;
+    int n;
+    int err;
+
+    spec->path[0] = 0;
+    if ((err = COS_FileFixPath(path, fixed))) {
+        return err;
+    }
+    if (!GetFullPathNameA(fixed, 260, full, &filepart)) {
+        return GetLastError();
+    }
+    end = full + strlen(full) - 1;
+
+    // the original looks for '\' in the path as given, not the fixed one
+    name = strrchr(path, '\\');
+    name = name ? name + 1 : (char*)path;
+    if (strcmp(name, "..") && strcmp(name, ".") && name[strlen(name) - 1] == '.' && *end != '.') {
+        *++end = '.';
+        end[1] = 0;
+    }
+
+    attr = GetFileAttributesA(full);
+    if (attr == (DWORD)-1) {
+        err = GetLastError();
+        if (err && err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND) {
+            return err;
+        }
+    } else if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+        filepart = NULL;
+    }
+    if (!filepart) {
+        filepart = end + 1;
+        if (filepart[-1] == '.') {
+            filepart--;
+        }
+        if (filepart[-1] != '\\') {
+            *filepart++ = '\\';
+            *filepart = 0;
+        }
+    }
+
+    len = filepart - full;
+    if ((unsigned int)len >= 260) {
+        spec->path[0] = 0;
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    memcpy(spec->path, full, len);
+    spec->path[len] = 0;
+    n = strlen(filepart);
+    if (n >= 256) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    memcpy(spec->path + len, filepart, n + 1);
+    return 0;
+}
+
 // 0x4394F0
 void COS_p2cstrcpy(char* dst, ConstStringPtr src) {
     int len = src[0];
@@ -643,6 +744,39 @@ const char* COS_GetFileName(const char* path) {
         }
     }
     return p ? p + 1 : path;
+}
+#endif
+#endif
+
+#if MWCC_CORE && !MWCCPSP
+#include <string.h>
+#include "driver/StringUtils.h"
+#if MWCC_CORE == MWCC_CORE_B52
+// b52 0x42D850 (3.0.1's COS_FileMakeSpec): the spec for a #line file name.
+// b52's specs are paths; natively they are FSSpecs, made as b69 makes them
+void COS_FileMakeSpec(FSSpec* spec, const char* path) {
+    OSSpec oss;
+
+    if (OS_MakeSpec(path, &oss, NULL) || OS_OSSpec_To_FSSpec(&oss, spec)) {
+        spec->vRefNum = 0;
+        spec->parID = 0;
+        c2pstrcpy(spec->name, path);
+    }
+}
+#else
+// b69 0x4418B0 (011126 0x441B10, 2.3.3 0x445CE0): the spec for a #line file
+// name; a name that makes no spec is kept as it is, with no volume or folder
+void COS_FileMakeFSSpec(FSSpec* spec, ConstStringPtr name) {
+    OSSpec oss;
+    char path[256];
+
+    memcpy(path, name + 1, name[0]);
+    path[name[0]] = 0;
+    if (OS_MakeSpec(path, &oss, NULL) || OS_OSSpec_To_FSSpec(&oss, spec)) {
+        spec->vRefNum = 0;
+        spec->parID = 0;
+        c2pstrcpy(spec->name, path);
+    }
 }
 #endif
 #endif
