@@ -1,0 +1,160 @@
+name: Regressions
+
+# What a change must not break, measured against the commit it replaces (a pull request's base, a
+# push's previous commit; a new branch's parent):
+#
+#   exact     tools/exact/exact.py on the base and on the change, one compiler per job: every
+#             function that matched the original byte for byte must still match
+#             (tools/exact/compare.py). exact.yml only measures, on its own branch.
+#   difftest  each native PS2 compiler built from the base and from the change compiles the tests
+#             and this repository's sources (tools/mwccpsp/difftest.py --quick); where the two
+#             differ, the original under wibo decides between a fix and a regression. build.yml
+#             does this for PSP only, and tests only b210 against its original.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: regressions-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+jobs:
+  exact:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [mwccpsp, mwccps2, b52, b69, b119, b198, b233]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Install Python packages
+        run: uv sync --locked
+
+      - name: Get the original and wibo
+        run: |
+          case "${{ matrix.compiler }}" in
+            mwccpsp)
+              mkdir -p orig/PSP_3_0_1
+              curl -fsSL -o mwccpsp_219.tar.gz \
+                https://github.com/Xeeynamo/sotn-decomp/releases/download/cc1-psx-26/mwccpsp_219.tar.gz
+              echo "62ec4faa807ad5afaefa7c92de6423505072c321fad13c071c2f640e9820b5c8  mwccpsp_219.tar.gz" | sha256sum -c
+              tar -xzf mwccpsp_219.tar.gz -C orig/PSP_3_0_1
+              ;;
+            mwccps2) python3 tools/mwccps2/get_orig.py ;;
+            *) python3 "tools/mwccps2/${{ matrix.compiler }}/get_orig.py" ;;
+          esac
+          python3 tools/download_tool.py wibo build/tools/wibo
+
+      # CodeWarrior 9.2, Pro 6, Pro 5.3 and Pro 5, and the discs' MSL/runtime (as exact.yml)
+      - name: Get the host compilers
+        run: |
+          curl -fsSL -o compilers.tar.gz https://github.com/sozud/mwcc-info/archive/refs/heads/compilers.tar.gz
+          mkdir -p build/mwcc-compilers
+          tar -xzf compilers.tar.gz -C build/mwcc-compilers --strip-components=1
+          (cd build/mwcc-compilers && sha256sum -c --quiet SHA256SUMS)
+
+      # units that compile CodeWarrior 9.2's own library sources read them from build/msl92 and
+      # build/runtime92
+      - name: Get the C library sources if a unit needs them
+        run: |
+          if grep -qs 'build/msl92\|build/runtime92' config/*/exact_units.json config/*/native/exact_units.json; then
+            python3 tools/download_tool.py msl92 build/msl92/.stamp
+            python3 tools/download_tool.py runtime92 build/runtime92/.stamp
+          fi
+
+      - name: Measure the base
+        run: |
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then BASE=$(git rev-parse HEAD^); fi
+          echo "base: $(git log -1 --oneline "$BASE")"
+          git worktree add --detach ../base "$BASE"
+          mkdir -p ../base/build
+          for d in orig build/tools build/mwcc-compilers build/msl92 build/runtime92; do
+            if [ -e "$d" ]; then ln -s "$PWD/$d" "../base/$d"; fi
+          done
+          cd ../base
+          if grep -q '"${{ matrix.compiler }}": {' tools/exact/exact.py; then
+            "$GITHUB_WORKSPACE/.venv/bin/python" tools/exact/exact.py -j 4 \
+              --compilers "$GITHUB_WORKSPACE/build/mwcc-compilers" "${{ matrix.compiler }}"
+          else
+            echo "the base has no ${{ matrix.compiler }}: nothing to compare"
+          fi
+
+      - name: Measure the change
+        run: |
+          .venv/bin/python tools/exact/exact.py -j 4 --compilers build/mwcc-compilers "${{ matrix.compiler }}"
+
+      - name: Every function that matched still matches
+        run: python3 tools/exact/compare.py ../base/build/exact build/exact "${{ matrix.compiler }}"
+
+      - name: Keep both results
+        if: always()
+        run: |
+          mkdir -p build/exact-results/base build/exact-results/change
+          cp ../base/build/exact/${{ matrix.compiler }}/match.csv build/exact-results/base/ 2>/dev/null || true
+          cp build/exact/${{ matrix.compiler }}/match.csv build/exact-results/change/ 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exact-${{ matrix.compiler }}
+          path: build/exact-results
+
+  difftest:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { build: b210, script: tools/mwccps2/native_ps2.py, dir: PS2_3_0_1, get: tools/mwccps2/get_orig.py }
+          - { build: b119, script: tools/mwccps2/b119/native_b119.py, dir: PS2_3_0_1_b119, get: tools/mwccps2/b119/get_orig.py }
+          - { build: b198, script: tools/mwccps2/b198/native_b198.py, dir: PS2_3_0_1_b198, get: tools/mwccps2/b198/get_orig.py }
+          - { build: b52, script: tools/mwccps2/b52/native_b52.py, dir: PS2_3_0_b52, get: tools/mwccps2/b52/get_orig.py }
+          - { build: b69, script: tools/mwccps2/b69/native_b69.py, dir: PS2_3_0_3_b69, get: tools/mwccps2/b69/get_orig.py }
+          - { build: b011126, script: tools/mwccps2/b011126/native_b011126.py, dir: PS2_3_0_011126, get: tools/mwccps2/b011126/get_orig.py }
+          # 2.3.3's native also reads b145's tables, which b52's get_orig.py fetches
+          - { build: b233, script: tools/mwccps2/b233/native_b233.py, dir: PS2_2_3_3, get: tools/mwccps2/b233/get_orig.py tools/mwccps2/b52/get_orig.py }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Get the original and wibo
+        run: |
+          for g in ${{ matrix.get }}; do python3 "$g"; done
+          python3 tools/download_tool.py wibo build/tools/wibo
+
+      - name: Build the base and the change
+        run: |
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then BASE=$(git rev-parse HEAD^); fi
+          echo "base: $(git log -1 --oneline "$BASE")"
+          git worktree add --detach ../base "$BASE"
+          mkdir -p ../base/build
+          ln -s "$PWD/orig" ../base/orig
+          ln -s "$PWD/build/tools" ../base/build/tools
+          if [ -f "../base/${{ matrix.script }}" ]; then
+            (cd ../base && python3 "${{ matrix.script }}" -j 4)
+          else
+            echo "the base has no ${{ matrix.build }} native: nothing to compare"
+          fi
+          python3 "${{ matrix.script }}" -j 4
+
+      - name: Compare
+        run: |
+          base=../base/build/${{ matrix.dir }}/native/x86_64/mwccps2
+          if [ ! -x "$base" ]; then exit 0; fi
+          python3 tools/mwccpsp/difftest.py -j 4 --quick --a "$base" \
+            --b "build/${{ matrix.dir }}/native/x86_64/mwccps2" \
+            --orig "build/tools/wibo orig/${{ matrix.dir }}/mwccps2.exe"
