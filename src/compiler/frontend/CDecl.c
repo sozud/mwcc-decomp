@@ -290,7 +290,7 @@ Boolean IsCompleteType(Type* type) {
 #endif
 #if MWCCPSP
 extern void func_00500E90(void* list); // walks the list (0x500ED0 per entry)
-extern TemplClass* CTemplTool_GetTemplClass(TypeClass* tclass);
+extern TemplClass* CTemplTool_GetTemplClass(const TypeClass* tclass);
 #endif
 
 Boolean CanAllocObject(Type* type) {
@@ -1956,7 +1956,6 @@ static void CDecl_FuncRedeclCheck(Object* obj, DeclInfo* declinfo, Boolean isNew
 }
 
 #if MWCCPSP
-extern Boolean oldstylecompatible(FuncArg* arg);
 extern void func_004E0C30(
     TypeFunc* a, UInt32* aqual, TypeFunc* b, UInt32* bqual
 ); // exception specs (3.0.1)
@@ -1985,8 +1984,10 @@ static inline void CDecl_AddThisPointerArgumentInline(TypeFunc* tfunc, TypeClass
 // 0x4C08F0: is a C redeclaration of a function the same function? An
 // old-style definition with parameter names matches a prototype with the
 // same number of (promotion-compatible) parameters. Name not known.
-static Boolean CDecl_IsSameCFunction(TypeFunc* a, TypeFunc* b, FuncArg* names, Boolean hasNames) {
-    FuncArg* args;
+static Boolean CDecl_IsSameCFunction(
+    const TypeFunc* a, const TypeFunc* b, const FuncArg* names, Boolean hasNames
+) {
+    const FuncArg* args;
 
     if (!IS_TYPE_FUNC(b) || !IS_TYPE_FUNC(a)) {
         return FALSE;
@@ -2015,7 +2016,7 @@ static Boolean CDecl_IsSameCFunction(TypeFunc* a, TypeFunc* b, FuncArg* names, B
             if (names) {
                 return FALSE;
             }
-            return oldstylecompatible(b->args);
+            break;
         }
         if (!names) {
             return FALSE;
@@ -2023,6 +2024,7 @@ static Boolean CDecl_IsSameCFunction(TypeFunc* a, TypeFunc* b, FuncArg* names, B
         args = args->next;
         names = names->next;
     }
+    return oldstylecompatible(b->args);
 }
 
 #endif
@@ -2678,7 +2680,11 @@ static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean 
             isMember = TRUE;
         }
     } else {
+#if MWCCPSP
+        if (declinfo->nspace != NULL) {
+#else
         if (declinfo->nspace) {
+#endif
             CError_Error(ERR_NAME_NOT_BEEN_DECLARED_NAMESPACE_CLASS);
         }
         if (IS_TYPE_CLASS(declinfo->thetype) && TYPE_CLASS(declinfo->thetype)->sominfo) {
@@ -5553,7 +5559,11 @@ static ObjMemberVar* CDecl_InstanceDataDeclarator(
 
 Boolean CDecl_CheckCtorIntegrity(FuncArg* args, TypeClass* tclass) {
     if (args && args->type == TYPE(tclass)) {
+#if MWCCPSP
+        if (!args->next || args->next->dexpr || args->next->is_deferred) {
+#else
         if (!args->next || args->next->dexpr) {
+#endif
             args->type = &stvoid;
             return FALSE;
         }
@@ -6048,8 +6058,8 @@ after_various_things:
 }
 
 static VClassList* AddVBaseToList(TypeClass* tclass, TypeClass* baseclass) {
-    VClassList* scan;
     VClassList* vbase;
+    VClassList* scan;
 
     for (vbase = tclass->vbases; vbase; vbase = vbase->next) {
         if (vbase->base == baseclass) {
@@ -6092,7 +6102,7 @@ void CDecl_MakeVBaseList(TypeClass* tclass) {
     for (base = tclass->bases, offset = tclass->size; base; base = base->next) {
 #endif
         for (vbase = base->base->vbases; vbase; vbase = vbase->next) {
-            if ((new_vbase = AddVBaseToList(tclass, vbase->base))) {
+            if ((new_vbase = AddVBaseToList(tclass, vbase->base)) != NULL) {
                 new_vbase->offset = offset + CMach_MemberAlignValue(TYPE(vbase->base), offset);
                 offset = new_vbase->offset + vbase->base->size;
             }
@@ -6108,6 +6118,12 @@ void CDecl_MakeVBaseList(TypeClass* tclass) {
 Boolean CDecl_CheckNewBase(TypeClass* tclass, TypeClass* baseclass, Boolean is_virtual) {
     ClassList* scan;
 
+#if MWCCPSP
+    if (baseclass->mode == CLASS_MODE_UNION) {
+        CError_Warning(0x131);
+    }
+
+#endif
     if (tclass == baseclass) {
         CError_Error(ERR_ILLEGAL_STRUCT_UNION_ENUM_CLASS_DEFINITION);
         return FALSE;
@@ -6371,7 +6387,7 @@ static void CDecl_AddDefaultConstructor(ClassLayout* decle, TypeClass* tclass) {
     ObjMemberVar* ivar;
     Boolean has_ctor;
 
-    if (CClass_Constructor(tclass)) {
+    if (CClass_Constructor(tclass) != NULL) {
         CDecl_AddDefArgConstructor(tclass);
         return;
     }
@@ -6442,7 +6458,7 @@ static void CDecl_AddDefaultCopyConstructor(ClassLayout* decle, TypeClass* tclas
     Boolean is_const;
     FuncArg* arg;
 
-    if (CClass_CopyConstructor(tclass)) {
+    if (CClass_CopyConstructor(tclass) != NULL) {
         return;
     }
 
@@ -6450,7 +6466,7 @@ static void CDecl_AddDefaultCopyConstructor(ClassLayout* decle, TypeClass* tclas
     is_const = TRUE;
     has_copyctor = FALSE;
 
-    if (CClass_Constructor(tclass)) {
+    if (CClass_Constructor(tclass) != NULL) {
         has_copyctor = TRUE;
     }
     if ((tclass->flags & CLASS_HAS_VBASES) || decle->has_vtable) {
@@ -6603,7 +6619,7 @@ static void CDecl_AddDefaultDestructor(ClassLayout* decle, TypeClass* tclass) {
     Boolean is_virtual;
     DeclInfo declinfo;
 
-    if (CClass_Destructor(tclass)) {
+    if (CClass_Destructor(tclass) != NULL) {
         return;
     }
 
@@ -6645,6 +6661,10 @@ static void CDecl_AddDefaultDestructor(ClassLayout* decle, TypeClass* tclass) {
     }
 }
 
+#if MWCCPS2
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 160
+#endif
 static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBase** objbuf) {
     SInt32 index;
     SInt32 i;
@@ -6683,13 +6703,31 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
         if ((i = TYPE_METHOD(obj->type)->vtbl_index) > 0) {
             --i;
             CError_ASSERT(6432, i < decle->lex_order_count && !objbuf[i]);
+#if MWCCPS2
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 170
+#endif
             objbuf[i] = OBJ_BASE(obj);
             index++;
+#if MWCCPS2
+            if (obj->datatype != DVFUNC) {
+                if (!TYPE_METHOD(obj->type)->is_static &&
+                    CClass_OverridesBaseMember(tclass, obj->name, obj)) {
+                    if (copts.warn_no_explicit_virtual) {
+                        CError_Warning(ERR_OVERRIDE_WITHOUT_VIRTUAL, obj);
+                    }
+                    CDecl_MakeFunctionVirtual(tclass, obj);
+                }
+            } else {
+                CClass_OverridesBaseMember(tclass, obj->name, obj);
+            }
+#else
             if (obj->datatype != DVFUNC &&
                 !TYPE_METHOD(obj->type)->is_static &&
                 CClass_OverridesBaseMember(tclass, obj->name, obj)) {
                 CDecl_MakeFunctionVirtual(tclass, obj);
             }
+#endif
 
             if (obj->datatype == DVFUNC) {
                 decle->has_vtable = TRUE;
@@ -6714,7 +6752,11 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
         }
     }
 
+#if MWCCPS2
+    if (tclass->action == CLASS_ACTION_NONE) {
+#else
     if (!tclass->action) {
+#endif
         for (i = 0; i < decle->lex_order_count; i++) {
             Object* method = OBJECT(objbuf[i]);
             if (method &&
@@ -6728,9 +6770,15 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
         }
     }
 
+#if MWCCPS2
+    if (tclass->sominfo == NULL) {
+        for (i = 0, ivar = tclass->ivars; i < decle->lex_order_count; i++) {
+            if (objbuf[i] == NULL) {
+#else
     if (!tclass->sominfo) {
         for (i = 0, ivar = tclass->ivars; i < decle->lex_order_count; i++) {
             if (!objbuf[i]) {
+#endif
                 CError_ASSERT(6518, ivar);
                 objbuf[i] = OBJ_BASE(ivar);
                 ivar = ivar->next;
@@ -6742,19 +6790,32 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
 
     CError_ASSERT(6527, index == decle->lex_order_count);
 }
+#if MWCCPS2
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
+#endif
 
 void CDecl_CompleteClass(ClassLayout* decle, TypeClass* tclass) {
+#if MWCCPS2
+    TypeClass* baseclass;
+    ClassList* base;
+#else
     ClassList* base;
     TypeClass* baseclass;
+#endif
     ObjBase* buf[32];
 
     for (base = tclass->bases; base; base = base->next) {
+#if MWCCPS2
+        if ((baseclass = base->base)->vtable != NULL) {
+#else
         if ((baseclass = base->base)->vtable) {
+#endif
             decle->has_vtable = TRUE;
         }
     }
 
-    if (!tclass->sominfo) {
+    if (tclass->sominfo == NULL) {
         CDecl_AddDefaultDestructor(decle, tclass);
         CDecl_AddDefaultAssignmentOperator(decle, tclass);
         CDecl_AddDefaultConstructor(decle, tclass);
@@ -6770,11 +6831,22 @@ void CDecl_CompleteClass(ClassLayout* decle, TypeClass* tclass) {
         CSOM_ClassComplete(tclass);
     }
 
+#if MWCCPS2
+    if ((tclass->flags & CLASS_IS_TEMPL_INST) &&
+        !CTemplTool_GetTemplClassInst(tclass)->is_specialized) {
+        CTemplTool_GetTemplClassInst(tclass)->theclass.action = CLASS_ACTION_NONE;
+    }
+#else
     if ((tclass->flags & CLASS_IS_TEMPL_INST) && !TEMPL_CLASS_INST(tclass)->is_specialized) {
         tclass->action = CLASS_ACTION_NONE;
     }
+#endif
 
+#if MWCCPS2
+    if (tclass->action == CLASS_ACTION_NONE) {
+#else
     if (!tclass->action) {
+#endif
         CClass_MakeStaticActionClass(tclass);
     }
     CClass_ClassDefaultFuncAction(tclass);

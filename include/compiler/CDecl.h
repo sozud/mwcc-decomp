@@ -25,7 +25,7 @@ extern "C" {
 typedef struct DeclAccessCheck {
     struct DeclAccessCheck* next;
     BClassList* path;
-    void* unk08; // NameResult.unk1C
+    void* unk08; // NameResult.memberclass
     HashNameNode* name;
     UInt8 access;
 } DeclAccessCheck;

@@ -163,7 +163,12 @@ static SInt32 cprec_offset;
 static SInt32 cprec_zero_offset;
 static void* cprec_buffer;
 static void* cprec_rawbuffer;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP
+typedef SInt32 CPrecError;
+#else
+typedef OSErr CPrecError;
+#endif
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
 static SInt32 cprec_ioerror; // 4 bytes in b52 (read and written as a dword)
 #else
 static OSErr cprec_ioerror;
@@ -193,7 +198,7 @@ static ObjCMethod* CPrec_GetObjCMethodPatch(ObjCMethod* meth);
 static ObjCProtocolList* CPrec_GetObjCProtocolListPatch(ObjCProtocolList* lst);
 static TemplArg* CPrec_GetTemplateArgPatch(TemplArg* arg);
 static NameSpaceObjectList* CPrec_GetNameSpaceObjectListPatch(NameSpaceObjectList* nsol);
-static OSErr CPrec_FlushBufferCheck(void);
+static CPrecError CPrec_FlushBufferCheck(void);
 
 void SetupPrecompiler(Boolean isPrecompiling) {
     cprec_refnum = 0;
@@ -295,10 +300,6 @@ static AddrPatch* CPrec_NewAddrPatch(void* addr, void* value) {
     return patch;
 }
 
-#if MWCCPS2
-extern TypeIntegral ps2_int128_5E5EF4; // 0x5E5EF4 in b210
-#endif
-
 static void CPrec_SetupBuiltInArray(void) {
     int filled;
     int total;
@@ -383,7 +384,7 @@ static void CPrec_SetupBuiltInArray(void) {
         REG_BUILTIN(&stvectorpixel);
         REG_BUILTIN(&stvec2x32float);
 #if MWCCPS2
-        REG_BUILTIN(&ps2_int128_5E5EF4); // the PS2 compilers' 16-byte integer type
+        REG_BUILTIN(&stint128); // the PS2 compilers' 16-byte integer type
 #endif
 
         if (counting) {
@@ -4234,7 +4235,7 @@ static void CPrec_GenerateTokenStreamPatches(void) {
     CPrec_AppendWord32(0);
 }
 
-static OSErr CPrec_CompressWrite(const char* data, SInt32 size) {
+static CPrecError CPrec_CompressWrite(const char* data, SInt32 size) {
     char buf[2048 + 256];
 #if MWCCPS2
     int err; // mwccps2 b210 tests COS_FileWrite's whole int result
@@ -4295,8 +4296,8 @@ static OSErr CPrec_CompressWrite(const char* data, SInt32 size) {
     return noErr;
 }
 
-static OSErr CPrec_FlushRawBuffer(void) {
-    OSErr err;
+static CPrecError CPrec_FlushRawBuffer(void) {
+    CPrecError err;
 
     if (cprec_dowrite) {
         CPrec_AppendAlign();
@@ -4312,8 +4313,8 @@ static OSErr CPrec_FlushRawBuffer(void) {
     }
 }
 
-static OSErr CPrec_FlushBufferCheck(void) {
-    OSErr err;
+static CPrecError CPrec_FlushBufferCheck(void) {
+    CPrecError err;
 
     if (cprec_glist.size > flushmax) {
         flushmax = cprec_glist.size;
@@ -5190,13 +5191,12 @@ void PrecompilerRead(short refnum, void* buffer) {
 // 3.0.1's SetupPrecompiler (0x4F85E0, no argument): clears four of the
 // precompiler's globals (which of 2.4.7's they are is not settled beyond the
 // file handle and the global list)
-extern void* data_006041A0;
 extern void* data_006041D0;
 
 void func_004F85E0(void) {
     cprec_refnum = 0;
     cprec_glist.data = NULL;
     data_006041D0 = NULL;
-    data_006041A0 = NULL;
+    cprec_ioerror = noErr;
 }
 #endif

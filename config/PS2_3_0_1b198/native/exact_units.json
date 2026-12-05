@@ -113,7 +113,9 @@
    "-Isrc/compiler/backend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -542,7 +544,9 @@
    "-Isrc/compiler/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -565,7 +569,9 @@
    "-Isrc/compiler/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -588,7 +594,9 @@
    "-Isrc/compiler/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -598,6 +606,8 @@
    "-O4,p",
    "-inline",
    "auto",
+   "-opt",
+   "noschedule",
    "-sym",
    "on",
    "-Cpp_exceptions",
@@ -611,7 +621,9 @@
    "-Isrc/compiler/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -634,7 +646,9 @@
    "-Isrc/compiler/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -680,7 +694,9 @@
    "-Isrc/compiler/frontend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -958,7 +974,9 @@
    "-Isrc/compiler/frontend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -1096,7 +1114,9 @@
    "-Isrc/compiler/frontend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -1510,10 +1530,11 @@
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
    "-DMWCCPSP=1",
-   "-Isrc/compiler/optimizer",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -1559,7 +1580,9 @@
    "-Isrc/compiler/optimizer",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -2130,6 +2153,8 @@
    "off",
    "-enum",
    "min",
+   "-strings",
+   "noreadonly",
    "-DMWCCPS2=1",
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
@@ -2160,7 +2185,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2200,6 +2227,8 @@
    "off",
    "-enum",
    "min",
+   "-strings",
+   "noreadonly",
    "-DMWCCPS2=1",
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
@@ -2248,6 +2277,8 @@
    "off",
    "-enum",
    "min",
+   "-strings",
+   "noreadonly",
    "-DMWCCPS2=1",
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
@@ -2292,6 +2323,8 @@
    "off",
    "-enum",
    "min",
+   "-strings",
+   "noreadonly",
    "-DMWCCPS2=1",
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
@@ -2346,7 +2379,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2370,7 +2405,9 @@
    "-Iinclude/libc",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2392,7 +2429,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2436,7 +2475,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2462,7 +2503,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2488,7 +2531,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2532,7 +2577,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2556,7 +2603,9 @@
    "-Iinclude/libc",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2578,7 +2627,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2600,7 +2651,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2622,7 +2675,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2667,7 +2722,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2784,7 +2841,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2899,7 +2958,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2921,7 +2982,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -2990,7 +3053,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3015,7 +3080,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3103,7 +3170,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3148,7 +3217,9 @@
    "-Iinclude",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3162,6 +3233,8 @@
    "off",
    "-enum",
    "min",
+   "-strings",
+   "noreadonly",
    "-DMWCCPS2=1",
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
@@ -3216,7 +3289,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3265,7 +3340,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3290,7 +3367,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3315,7 +3394,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3340,7 +3421,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3365,7 +3448,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3387,7 +3472,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3433,7 +3520,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3479,7 +3568,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3503,7 +3594,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3525,7 +3618,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3574,7 +3669,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3599,7 +3696,9 @@
    "-Isrc/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3650,6 +3749,1106 @@
   ]
  },
  {
+  "path": "src/msl/ThreadLocalData.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-strings",
+   "noreadonly",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/abort_exit.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/alloc_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-strings",
+   "noreadonly",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/ansi_files.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/ansifp_x86.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-strings",
+   "noreadonly",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/arith.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "off",
+   "-flag",
+   "avoid_ebp",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/assert.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-strings",
+   "noreadonly",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/bsearch.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "off",
+   "-flag",
+   "avoid_ebp",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/buffer_io_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/ctype.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "off",
+   "-flag",
+   "avoid_ebp",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/direct_io_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/extras.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Src",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/file_io.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/file_io_win32_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/file_pos_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/mbstring.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "off",
+   "-flag",
+   "avoid_ebp",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/mem.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/misc_io.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "off",
+   "-flag",
+   "avoid_ebp",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/pool_alloc_win32_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/printf_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-strings",
+   "noreadonly",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/qsort_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "off",
+   "-flag",
+   "avoid_ebp",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/scanf.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/setjmp_x86.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/signal.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/signal_win32.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/startup_win32.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/string.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-opt",
+   "nointrinsics",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-strings",
+   "noreadonly",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/strtoul.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/sysenv_win32.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/time_g.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/time_win32.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/msl/wchar_io.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "off",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
   "path": "src/psp/driver/cc-psp.c",
   "host": "cw92",
   "args": [
@@ -3667,7 +4866,9 @@
    "-Isrc/psp/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3688,7 +4889,9 @@
    "-Isrc/psp/driver",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -3723,6 +4926,8 @@
    "off",
    "-enum",
    "min",
+   "-strings",
+   "noreadonly",
    "-DMWCCPS2=1",
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
@@ -3847,12 +5052,58 @@
   ]
  },
  {
-  "path": "src/psp/optimizer/IroLoopInvariants.c",
+  "path": "src/psp/optimizer/IroLoopVector.c",
   "host": "cw92",
   "args": [
    "-O4,p",
    "-inline",
    "auto,deferred",
+   "-sym",
+   "on",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=198",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/optimizer",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/optimizer/IroLoopRotation.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "auto,deferred",
+   "-sym",
+   "on",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=198",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/optimizer",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/optimizer/IroLoopInvariants.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "noauto,deferred",
    "-sym",
    "on",
    "-Cpp_exceptions",
@@ -3875,7 +5126,7 @@
   "args": [
    "-O4,p",
    "-inline",
-   "auto,deferred",
+   "noauto,deferred",
    "-sym",
    "on",
    "-Cpp_exceptions",
@@ -3889,7 +5140,9 @@
    "-Isrc/psp/optimizer",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -3898,7 +5151,7 @@
   "args": [
    "-O4,p",
    "-inline",
-   "auto,deferred",
+   "noauto,deferred",
    "-sym",
    "on",
    "-Cpp_exceptions",
@@ -4054,29 +5307,6 @@
   ]
  },
  {
-  "path": "src/psp/empty.c",
-  "host": "cw92",
-  "args": [
-   "-O4,p",
-   "-inline",
-   "auto",
-   "-sym",
-   "off",
-   "-Cpp_exceptions",
-   "off",
-   "-enum",
-   "min",
-   "-DMWCCPS2=1",
-   "-DMWCCPS2_BUILD=198",
-   "-DVERSION=4",
-   "-DMWCCPSP=1",
-   "-Isrc/psp",
-   "-Iinclude",
-   "-i-",
-   "-Iinclude/libc"
-  ]
- },
- {
   "path": "src/psp/frontend/FEInterface.c",
   "host": "cw92",
   "args": [
@@ -4094,6 +5324,29 @@
    "-DVERSION=4",
    "-DMWCCPSP=1",
    "-Isrc/psp/frontend",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/backend/RegListQueries.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "auto",
+   "-sym",
+   "off",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=198",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
    "-Iinclude/libc"
@@ -4376,7 +5629,7 @@
   ]
  },
  {
-  "path": "src/psp/driver/PluginSpecs.c",
+  "path": "src/psp/driver/CLPluginAPI.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -4388,6 +5641,8 @@
    "off",
    "-enum",
    "min",
+   "-strings",
+   "noreadonly",
    "-DMWCCPS2=1",
    "-DMWCCPS2_BUILD=198",
    "-DVERSION=4",
@@ -4606,7 +5861,7 @@
   ]
  },
  {
-  "path": "src/psp/backend/DIVbyCnst.c",
+  "path": "src/psp/backend/DeadCodeElimination.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -4626,6 +5881,31 @@
    "-Iinclude",
    "-i-",
    "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/backend/DIVbyCnst.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "auto",
+   "-sym",
+   "off",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=198",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/backend",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -4740,7 +6020,9 @@
    "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -4786,7 +6068,9 @@
    "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
@@ -4841,7 +6125,7 @@
   "args": [
    "-O4,p",
    "-inline",
-   "auto",
+   "noauto",
    "-sym",
    "off",
    "-Cpp_exceptions",
@@ -4970,7 +6254,9 @@
    "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -5112,29 +6398,6 @@
   ]
  },
  {
-  "path": "src/psp/backend/Operands.c",
-  "host": "cw92",
-  "args": [
-   "-O4,p",
-   "-inline",
-   "auto",
-   "-sym",
-   "off",
-   "-Cpp_exceptions",
-   "off",
-   "-enum",
-   "min",
-   "-DMWCCPS2=1",
-   "-DMWCCPS2_BUILD=198",
-   "-DVERSION=4",
-   "-DMWCCPSP=1",
-   "-Isrc/psp/backend",
-   "-Iinclude",
-   "-i-",
-   "-Iinclude/libc"
-  ]
- },
- {
   "path": "src/psp/backend/OperandsA.c",
   "host": "cw92",
   "args": [
@@ -5158,7 +6421,7 @@
   ]
  },
  {
-  "path": "src/psp/backend/OperandsB.c",
+  "path": "src/psp/backend/Operands.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -5209,6 +6472,31 @@
   "args": [
    "-O4,p",
    "-inline",
+   "auto,deferred",
+   "-sym",
+   "off",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=198",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/backend",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
+  ]
+ },
+ {
+  "path": "src/psp/backend/PCodeUtilities.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
    "auto",
    "-sym",
    "off",
@@ -5223,11 +6511,13 @@
    "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "pool,noreadonly"
   ]
  },
  {
-  "path": "src/psp/backend/PCodeUtilities.c",
+  "path": "src/psp/backend/PCodeListing.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -5499,7 +6789,9 @@
    "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
-   "-Iinclude/libc"
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
   ]
  },
  {
@@ -5508,7 +6800,7 @@
   "args": [
    "-O4,p",
    "-inline",
-   "auto",
+   "noauto",
    "-sym",
    "off",
    "-Cpp_exceptions",
@@ -5545,6 +6837,361 @@
    "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/ExceptionX86.cpp",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/runtime92/Runtime",
+   "-Ibuild/msl92/MSL/MSL_C++/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/LongLongx86.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-I$LIB/runtime",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/NMWException.cpp",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-I$LIB/runtime",
+   "-Ibuild/msl92/MSL/MSL_C++/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/exchand.cpp",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/runtime92/Runtime",
+   "-Ibuild/msl92/MSL/MSL_C++/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/excrtl.cpp",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/runtime92/Runtime",
+   "-Ibuild/msl92/MSL/MSL_C++/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/globdest.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/runtime92/Runtime",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/maincrt.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/runtime92/Runtime",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/runinit.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/runtime92/Runtime",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/runtime/setupargs.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-lang",
+   "c99",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-DMWCCPS2_BUILD=198",
+   "-Iinclude",
+   "-i-",
+   "-Ibuild/runtime92/Runtime",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
+   "-Iinclude/libc",
+   "-strings",
+   "noreadonly"
+  ]
+ },
+ {
+  "path": "src/runtime/stackall.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-Cpp_exceptions",
+   "on",
+   "-inline",
+   "noauto",
+   "-flag",
+   "avoid_ebp",
+   "-enum",
+   "min",
+   "-sym",
+   "on",
+   "-align",
+   "8",
+   "-Iinclude",
+   "-i-",
+   "-I$LIB/runtime",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Common/Src",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_X86",
+   "-Ibuild/msl92/MSL/MSL_C/MSL_Win32/Src",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Common/Include",
+   "-Ibuild/msl92/MSL/MSL_Extras/MSL_Win32/Include",
+   "-I$LIB/msl/extra",
+   "-I$LIB/msl/win32sdk",
+   "-I$LIB/msl/win32sdk/sys",
+   "-Iinclude/msl/win32",
    "-Iinclude/libc"
   ]
  }

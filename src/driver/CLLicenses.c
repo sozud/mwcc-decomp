@@ -123,15 +123,57 @@ SInt32 License_Checkout(
     const char* featureName, const char* licenseVersion, int autoCheckin, char* errorBuf
 ) {
     OSSpec alternatePath;
+#if MWCCPSP
+    char licensePath[260];
+#else
     char licensePath[256];
+#endif
     LPCODE_HANDLE codeHandle;
     LP_HANDLE* licenseHandle;
     int result;
     int status;
+#if MWCCPSP
+    Boolean hasLicensePath;
+#else
     char* environmentPath;
+#endif
 
     result = 0;
     licenseHandle = NULL;
+#if MWCCPSP
+    hasLicensePath = FALSE;
+
+    licensePath[0] = 0;
+    if (licenseFile != NULL) {
+        strncpy(licensePath, licenseFile, sizeof(licensePath) - 1);
+        hasLicensePath = TRUE;
+    }
+    if (!hasLicensePath) {
+        if (getenv("LM_LICENSE_FILE") != NULL) {
+            licensePath[0] = 0;
+            hasLicensePath = TRUE;
+        }
+    }
+    if (!hasLicensePath) {
+        OS_PathSpecToString(&clState.programSpec.path, licensePath, sizeof(licensePath));
+        strcat(licensePath, "license.dat");
+        if (OS_MakeFileSpec(licensePath, &alternatePath) == 0 && OS_Status(&alternatePath) == 0) {
+            hasLicensePath = TRUE;
+        } else if (OS_ResolveLink(&clState.programSpec, &alternatePath) == 0) {
+            OS_PathSpecToString(&alternatePath.path, licensePath, sizeof(licensePath));
+            if (strlen(licensePath) + strlen("license.dat") < sizeof(licensePath)) {
+                strcat(licensePath, "license.dat");
+                hasLicensePath = TRUE;
+            }
+        }
+    }
+    if (!hasLicensePath) {
+        strcpy(licensePath, "license.dat");
+        if (OS_MakeFileSpec(licensePath, &alternatePath) == 0 && OS_Status(&alternatePath) == 0) {
+            hasLicensePath = TRUE;
+        }
+    }
+#else
 
     licensePath[0] = 0;
     if (licenseFile != NULL) {
@@ -171,6 +213,7 @@ SInt32 License_Checkout(
     if (licensePath[0] == 0) {
         strcpy(licensePath, "license.dat");
     }
+#endif
     if (vendorcode == NULL) {
         vendorcode = xmalloc(NULL, sizeof(VENDORCODE));
 #if MWCCPSP // FlexLM 8.4 vendor code
@@ -204,7 +247,17 @@ SInt32 License_Checkout(
     codeHandle.code = vendorcode;
     codeHandle.vendor = "metrowks";
     status = lp_checkout(
-        &codeHandle, 0x101, featureName, licenseVersion, 1, licensePath, &licenseHandle
+        &codeHandle,
+        0x101,
+        featureName,
+        licenseVersion,
+        1,
+#if MWCCPSP
+        hasLicensePath ? licensePath : NULL,
+#else
+        licensePath,
+#endif
+        &licenseHandle
     );
     strcpy(errorBuf, "No failure");
     if (status == 0) {

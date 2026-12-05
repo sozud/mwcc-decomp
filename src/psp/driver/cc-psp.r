@@ -334,6 +334,22 @@ static const char *STR10000[] = {
     "relocatable expression must not be negativeunsupported option: %uunsupported pragma: %usize of type is too large (maximum %i bytes)",
     NULL
 };
+static const char *STR10100[] = {
+    "### Error: Compilation aborted at end of file ###",
+    "Save precompiled header as...",
+    "### Error while creating precompiled headerfile (OSErr %ld) ###",
+    "### Error while writing precompiled headerfile (OSErr %ld) ### ",
+    "internal compiler error (report to <cw_bug@metrowerks.com>)\nwhile executing in file '%s' line: %ld\n(compiling '%s' in '%s')",
+    "ran out of registers--turn on Global Optimization for this function",
+    "### Error: Out of memory ###",
+    "### User break detected ###",
+    "### Error: Cannot open main file ###",
+    "Analyzing symbol table...",
+    "Writing precompiled header file...",
+    "Running instrumenter...",
+    "Recompiling instrumented code...",
+    NULL
+};
 static const char *STR10001[] = {
     "This is a macro instruction, but Macro instructions are disallowed here",
     "Macro instruction uses AT register, but this has been disallowed here",
@@ -349,22 +365,6 @@ static const char *STR10001[] = {
     "internal compiler error: too big a jump",
     "internal compiler error: macro not expanded",
     "internal compiler error: unexpected condition",
-    NULL
-};
-static const char *STR10100[] = {
-    "### Error: Compilation aborted at end of file ###",
-    "Save precompiled header as...",
-    "### Error while creating precompiled headerfile (OSErr %ld) ###",
-    "### Error while writing precompiled headerfile (OSErr %ld) ### ",
-    "internal compiler error (report to <cw_bug@metrowerks.com>)\nwhile executing in file '%s' line: %ld\n(compiling '%s' in '%s')",
-    "ran out of registers--turn on Global Optimization for this function",
-    "### Error: Out of memory ###",
-    "### User break detected ###",
-    "### Error: Cannot open main file ###",
-    "Analyzing symbol table...",
-    "Writing precompiled header file...",
-    "Running instrumenter...",
-    "Recompiling instrumented code...",
     NULL
 };
 static const char *STR13000[] = {

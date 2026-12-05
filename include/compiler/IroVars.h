@@ -65,6 +65,9 @@ extern void IRO_DecomposeAddressExpression(IROLinear* linear, IROAddrRecord* rec
 extern void IRO_DecomposeAddressExpression_Cheap(IROLinear* linear);
 extern VarRecord* IRO_FindAssigned(IROLinear* linear);
 extern void IRO_GetKills(IROLinear* linear);
+#if MWCCPSP
+extern void func_0056A2E0(IROLinear* linear, Boolean isEntry);
+#endif
 extern void IRO_CheckInit(void);
 extern void IRO_RewriteBitFieldTemps(void);
 extern void IRO_ScalarizeClassDataMembers(void);
@@ -151,6 +154,9 @@ extern void IRO_DecomposeAddressExpression(IROLinear* linear, IROAddrRecord* rec
 extern void IRO_DecomposeAddressExpression_Cheap(IROLinear* linear);
 extern VarRecord* IRO_FindAssigned(IROLinear* linear);
 extern void IRO_GetKills(IROLinear* linear);
+#if MWCCPSP
+extern void func_0056A2E0(IROLinear* linear, Boolean isEntry);
+#endif
 extern void IRO_CheckInit(void);
 extern void IRO_RewriteBitFieldTemps(void);
 extern void IRO_ScalarizeClassDataMembers(void);

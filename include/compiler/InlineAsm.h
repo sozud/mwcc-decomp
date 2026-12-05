@@ -208,6 +208,7 @@ extern void InlineAsm_UnpackAsmStatement(
     Statement* stmt, CLabel** labelArray, Boolean inlineCopy, void* data, SInt32 size
 );
 extern void InlineAsm_CheckLocalUsage(Statement* stmt);
+extern char* InlineAsm_DumpStatement(const Statement* stmt);
 extern CLabel* InlineAsm_GetReferencedLabel(Statement* stmt);
 extern CLabel* InlineAsm_GetReferencedLabel2(Statement* stmt);
 extern Object* InlineAsm_GetObjectOffset(void* p, SInt32 index, SInt32* offset);

@@ -11,8 +11,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#if !MWCCPSP
 static SInt32 pp_text_depth;
 static char* pp_text_start;
+#endif
 
 void CPrep_PreprocessDumpNewLine(void) {
     if (copts.line_prepdump && pplist.data && filesp >= 0) {
@@ -215,6 +217,7 @@ static void CPrep_DumpString(UInt8* str, short len) {
     }
 }
 
+#if !MWCCPSP
 void CPrep_PreprocessDumpDirective(char* directive, char* name) {
     if (!copts.line_prepdump && nlflag && pplist.size > 0) {
         AppendGListName(&pplist, "\r\n");
@@ -233,6 +236,7 @@ void CPrep_PreprocessDumpDirectiveEnd(void) {
         AppendGListData(&pplist, pp_text_start, pos - pp_text_start);
     }
 }
+#endif
 
 #if MWCCPS2 // b210/b198 (0x4D39A0): pplist set up by the caller; spaces between tokens that
 // would run together; asm blocks keep the comment options

@@ -376,7 +376,10 @@ struct Object {
         struct {
             VarInfo* info;
             SInt32 uid;
-#if MWCCPSP
+#if MWCCPS2
+            SInt32 offset; // +0x30
+            struct Object* realObj; // +0x34
+#elif MWCCPSP
             union {
                 struct Object* realObj;
                 SInt32 offset; // 3.0.1: a local's frame offset (0x4A4530)

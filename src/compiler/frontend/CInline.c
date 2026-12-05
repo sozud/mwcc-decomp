@@ -157,7 +157,7 @@ static ENode* CInline_FoldConst(ENode* expr);
 static ENode* CInline_CopyNodes(ENode* node);
 static SInt32 CInline_EstimateSizeOfFunc(CI_FuncData* funcdata, SInt32 size, SInt32 level);
 static ENode* CInline_SerializeExpr(ENode* expr);
-static void CInline_AddFRefList_InlineFunc(CI_FuncData* data);
+static void CInline_AddFRefList_InlineFunc(const CI_FuncData* data);
 
 void CInline_Init(void) {
     cinline_exportlist = NULL;
@@ -1532,7 +1532,7 @@ static EMemberInfo* CInline_CopyEMemberInfo(EMemberInfo* mi) {
 
 #if MWCCPS2
 // b210 helpers outside CInline.c (CInit.c 0x513400, CExpr.c 0x5247D0)
-extern void ps2_InlineStringObject_513400(ENode* expr);
+extern void func_00504E90(ENode* expr);
 extern void* ps2_tdecopy_5247D0(void* list);
 extern NameSpaceObjectList* CScope_CopyNameSpaceObjectList(
     NameSpaceObjectList* list, Boolean global
@@ -1680,7 +1680,7 @@ static ENode* CInline_CopyNodes(ENode* node) {
                 if (copy->data.string.inlineid &&
                     enode_copymode == CopyModePack &&
                     cscope_currentfunc) {
-                    ps2_InlineStringObject_513400(copy);
+                    func_00504E90(copy);
                 }
                 break;
 
@@ -6447,7 +6447,7 @@ static CI_Switch* CInline_PackSwitch(Statement* start, Statement* stmt) {
     SwitchCase* swcase;
     CI_DepCase* dep;
     short numcases;
-    int count;
+    short count;
     CI_Switch* packed;
 
     info = (SwitchInfo*)stmt->label;
@@ -6467,10 +6467,10 @@ static CI_Switch* CInline_PackSwitch(Statement* start, Statement* stmt) {
     packed->defaultlabelID = CInline_GetStatementNumber(start, info->defaultlabel->stmt);
     packed->exprtype = info->exprtype;
 
-    for (swcase = info->cases, count = 0; swcase; swcase = swcase->next, count++) {
-        packed->cases[count].labelID = CInline_GetStatementNumber(start, swcase->label->stmt);
-        packed->cases[count].u.c.min = swcase->min;
-        packed->cases[count].u.c.max = swcase->max;
+    for (swcase = info->cases, numcases = 0; swcase; swcase = swcase->next, numcases++) {
+        packed->cases[numcases].labelID = CInline_GetStatementNumber(start, swcase->label->stmt);
+        packed->cases[numcases].u.c.min = swcase->min;
+        packed->cases[numcases].u.c.max = swcase->max;
     }
 
     for (dep = info->depcases, numcases = packed->numcases; dep; dep = dep->next, numcases++) {
@@ -7534,7 +7534,7 @@ static void CInline_AddFRefList_Statement(Statement* stmt) {
 #define CError_B52_SHIFT (0)
 #endif
 
-static void CInline_AddFRefList_InlineFunc(CI_FuncData* data) {
+static void CInline_AddFRefList_InlineFunc(const CI_FuncData* data) {
     short i;
     ExceptionAction* exc;
 
@@ -8108,17 +8108,21 @@ static void CInline_GenerateInlineFunc(CI_Action* action) {
             );
         } else {
             memclrw(&di, sizeof(di));
-            if (!action->u.inlinefunc.tclass) {
-                CFunc_ParseFuncDef(object, &di, NULL, FALSE, FALSE, NULL);
-            } else if ((inst = CInline_FindNestedTemplInst(action->u.inlinefunc.tclass))) {
-                func_004E4E60(
-                    object,
-                    CTemplTool_GetTemplClassInst(TYPE_CLASS(inst)),
-                    action->unk8,
-                    action->u.inlinefunc.tclass
-                );
+            if (action->u.inlinefunc.tclass) {
+                if ((inst = CInline_FindNestedTemplInst(action->u.inlinefunc.tclass))) {
+                    func_004E4E60(
+                        object,
+                        CTemplTool_GetTemplClassInst(TYPE_CLASS(inst)),
+                        action->unk8,
+                        action->u.inlinefunc.tclass
+                    );
+                } else {
+                    CFunc_ParseFuncDef(
+                        object, &di, action->u.inlinefunc.tclass, FALSE, FALSE, NULL
+                    );
+                }
             } else {
-                CFunc_ParseFuncDef(object, &di, action->u.inlinefunc.tclass, FALSE, FALSE, NULL);
+                CFunc_ParseFuncDef(object, &di, NULL, FALSE, FALSE, NULL);
             }
         }
     }
@@ -8216,7 +8220,11 @@ Boolean CInline_GenerateDeferredFuncs(void) {
     struct CInlineBackendOptions saveOptions;
 
     if (!anyerrors) {
-        if ((action = cinline_actionlist)) {
+#if MWCCPSP
+        if ((action = cinline_actionlist) != NULL) {
+#else
+            if ((action = cinline_actionlist)) {
+#endif
             cinline_actionlist = cinline_actionlist->next;
             cinline_gendeps = TRUE;
 

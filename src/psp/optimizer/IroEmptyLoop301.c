@@ -41,14 +41,10 @@ static inline Boolean NeedsFinalStore(IRONaturalLoop* loop, IROLoopInd301* ind) 
     return TRUE;
 }
 
-extern IROLinear* func_00588A10(
-    IRONaturalLoop* loop, IROLoopInd301* ind
-); // IroLoop.c: the start value
 extern IROLinear* func_00585DC0(
     IROLinear* a, ENodeType op, IROLinear* b, IROList* list
 ); // IroLoop.c
 extern void func_00587120(IROList* list); // IroLoop.c: fold a detached list
-extern Type* func_0055A650(Type* type); // IroAggregateAssignment.c
 extern Boolean func_0055A3F0(IROLinear* conv); // IroTypeConv.c
 
 // 0x584020: the induction's value after the loop, from the loop's trip
@@ -236,7 +232,7 @@ Boolean func_0058D870(IRONaturalLoop* loop) {
     IROLinear* nd;
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
-        if (Bv_IsBitSetFn(node->index, loop->nodes)) {
+        if (Bv_IsBitSet(node->index, loop->nodes)) {
             nd = node->first;
             if (nd) {
                 for (;;) {
@@ -466,10 +462,13 @@ Boolean func_0058D780(IRONaturalLoop* loop) {
     }
     func_00587270(loop);
     if (loop->flags & LP301_FORM_UNRECOGNIZABLE) {
-        tailTest = FALSE;
-        headerTest = FALSE;
+        headerTest = tailTest = FALSE;
     } else {
-        headerTest = loop->x10 == loop->header && loop->x10 != loop->x20;
+        if (loop->x10 == loop->header && loop->x10 != loop->x20) {
+            headerTest = TRUE;
+        } else {
+            headerTest = FALSE;
+        }
         tailTest = !headerTest;
     }
     if (!tailTest && !headerTest) {

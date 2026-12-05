@@ -65,8 +65,8 @@ enum {
 };
 
 Boolean data_00608C78; // the web has only definite, linear definitions and exact uses
-IROUse301* data_00608C7C; // the web's uses (through x2C)
-IRODef301* data_00608C80; // the web's definitions (through x30)
+IROUse301* data_00608C7C;
+IRODef301* data_00608C80;
 BitVector* data_00608C84; // the uses of no variable
 BitVector* data_00608C88; // the uses not yet in a web
 BitVector* data_00608C8C; // the variable's definitions not yet in a web
@@ -75,14 +75,6 @@ IndirectRecord301* data_00608C94; // the records
 
 #define FirstRecord data_00608C94
 #define LastRecord data_00608C90
-
-// 3.0.1 chains the web through def->x30 and use->x2C (32-bit fields no
-// other pass reads); a table by record index keeps the same order and holds
-// 64-bit pointers
-static IRODef301** WebDefNext;
-static IROUse301** WebUseNext;
-#define DEF_WEBNEXT(def) WebDefNext[(def)->index]
-#define USE_WEBNEXT(use) WebUseNext[(use)->index]
 
 #define VAR_DEFS(var) (*(IRODef301**)&(var)->defs)
 #define VAR_USES(var) (*(IROUse301**)&(var)->uses)
@@ -127,8 +119,6 @@ Boolean func_0057FAA0(void) {
         return FALSE;
     }
 
-    WebDefNext = IRO_malloc((data_00624664 + 1) * sizeof(IRODef301*));
-    WebUseNext = IRO_malloc((data_006242F4 + 1) * sizeof(IROUse301*));
     Bv_AllocVector(&data_00608C8C, data_00624664);
     Bv_AllocVector(&data_00608C88, data_006242F4);
     Bv_AllocVector(&data_00608C84, data_006242F4);
@@ -179,10 +169,6 @@ Boolean func_0057FAA0(void) {
         var = var->next;
     }
 
-    IRO_free(WebDefNext);
-    WebDefNext = NULL;
-    IRO_free(WebUseNext);
-    WebUseNext = NULL;
     IRO_CheckForUserBreak();
     return TRUE;
 }
@@ -290,7 +276,7 @@ void func_0057FD30(VarRecord* webvar) {
     LastRecord = NULL;
     entryDef = FALSE;
 
-    for (def = data_00608C80; def; def = DEF_WEBNEXT(def)) {
+    for (def = data_00608C80; def; def = def->webnext) {
         nd = def->linear;
         if (!nd) {
             entryDef = TRUE;
@@ -309,7 +295,7 @@ void func_0057FD30(VarRecord* webvar) {
         }
     }
 
-    for (use = data_00608C7C; use; use = USE_WEBNEXT(use)) {
+    for (use = data_00608C7C; use; use = use->webnext) {
         nd = use->linear;
         father = nd;
         do {
@@ -361,7 +347,7 @@ void func_005801A0(IRODef301* def, int depth) {
     IROUse301* use;
     IROLinear* assigned;
 
-    DEF_WEBNEXT(def) = data_00608C80;
+    def->webnext = data_00608C80;
     data_00608C80 = def;
     Bv_ClearBit(def->index, data_00608C8C);
     if (data_00608C78) {
@@ -370,22 +356,20 @@ void func_005801A0(IRODef301* def, int depth) {
         }
     }
 
-    if (!def->useCount && !def->linear) {
-        return;
-    }
-
-    use = data_006242B8;
-    if (def->linear && IRO_IsAssignment(def->linear)) {
-        assigned = func_00558810(def->linear, NULL);
-    } else {
-        assigned = NULL;
-    }
-    for (; use; use = use->globalnext) {
-        if (Bv_IsBitSet(use->index, data_00608C88)) {
-            if (Bv_IsBitSet(def->index, use->reachingDefs) ||
-                def->linear == use->linear ||
-                assigned == use->linear) {
-                func_005802F0(use, depth + 1);
+    if (def->useCount || def->linear) {
+        use = data_006242B8;
+        if (def->linear && IRO_IsAssignment(def->linear)) {
+            assigned = func_00558810(def->linear, NULL);
+        } else {
+            assigned = NULL;
+        }
+        for (; use; use = use->globalnext) {
+            if (Bv_IsBitSet(use->index, data_00608C88)) {
+                if (Bv_IsBitSet(def->index, use->reachingDefs) ||
+                    def->linear == use->linear ||
+                    assigned == use->linear) {
+                    func_005802F0(use, depth + 1);
+                }
             }
         }
     }
@@ -396,7 +380,7 @@ void func_005802F0(IROUse301* use, int depth) {
     IRODef301* def;
     IRODef301* other;
 
-    USE_WEBNEXT(use) = data_00608C7C;
+    use->webnext = data_00608C7C;
     data_00608C7C = use;
     Bv_ClearBit(use->index, data_00608C88);
     if (data_00608C78) {
@@ -405,24 +389,22 @@ void func_005802F0(IROUse301* use, int depth) {
         }
     }
 
-    if (!use->var) {
-        return;
-    }
-
-    for (def = VAR_DEFS(use->var); def; def = def->varnext) {
-        if (!Bv_IsBitSet(def->index, data_00608C8C)) {
-            continue;
-        }
-        if (Bv_IsBitSet(def->index, use->reachingDefs) ||
-            def->linear == use->linear ||
-            (def->linear &&
-             IRO_IsAssignment(def->linear) &&
-             func_00558810(def->linear, NULL) == use->linear)) {
-            func_005801A0(def, depth + 1);
-            if (def->linear) {
-                for (other = def->linear->x24.aggDefs; other; other = other->linearnext) {
-                    if (other != def && Bv_IsBitSet(other->index, data_00608C8C)) {
-                        func_005801A0(other, depth + 1);
+    if (use->var) {
+        for (def = VAR_DEFS(use->var); def; def = def->varnext) {
+            if (!Bv_IsBitSet(def->index, data_00608C8C)) {
+                continue;
+            }
+            if (Bv_IsBitSet(def->index, use->reachingDefs) ||
+                def->linear == use->linear ||
+                (def->linear &&
+                 IRO_IsAssignment(def->linear) &&
+                 func_00558810(def->linear, NULL) == use->linear)) {
+                func_005801A0(def, depth + 1);
+                if (def->linear) {
+                    for (other = def->linear->x24.aggDefs; other; other = other->linearnext) {
+                        if (other != def && Bv_IsBitSet(other->index, data_00608C8C)) {
+                            func_005801A0(other, depth + 1);
+                        }
                     }
                 }
             }

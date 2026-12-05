@@ -179,7 +179,10 @@ typedef enum PAMemoryBlockKind {
     PAMEMORYBLOCKKIND_LOCALVAR,
     PAMEMORYBLOCKKIND_HEAPBLOCK,
     PAMEMORYBLOCKKIND_INT,
-    PAMEMORYBLOCKKIND_OTHER
+    PAMEMORYBLOCKKIND_OTHER,
+#if MWCCPS2 && !MWCC_CORE
+    PAMEMORYBLOCKKIND_LABEL
+#endif
 } PAMemoryBlockKind;
 
 struct PAMemoryBlock {
@@ -190,6 +193,9 @@ struct PAMemoryBlock {
         PAHeapBlock* heapblock;
         CInt64 intval;
         void* other;
+#if MWCCPS2 && !MWCC_CORE
+        ENode* label;
+#endif
     } u;
 };
 
@@ -292,6 +298,9 @@ HEADER_INLINE void ObjectSet_RemoveAll(ObjectSet* procList);
 HEADER_INLINE void ExtendedParamSet_RemoveAll(ExtendedParamSet* epList);
 HEADER_INLINE void LocationSet_Copy(LocationSet* dest, LocationSet* src);
 HEADER_INLINE Boolean LocationSet_IsUnknown(LocationSet* ls);
+HEADER_INLINE void LocationSet_InitUnknown(
+    LocationSet* ls, Type* rtype, PAMemoryBlock* restriction, LocationSet* bitfieldOf
+);
 HEADER_INLINE void LocationSetSet_RemoveAll(LocationSetSet* lss);
 HEADER_INLINE void LocationSetSet_AddSet(LocationSetSet* dest, LocationSetSet* src);
 HEADER_INLINE void ParamMappingFunction_RemoveAll(ParamMappingFunction* pmf);
@@ -570,7 +579,7 @@ HEADER_INLINE void ObjectSet_SimpleAdd(ObjectSet* procList, Object* proc) {
     IRO_ASSERT(574, procList != NULL);
     IRO_ASSERT(575, proc != NULL);
 
-    if (procList->proc) {
+    if (procList->proc != NULL) {
         newProcList = ObjectSet_New();
         ObjectSet_Init(newProcList);
         newProcList->proc = procList->proc;
@@ -868,7 +877,7 @@ HEADER_INLINE void ExtendedParamSet_SimpleAdd(ExtendedParamSet* epList, Extended
     IRO_ASSERT(1056, epList != NULL);
     IRO_ASSERT(1057, ep != NULL);
 
-    if (epList->ep) {
+    if (epList->ep != NULL) {
         ExtendedParamSet* newSet = ExtendedParamSet_New();
         ExtendedParamSet_Init(newSet);
         newSet->ep = epList->ep;
@@ -1056,7 +1065,7 @@ HEADER_INLINE void PAMemoryBlock_Init(PAMemoryBlock* mb, PAMemoryBlockKind kind,
             break;
         case PAMEMORYBLOCKKIND_OTHER:
 #if MWCCPS2 && !MWCC_CORE
-        case PAMEMORYBLOCKKIND_OTHER + 1: // mwccps2 (b198, b210): one more kind, kept like OTHER
+        case PAMEMORYBLOCKKIND_LABEL:
 #endif
             mb->u.other = thing;
             break;
@@ -1098,8 +1107,16 @@ HEADER_INLINE Boolean MemoryBlocks_Equal(PAMemoryBlock* mb1, PAMemoryBlock* mb2)
             return CInt64_Equal(mb1->u.intval, mb2->u.intval);
         case PAMEMORYBLOCKKIND_OTHER:
             return mb1->u.other == mb2->u.other;
+#if MWCCPS2 && !MWCC_CORE
+        case PAMEMORYBLOCKKIND_LABEL:
+            return mb1->u.label == mb2->u.label ||
+                mb1->u.label->data.label == mb2->u.label->data.label;
+        default:
+            CError_FATAL(1693);
+#else
         default:
             CError_FATAL(1684);
+#endif
             return FALSE;
     }
 }
@@ -1123,9 +1140,16 @@ HEADER_INLINE void* PAMemoryBlock_thing(PAMemoryBlock* mb) {
         case PAMEMORYBLOCKKIND_INT:
             return &mb->u.intval;
         case PAMEMORYBLOCKKIND_OTHER:
+#if MWCCPS2 && !MWCC_CORE
+        case PAMEMORYBLOCKKIND_LABEL:
+#endif
             return mb->u.other;
         default:
+#if MWCCPS2 && !MWCC_CORE
+            CError_FATAL(1729);
+#else
             CError_FATAL(1719);
+#endif
             return NULL;
     }
 }
@@ -1159,10 +1183,25 @@ HEADER_INLINE void LocationSet_InitKnown(
     IRO_ASSERT(1797, ls != stUnknownLs);
     IRO_ASSERT(1798, block != NULL);
     IRO_ASSERT(1799, rtype == NULL || rtype != NULL);
+#if MWCCPS2 && !MWCC_CORE
+    if (block->kind == PAMEMORYBLOCKKIND_INT) {
+        LocationSet_InitUnknown(ls, rtype, NULL, NULL);
+    } else {
+        ls->block = block;
+        ls->rtype = rtype;
+        ls->u.known.field = cint64_zero;
+        if (CInt64_IsZero(&field)) {
+            ls->u.known.stride = stride;
+        } else {
+            ls->u.known.stride = 1;
+        }
+    }
+#else
     ls->block = block;
     ls->rtype = rtype;
     ls->u.known.field = field;
     ls->u.known.stride = stride;
+#endif
 }
 
 HEADER_INLINE void LocationSet_InitUnknown(
@@ -1258,17 +1297,13 @@ LocationSets_Overlap(LocationSet* ls1, Type* rtype1, LocationSet* ls2, Type* rty
         CInt64 work;
         CInt64 longgcd;
 
-        if (rtype1) {
-            size1 = rtype1->size;
-        } else {
-            size1 = (UInt32)-1;
-        }
-
-        if (rtype2) {
-            size2 = rtype2->size;
-        } else {
-            size2 = (UInt32)-1;
-        }
+#if MWCCPS2 && !MWCC_CORE
+        size1 = rtype1 ? IRO_TypeSize(rtype1) : (UInt32)-1;
+        size2 = rtype2 ? IRO_TypeSize(rtype2) : (UInt32)-1;
+#else
+        size1 = rtype1 ? rtype1->size : (UInt32)-1;
+        size2 = rtype2 ? rtype2->size : (UInt32)-1;
+#endif
 
         if (ls1->u.known.stride == ls2->u.known.stride) {
             CInt64 longsize1;
@@ -1336,6 +1371,27 @@ HEADER_INLINE Boolean LocationSets_Equal(LocationSet* ls1, LocationSet* ls2) {
     IRO_ASSERT(2080, ls1 != NULL);
     IRO_ASSERT(2081, ls2 != NULL);
 
+#if MWCCPS2 && !MWCC_CORE
+    return (ls1 == ls2) ||
+        ((LocationSet_IsUnknown(ls1) && LocationSet_IsUnknown(ls2)) &&
+         (MemoryBlocks_Equal(ls1->u.unknown.restriction, ls2->u.unknown.restriction)) &&
+         ((ls1->u.unknown.bitfieldOf == ls2->u.unknown.bitfieldOf) ||
+          (ls1->u.unknown.bitfieldOf != NULL &&
+           ls2->u.unknown.bitfieldOf != NULL &&
+           LocationSets_Equal(ls1->u.unknown.bitfieldOf, ls2->u.unknown.bitfieldOf))) &&
+         (IRO_TypesEqual2(ls1->rtype, ls2->rtype) ||
+          (ls1->rtype != NULL &&
+           ls2->rtype != NULL &&
+           IRO_TypeSize(ls1->rtype) == IRO_TypeSize(ls2->rtype)))) ||
+        ((!LocationSet_IsUnknown(ls1) && !LocationSet_IsUnknown(ls2)) &&
+         (ls1->u.known.stride == ls2->u.known.stride) &&
+         (IRO_TypesEqual2(ls1->rtype, ls2->rtype) ||
+          (ls1->rtype != NULL &&
+           ls2->rtype != NULL &&
+           IRO_TypeSize(ls1->rtype) == IRO_TypeSize(ls2->rtype))) &&
+         CInt64_Equal(ls1->u.known.field, ls2->u.known.field) &&
+         MemoryBlocks_Equal(ls1->block, ls2->block));
+#else
     return (ls1 == ls2) ||
         ((LocationSet_IsUnknown(ls1) && LocationSet_IsUnknown(ls2)) &&
          (MemoryBlocks_Equal(ls1->u.unknown.restriction, ls2->u.unknown.restriction)) &&
@@ -1351,6 +1407,7 @@ HEADER_INLINE Boolean LocationSets_Equal(LocationSet* ls1, LocationSet* ls2) {
           (ls1->rtype != NULL && ls2->rtype != NULL && ls1->rtype->size == ls2->rtype->size)) &&
          CInt64_Equal(ls1->u.known.field, ls2->u.known.field) &&
          MemoryBlocks_Equal(ls1->block, ls2->block));
+#endif
 }
 
 HEADER_INLINE Boolean LocationSets_LookupCompatible(LocationSet* ls1, LocationSet* ls2) {
@@ -1683,7 +1740,7 @@ HEADER_INLINE void LocationSetSet_SimpleAdd(LocationSetSet* lss, LocationSet* ls
             LocationSet_Copy(ls2, ls);
         }
 
-        if (lss->loc) {
+        if (lss->loc != NULL) {
             LocationSetSet* lss2 = LocationSetSet_New();
             LocationSetSet_Init(lss2);
             lss2->loc = lss->loc;
@@ -1997,7 +2054,7 @@ HEADER_INLINE void ParamMappingFunction_Add(ParamMappingFunction* pmf, ParamMapp
     if (!existing) {
         existing = ParamMapping_New();
         ParamMapping_Copy(existing, mapping);
-        if (pmf->mapping) {
+        if (pmf->mapping != NULL) {
             ParamMappingFunction* newPMF = ParamMappingFunction_New();
             ParamMappingFunction_Init(newPMF);
             newPMF->mapping = pmf->mapping;
@@ -2383,7 +2440,12 @@ ShouldAddNewPointsToEntryToFunction(PointsToFunction* pointsToFunc, PointsToEntr
 
         loc2 = pointsToFunc->pte->loc;
 
+#if MWCCPS2 && !MWCC_CORE
+        otherNotPlainUnknown =
+            (unknown = LocationSetSet_FindFirst(pointsToFunc->pte->locs)) == NULL ||
+#else
         otherNotPlainUnknown = (unknown = LocationSetSet_FindFirst(locs2)) == NULL ||
+#endif
             !LocationSet_IsUnknown(unknown) ||
             LocationSet_bitfieldOf(unknown) ||
             LocationSet_restriction(unknown);
@@ -2877,7 +2939,7 @@ HEADER_INLINE void PTFList_SimpleAdd(PTFList* ptfList, PartialTransferFunction* 
     IRO_ASSERT(4511, ptfList != NULL);
     IRO_ASSERT(4512, ptf != NULL);
 
-    if (ptfList->ptf) {
+    if (ptfList->ptf != NULL) {
         PTFList* newList = PTFList_New();
         PTFList_Init(newList);
         newList->ptf = ptfList->ptf;
@@ -2943,14 +3005,6 @@ HEADER_INLINE void PTFList_RemoveAll(PTFList* ptfList) {
 }
 #if MWCCPS2 && !MWCC_CORE
 // b210 0x4D6350, 0x4D6360: type helpers (the PS2 b198 decompilation's)
-UInt32 IRO_TypeSize(Type* type) {
-    return type->size;
-}
-
-Boolean IRO_TypesEqual2(Type* first, Type* second) {
-    return first == second || IRO_TypesEqual(first, second);
-}
-
 // b210 0x4DDFA0..0x4DE610: region sets, kept ordered by kind (the PS2 b198 decompilation's
 // PARegion functions, taken as hints)
 typedef struct PARegion {

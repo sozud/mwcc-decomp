@@ -12,6 +12,9 @@
 #endif
 #include "compiler/common.h"
 #include "compiler/CInt64.h"
+#if MWCCPS2 && !MWCC_CORE
+#include "compiler/types.h"
+#endif
 #if MWCC_CORE == MWCC_CORE_B52
 #pragma pack(push, 2)
 #endif
@@ -52,6 +55,7 @@ extern Boolean DisableDueToAsm;
 extern Boolean LoopOptimizerRun;
 
 extern Object* IRO_IsVariable(IROLinear* linear);
+extern Boolean IRO_IsFunctionObject(Object* obj);
 // 2.3.3's IroUtil predicates return int (mov eax, 1 / xor eax, eax: IRO_IsIntConstant
 // 0x4B73F0, IRO_IsAssignment 0x4B7430, ...)
 #if MWCC_CORE == MWCC_CORE_B233
@@ -65,12 +69,17 @@ extern IRO_BOOL IRO_IsIntConstant(IROLinear* linear);
 extern IRO_BOOL IRO_IsFloatConstant(IROLinear* linear);
 extern IRO_BOOL IRO_IsAssignment(IROLinear* linear);
 extern Boolean IRO_TypesEqual(Type* a, Type* b);
+#if MWCCPS2 && !MWCC_CORE
+HEADER_INLINE UInt32 IRO_TypeSize(Type* type) {
+    return type->size;
+}
+
+HEADER_INLINE Boolean IRO_TypesEqual2(Type* first, Type* second) {
+    return first == second || IRO_TypesEqual(first, second);
+}
+#endif
 extern Type* IRO_UnsignedType(Type* type);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
 extern Type* IRO_SignedType(Type* type);
-#endif
-#endif
 extern Boolean IRO_is_CPtypeequal(Type* a, Type* b);
 extern Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b);
 extern CLabel* IRO_NewLabel(void);
@@ -155,7 +164,7 @@ typedef struct IROAddrRecord301 {
     IROElmList* misc; // +0x10
     int numInts; // +0x14
     IROElmList* ints; // +0x18
-    int unused; // +0x1C
+    IROElmList* unused; // +0x1C
 } IROAddrRecord301;
 typedef void* (*IROAllocFunc)(size_t size);
 extern void func_005513A0(IROAddrRecord301* rec, IROLinear* linear);
@@ -178,7 +187,7 @@ typedef struct IROAddrRecord301 {
     IROElmList* misc; // +0x10
     int numInts; // +0x14
     IROElmList* ints; // +0x18
-    int unused; // +0x1C
+    IROElmList* unused; // +0x1C
 } IROAddrRecord301;
 typedef void* (*IROAllocFunc)(size_t size);
 extern void func_005513A0(IROAddrRecord301* rec, IROLinear* linear);
@@ -257,6 +266,10 @@ extern Boolean (*IRO_IsAddressMultiplyHook)(IROLinear* linear);
 #endif
 extern void IRO_SetupForUserBreakChecking(void);
 extern void IRO_CheckForUserBreak(void);
+#if MWCCPSP
+extern Type* func_0055A650(Type* type);
+extern void IRO_MarkUnpromotableTypesLinear(void);
+#endif
 
 HEADER_INLINE CInt64 IRO_MakeULong(UInt32 i) {
     CInt64 val;

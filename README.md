@@ -74,7 +74,7 @@ names through `config/PS2_3_0_1/symbols.txt` and `config/PS2_3_0_1/addrmap.csv` 
 Every unit of the Persona 4 decompilation (1,008 C files, RenderWare at `-O4,p`) gives identical objects except
 `g_data.c`, which the original itself doesn't reproduce from its captured inputs.
 
-## mwccps2 build 198 (PS2 3.0.1 build 198, 2005-10-11)
+## mwccps2 build 198 (PS2 3.0.1 build 198, 2005-10-11: Sonic Riders: Zero Gravity)
 
 ```sh
 python3 tools/mwccps2/b198/get_orig.py      # orig/PS2_3_0_1_b198/, from decomp.me's public image, checked by digest
@@ -85,7 +85,7 @@ or `docker build -f tools/mwccps2/b198/Dockerfile -t mwccps2-b198 .`. The same s
 `-DMWCCPS2_BUILD=198`; `native_b198.py --gen` regenerates its data tables in `src/native/ps2/b198/`, and the build maps
 names through `config/PS2_3_0_1b198/native/` (generated from the research tree's b198 name map).
 
-Its corpus is every PS2 corpus above replayed through the original b198 (7,499 cases: Persona 4, Persona 3 FES,
+Sonic Riders: Zero Gravity (PS2) was built with b198. Its corpus is every PS2 corpus above replayed through the original b198 (7,499 cases: Persona 4, Persona 3 FES,
 Yakuza, Monster Hunter, Silent Hill 3, Yu-Gi-Oh! Duelists of the Roses). The native gives identical objects for 6,614.
 The other 885 depend on b198 reading memory it never initialised: 40 the original itself doesn't reproduce from one work
 directory to another, and 845 follow an operand's rclass/flags left over on the stack (`func_004C3C60` never writes
@@ -143,6 +143,24 @@ tree's 2.3.3 work (`tools/mwccps2/b233/`).
 Its corpus is the Duelists of the Roses decompilation plus the other PS2 corpora replayed through 2.3.3 (1,637
 cases). The cases the native can't match depend on memory 2.3.3 never initialises (`tools/mwccps2/b233/corpus-ub.txt`,
 `tools/mwccps2/b233/residue/`).
+
+The matching build checks b198's code against the original as a whole, the way the GameCube versions are checked:
+
+```sh
+python3 tools/mwccps2/b198/configure.py   # build.ninja and objdiff.json, in place of configure.py's
+ninja
+```
+
+It splits the original into one object per original source file (`config/PS2_3_0_1b198/splits.txt` and
+`symbols.txt`, with delink), compiles each unit this tree has with the command line `tools/exact` gives it, compares
+each with objdiff and checks where every relocation and case table points (`build/PS2_3_0_1b198/report.json`), then
+links the original back together, the units in `config/PS2_3_0_1b198/matching.txt` from their compiled objects, and
+checks it against its SHA-1. `tools/mwccps2/b198/names.py --write`, after `tools/exact/exact.py b198`, gives
+`symbols.txt` the names the sources use and the exact functions' lengths.
+
+b198's C library units (`src/msl/`) compile CodeWarrior 9.2's own library sources, as the GameCube versions compile
+their discs' library. The matching build fetches them; before running `tools/exact/exact.py b198` on its own, fetch
+them with `python3 tools/download_tool.py msl92 build/msl92/ok`.
 
 ## mwccps2 builds 69 and 52 (Silent Hill 3, Monster Hunter)
 

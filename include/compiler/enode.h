@@ -745,7 +745,7 @@ typedef enum TemplDepSubType {
 typedef struct EObjAccess {
     struct NameSpaceObjectList* list;
     struct TypeClass* tclass; // the class the name was found in
-    struct BClassList* path;
+    struct TypeClass* memberclass;
     TemplArg* templargs; // name<args>
     struct HashNameNode* name; // unqualified call: argument-dependent lookup
     ENode* expr; // the object expression (x.name, x->name)

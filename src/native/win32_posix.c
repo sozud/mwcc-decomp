@@ -10,6 +10,9 @@
 #define __declspec(x)
 #include "compiler/common.h"
 #include "compiler/win32.h"
+#if MWCCPSP
+#include "compiler/winreg.h"
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -948,6 +951,29 @@ UINT __stdcall GetSystemDirectoryA(LPSTR lpBuffer, UINT uSize) {
 UINT __stdcall GetWindowsDirectoryA(LPSTR lpBuffer, UINT uSize) {
     return (UINT)snprintf(lpBuffer, uSize, "/");
 }
+
+#if MWCCPSP
+LONG __stdcall RegOpenKeyExA(
+    HKEY hKey, LPCSTR lpSubKey, DWORD ulOptions, REGSAM samDesired, HKEY* phkResult
+) {
+    return ERROR_FILE_NOT_FOUND;
+}
+
+LONG __stdcall RegQueryValueExA(
+    HKEY hKey,
+    LPCSTR lpValueName,
+    LPDWORD lpReserved,
+    LPDWORD lpType,
+    LPBYTE lpData,
+    LPDWORD lpcbData
+) {
+    return ERROR_FILE_NOT_FOUND;
+}
+
+LONG __stdcall RegCloseKey(HKEY hKey) {
+    return ERROR_SUCCESS;
+}
+#endif
 
 // the Win32 calls src/host/ShiftJIS.c (the native sjiswrap: MWCC_SJIS=1) makes
 LPVOID __stdcall VirtualAlloc(

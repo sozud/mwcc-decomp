@@ -3,11 +3,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "psp/BE.h"
+#include "psp/DeadCodeElimination.h"
+#include "psp/PCodeUtilities.h"
+#include "compiler/Alias.h"
 #include "compiler/CError.h"
 #include "compiler/CParser.h"
 #include "compiler/CompilerTools.h"
 #include "compiler/CDecl.h"
 #include "driver/COSToolsCLT.h"
+#include "driver/CWPluginsPrivate.h"
 #include "compiler/objects.h"
 #include "compiler/types.h"
 #include <string.h>
@@ -15,6 +19,8 @@
 #include "compiler/enode.h"
 #include "compiler/CInt64.h"
 #include "compiler/CFunc.h"
+#include "compiler/CMachine.h"
+#include "compiler/COptimizer.h"
 #include "compiler/CMangler.h"
 #include "compiler/CodeGen.h"
 #include "compiler/RegisterInfo.h"
@@ -42,10 +48,8 @@ typedef struct UsedRegs {
     UInt32 fpregs; // +0x08: floating-point registers written
 } UsedRegs;
 
-extern HashNameNode* func_0049F6E0(Object* obj); // CMangler_GetLinkName
 extern void func_00436860(Object* func); // set up for a function
 extern void func_0046FA50(void); // start a labelled block
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern void BE_DumpPCode(char* name, char* label);
 extern void func_004AF700(Object* func);
 extern void func_0048AEF0(Object* func); // macro expansion B
@@ -64,7 +68,6 @@ extern void BE_RemoveCommonSubexpressions(int postcoloring);
 #define BE_CSE(arg) BE_RemoveCommonSubexpressions(arg)
 #endif
 extern void BE_LoopInvariants(Object* func);
-extern void func_004B35D0(Object* func);
 extern void func_004B3650(void);
 extern void func_004B5250(void* model); // scheduler setup
 extern void func_004B5210(void); // schedule
@@ -85,7 +88,6 @@ extern void ObjGen_GenerateMWCats(Object* func, SInt32 size);
 extern void* data_00625070; // current_statement
 extern SInt32 data_00624DEC;
 extern MPCodeBlock* data_00624C18; // the function's first labelled block
-extern SInt32 data_00625548;
 extern SInt32 data_0062525C;
 extern SInt32 data_006250A8;
 extern SInt32 data_006245C0;
@@ -98,7 +100,6 @@ extern char data_005D084C[]; // scheduler models
 extern char data_005D082C[];
 extern ObjCodeReloc* data_005E8B8C; // the function's relocations
 extern ObjCodeReloc* data_005E8B88; // ... and the last one
-extern struct Alias* data_00625358;
 extern SInt16 data_00625E3E;
 
 #define IS_SINGLE(t) \
@@ -204,7 +205,7 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
     }
 #endif
     rettype = TYPE_FUNC(func->type)->functype;
-    name = func_0049F6E0(func)->name;
+    name = CMangler_GetLinkName(func)->name;
     op = special ? MACRO_OP(0xA5) : MACRO_OP(0xA4);
     func_00436860(func);
     data_00625070 = NULL;
@@ -260,13 +261,13 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
 
     func_0046FA50();
     data_00624C18 = data_006246B4;
-    data_006246B4->unk20 = data_00625548;
+    data_006246B4->unk20 = symdeclend;
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
     if (BE_LISTING) {
-        BE_DumpPCode(func_0049F6E0(func)->name, "After code selection"); // b69 0x532814
+        BE_DumpPCode(CMangler_GetLinkName(func)->name, "After code selection"); // b69 0x532814
 #else
     if (copts.debuglisting) {
-        BE_DumpPCode(func_0049F6E0(func)->name, "AFTER CodeGen");
+        BE_DumpPCode(CMangler_GetLinkName(func)->name, "AFTER CodeGen");
 #endif
     }
 #if MWCC_CORE == MWCC_CORE_B233
@@ -903,19 +904,6 @@ void CodeGen_UpdateOptimizerOptions(void) {
     );
     void func_00435300(void);
 
-    // 0x4336B0, 0x4336C0: a bad register number, a bad token
-    __declspec(noinline) static int ps2_pragma_badregister(void) {
-        CPrep_Error(55);
-        skipendofline();
-        return 0;
-    }
-
-    __declspec(noinline) static int ps2_pragma_badtoken(void) {
-        CPrep_Error(6);
-        skipendofline();
-        return 0;
-    }
-
     // 0x433660: #pragma vu0_max_used_nvreg n (0..25)
     int ps2_pragma_vu0maxusednvreg(void) {
         SInt16 token;
@@ -932,13 +920,17 @@ void CodeGen_UpdateOptimizerOptions(void) {
         if (token == TK_INTCONST) {
             reg = tkintconst.lo;
             if (reg < 0 || reg > 25) {
-                return ps2_pragma_badregister();
+                CPrep_Error(55);
+                skipendofline();
+                return 0;
             }
             copts.function_align16 = reg;
             func_004621F0();
             return 1;
         }
-        return ps2_pragma_badtoken();
+        CPrep_Error(6);
+        skipendofline();
+        return 0;
     }
 
     // 0x4336D0: #pragma vu0_register_number n (0..32) | reset
@@ -953,29 +945,23 @@ void CodeGen_UpdateOptimizerOptions(void) {
             skipendofline();
             return 0;
         }
-        token = plex();
-        if (token == TK_INTCONST) {
+        if ((token = plex()) == TK_INTCONST) {
             reg = tkintconst.lo;
             if (reg < 0 || reg > 32) {
-                goto badregister;
+                CPrep_Error(55);
+                skipendofline();
+                return 0;
             }
             copts.vu0_register_number = reg;
             copts.enable_vu0_registers = TRUE;
             func_004621F0();
             return 1;
-        } else if (token == TK_IDENTIFIER) {
-            if (!strcmp(tkidentifier->name, "reset")) {
-                copts.vu0_register_number = 32;
-                copts.enable_vu0_registers = TRUE;
-                return 1;
-            }
         }
-        goto badtoken;
-badregister:
-        CPrep_Error(55);
-        skipendofline();
-        return 0;
-badtoken:
+        if (token == TK_IDENTIFIER && !strcmp(tkidentifier->name, "reset")) {
+            copts.vu0_register_number = 32;
+            copts.enable_vu0_registers = TRUE;
+            return 1;
+        }
         CPrep_Error(6);
         skipendofline();
         return 0;
@@ -1231,7 +1217,7 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 
     void CodeGen_ParsePragma(HashNameNode * name) {
         int ok;
-        int i;
+        unsigned int i;
         short t;
 
         if (!strcmp(name->name, "pack")) {
@@ -1575,20 +1561,23 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 7 // b119 asserts
+#undef CError_B198_SHIFT
+#define CError_B198_SHIFT 1
     static void func_00436DA0(
         Object * func, MPCode * pc, ObjCodeReloc * *head, ObjCodeReloc * *tail
     ) {
         ObjCodeReloc* r;
         ObjCodeReloc* scan;
 
-        if (!pc->relobj) {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+        if (pc->relobj == NULL) {
             if (pc->unk38 == 4) {
-#else
-        if (pc->unk38 == 4 || pc->unk38 == 2) {
-#endif
                 pc->relobj = func;
-                pc->alias = data_00625358;
+                pc->alias = worst_case_ptr;
+#if !MWCCPS2 || MWCCPS2_BUILD >= 210
+            } else if (pc->unk38 == 2) {
+                pc->relobj = func;
+                pc->alias = worst_case_ptr;
+#endif
             } else {
                 CError_Internal("CodeGen.c", CError_B145_LINE(2053));
             }
@@ -1635,6 +1624,8 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
     }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
+#undef CError_B198_SHIFT
+#define CError_B198_SHIFT 0
 
     // Collect the function's relocations: the %lo ones last, each after its %hi.
     void func_00436D00(Object * func) {
@@ -1767,35 +1758,11 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
     extern SInt16 data_00625E4A;
     extern SInt16 data_00625E4E;
     extern SInt16 data_00625E72;
-    extern SInt16 data_00625E42;
-    extern SInt16 data_00625E54;
+    extern UInt16 data_00625E42;
+    extern UInt16 data_00625E54;
     extern SInt16 data_00625B6E;
     extern SInt16 data_00625E46;
     extern CompilerLinkerParamBlk cparams;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-    extern int __stdcall func_00415F00(
-        CWPluginContext context, const char* name, CWMemHandle* handle
-    ); // CWGetNamedPreferences
-    extern int __stdcall func_00416250(
-        CWPluginContext context, CWMemHandle handle, Boolean moveHi, void** ptr
-    ); // CWLockMemHandle
-    extern int __stdcall func_004162B0(
-        CWPluginContext context, CWMemHandle handle
-    ); // CWUnlockMemHandle
-#else
-extern int __stdcall func_00415F00(
-    CWPluginContext context, const char* name, CWMemHandle* handle
-); // CWGetNamedPreferences
-extern int __stdcall func_00416250(
-    CWPluginContext context, CWMemHandle handle, Boolean moveHi, void** ptr
-); // CWLockMemHandle
-extern int __stdcall func_004162B0(
-    CWPluginContext context, CWMemHandle handle
-); // CWUnlockMemHandle
-#endif
-    extern int __stdcall func_004161D0(
-        CWPluginContext context, CWMemHandle handle
-    ); // CWFreeMemHandle
 
 #if MWCCPS2
     // b210 (0x435110): the PS2 panels ("PS2 MIPS CodeGen", "MIPS Bare Linker
@@ -1810,12 +1777,12 @@ extern int __stdcall func_004162B0(
             data_0060B920[i] = 0;
         }
 
-        if (func_00415F00(cparams.context, "PS2 MIPS CodeGen", &handle) == 0) {
-            if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+        if (CWGetNamedPreferences(cparams.context, "PS2 MIPS CodeGen", &handle) == 0) {
+            if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
                 data_005B0A78 = *(PSPCodeGenPrefs*)ptr;
-                func_004162B0(cparams.context, handle);
+                CWUnlockMemHandle(cparams.context, handle);
             }
-            func_004161D0(cparams.context, handle);
+            CWFreeMemHandle(cparams.context, handle);
         }
 
         copts.stdc_fenv_access = 1;
@@ -1899,21 +1866,21 @@ extern int __stdcall func_004162B0(
         copts.volatileasm = 0;
 #endif
 
-        if (func_00415F00(cparams.context, "MIPS Bare Linker Panel", &handle) == 0) {
-            if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+        if (CWGetNamedPreferences(cparams.context, "MIPS Bare Linker Panel", &handle) == 0) {
+            if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
                 data_005B0A8C = *(PSPLinkerPrefs*)ptr;
-                func_004162B0(cparams.context, handle);
+                CWUnlockMemHandle(cparams.context, handle);
             }
-            func_004161D0(cparams.context, handle);
+            CWFreeMemHandle(cparams.context, handle);
         }
         copts.absolutepath = data_005B0A8C.symfullpath;
 
-        if (func_00415F00(cparams.context, "MIPS Bare Project", &handle) == 0) {
-            if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+        if (CWGetNamedPreferences(cparams.context, "MIPS Bare Project", &handle) == 0) {
+            if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
                 project = *(PSPProjectPrefs*)ptr;
-                func_004162B0(cparams.context, handle);
+                CWUnlockMemHandle(cparams.context, handle);
             }
-            func_004161D0(cparams.context, handle);
+            CWFreeMemHandle(cparams.context, handle);
         }
         copts.mips_option04 = project.option04;
         if (copts.mips_option04 != 0) {
@@ -1950,12 +1917,12 @@ void func_00434F30(void) {
         data_0060B920[i] = 0;
     }
 
-    if (func_00415F00(cparams.context, "PSP MIPS CodeGen", &handle) == 0) {
-        if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+    if (CWGetNamedPreferences(cparams.context, "PSP MIPS CodeGen", &handle) == 0) {
+        if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
             data_005B0A78 = *(PSPCodeGenPrefs*)ptr;
-            func_004162B0(cparams.context, handle);
+            CWUnlockMemHandle(cparams.context, handle);
         }
-        func_004161D0(cparams.context, handle);
+        CWFreeMemHandle(cparams.context, handle);
     }
 
     copts.stdc_fenv_access = 1;
@@ -1998,21 +1965,21 @@ void func_00434F30(void) {
     copts.mips_option43 = 0x20;
     copts.volatileasm = 1;
 
-    if (func_00415F00(cparams.context, "PSP Linker Panel", &handle) == 0) {
-        if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+    if (CWGetNamedPreferences(cparams.context, "PSP Linker Panel", &handle) == 0) {
+        if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
             data_005B0A8C = *(PSPLinkerPrefs*)ptr;
-            func_004162B0(cparams.context, handle);
+            CWUnlockMemHandle(cparams.context, handle);
         }
-        func_004161D0(cparams.context, handle);
+        CWFreeMemHandle(cparams.context, handle);
     }
     copts.absolutepath = data_005B0A8C.symfullpath;
 
-    if (func_00415F00(cparams.context, "PSP Project", &handle) == 0) {
-        if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+    if (CWGetNamedPreferences(cparams.context, "PSP Project", &handle) == 0) {
+        if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
             project = *(PSPProjectPrefs*)ptr;
-            func_004162B0(cparams.context, handle);
+            CWUnlockMemHandle(cparams.context, handle);
         }
-        func_004161D0(cparams.context, handle);
+        CWFreeMemHandle(cparams.context, handle);
     }
     copts.mips_option04 = project.option04;
     if (copts.mips_option04 != 0) {
@@ -2648,7 +2615,6 @@ void func_00434F30(void) {
     extern RegTableEntry data_00610438[128];
     extern RegTableEntry data_0060A020[128];
     extern RegTableEntry data_00609820[128];
-    extern SInt32 data_006258B8; // the function's first source offset
     extern UInt8 data_00625EA7;
     extern Type* data_005E8B98; // the type being returned
     extern ObjectList_* data_005E8B94; // locals whose frame offset a label invalidates
@@ -2672,15 +2638,11 @@ void func_00434F30(void) {
     extern void* data_00624C3C;
     extern UInt8 data_00625E7E;
     extern UInt8 data_00625FCF;
-    extern Object* data_006258DC;
     extern void (*data_005D0140[])(ENode* expr, void* target, VOperand* op);
 
     Object* func_004366D0(void); // createstaticinitobject
     extern void func_0049E310(void); // initializeexceptiontables
-    extern void func_004A16C0(Statement * stmts, char* name, char* title); // DumpIR
-    extern Statement* func_004A16F0(Object * func, Statement * stmts); // COpt_Optimizer
     extern void func_004A25E0(Statement * stmts); // expandIR32
-    extern void func_0046FEC0(void); // initpcode
     extern void func_004A46A0(void);
     extern void func_004621F0(void);
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
@@ -2780,9 +2742,9 @@ void func_00436F00(Object* func, int entry) {
         data_006242D4 = 0;
         if (entry) {
             emitpcode(MACRO_OP(0xA3));
-            data_006246B4->last->unk20 = data_006258B8;
+            data_006246B4->last->unk20 = functionbodyoffset;
         }
-        newstatement(data_006258B8, 0);
+        newstatement(functionbodyoffset, 0);
     }
 
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
@@ -2817,7 +2779,7 @@ void CodeGen_Generator(
         for (i = 0; i < BE_MAX_CLASS_REGS; i++) {
             data_00609820[i].used = 0;
         }
-        data_00624D84 = data_006258B8;
+        data_00624D84 = functionbodyoffset;
 
         if (!func) {
             func = func_004366D0();
@@ -2865,7 +2827,7 @@ void CodeGen_Generator(
         if (copts.dumpir) {
             func_004A16C0(statements, name, "Original IR");
         }
-        statements = func_004A16F0(func, statements);
+        statements = COpt_Optimizer(func, statements);
         if (copts.dumpir) {
             func_004A16C0(statements, name, "After IR Optimization");
         }
@@ -2877,7 +2839,7 @@ void CodeGen_Generator(
             func_004A16C0(statements, name, "After expandIR32");
         }
 
-        func_0046FEC0();
+        initpcode();
 #if MWCCPSP_NATIVE // 3.0.1 evaluates arguments right to left
         {
             MPCodeLabel* l = makepclabel();
@@ -3116,7 +3078,7 @@ gotlast:
                     func_00494960(stmt->expr, NULL, &op2);
                     func_0047F2D0(&op2, &op2);
                     emitpcode(data_00625E48, 4, op2.reg);
-                    func_004A8310(data_006258DC, 0, masks);
+                    func_004A8310(Xecth_func, 0, masks);
                 }
                 case 13: // ST_ENDCATCH
                 {
@@ -3168,7 +3130,7 @@ gotlast:
                 OBJECT_FRAMEOFFSET(list->object) = 0;
             }
         }
-        newstatement(data_00625548, 0);
+        newstatement(symdeclend, 0);
         CodeGen_GenerateFunction(func, 1, 1, 0);
 #if MWCCPS2
 skipped:;
@@ -3184,7 +3146,6 @@ skipped:;
 #define IS_HARDFLOAT(t) \
     ((IS_SINGLE(t) && (copts.fp_library & 1)) || (IS_DOUBLE(t) && (copts.fp_library & 2)))
 
-    extern Boolean func_00464EE0(Type * type);
     extern Type* func_00464B40(Type * type); // the struct's single floating-point member
     extern Type* func_00464BE0(Type * type); // the type of the struct's only member
 
@@ -3354,7 +3315,7 @@ skipped:;
         CError_ASSERT(4042, !return_delta);
         data_00625EA7 = 0;
         data_00625008 = 0;
-        func_0046FEC0();
+        initpcode();
 #if MWCCPSP_NATIVE // 3.0.1 evaluates arguments right to left
         {
             MPCodeLabel* l = makepclabel();
@@ -3600,7 +3561,7 @@ skipped:;
         }
         if (type->type == TYPEMEMBERPOINTER && type->size == 4) {
 #if MWCC_CORE != MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
-            if (func_00464EE0(type)) {
+            if (Type_RequiresMemoryReturn(type)) {
                 return 1;
             }
 #endif
@@ -3615,7 +3576,7 @@ skipped:;
 #endif
         if (copts.mips_long64 && (type->type == TYPESTRUCT || type->type == TYPECLASS)) {
 #if MWCC_CORE != MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
-            if (func_00464EE0(type)) {
+            if (Type_RequiresMemoryReturn(type)) {
                 return 1;
             }
 #endif
@@ -4376,16 +4337,7 @@ void func_00437C90(Object* obj, SInt16 reg, Boolean isint) {
     if (!reg) {
         return;
     }
-    if (!data_00625EB6 && data_00625350) {
-        vi = Registers_GetVarInfo(obj);
-        if (is_volatile_object(obj) || IS_AGGREGATE(obj->type) || vi->noregister) {
-            list = lalloc(sizeof(ObjectList_));
-            memclrw(list, sizeof(ObjectList_));
-            list->object = obj;
-            list->next = data_005E8B90;
-            data_005E8B90 = list;
-        }
-    } else {
+    if (data_00625EB6 || !data_00625350) {
         align = CMach_GetTypeAlign(obj->type);
         data_00624FCC = ALIGN_UP(data_00624FCC, align);
         offset = data_00624FCC;
@@ -4398,7 +4350,17 @@ void func_00437C90(Object* obj, SInt16 reg, Boolean isint) {
 #else
                     data_00624FCC += ALIGN_UP(obj->type->size, 16);
 #endif
+        return;
     }
+    vi = Registers_GetVarInfo(obj);
+    if (!is_volatile_object(obj) && !IS_AGGREGATE(obj->type) && !vi->noregister) {
+        return;
+    }
+    list = lalloc(sizeof(ObjectList_));
+    memclrw(list, sizeof(ObjectList_));
+    list->object = obj;
+    list->next = data_005E8B90;
+    data_005E8B90 = list;
 }
 
 // --- move_assigned_argument ---------------------------------------------
@@ -4428,7 +4390,6 @@ extern void func_004807C0(
 #endif
 extern SInt16 func_0047FFD0(Type* type); // store opcode for the type
 extern SInt16 func_0047FD20(Type* type, SInt32* unk); // load opcode for the type
-extern struct Alias* make_distinct_virtual_alias(Object* obj); // 0x481DA0
 
 // Move an argument from where it arrives (register reg, or the stack when
 // reg is 0) to where the function keeps it (its register, or its slot).
@@ -4758,6 +4719,7 @@ void func_004383C0(Object* obj, SInt16 reg, Boolean isint) {
             vi->regHi = data_00625A98[0]++;
         }
 #endif
+        return;
     } else if (type->type == TYPEFLOAT) {
         if (type->type == TYPEFLOAT && IS_SOFTFLOAT(type)) {
             vi->rclass = 0;
@@ -4771,9 +4733,13 @@ void func_004383C0(Object* obj, SInt16 reg, Boolean isint) {
             vi->rclass = 1;
             vi->reg = data_00625A98[1]++;
         }
-    } else if (func_00464B40(type)) {
+    } else {
+        if (!func_00464B40(type)) {
+            return;
+        }
         vi->rclass = 1;
         vi->reg = data_00625A98[1]++;
+        return;
     }
 }
 
@@ -5339,10 +5305,7 @@ void CodeGen_ParsePragma(HashNameNode* name) {
 }
 #endif
 
+#if MWCC_CORE
 // 0x4A16C0: the IR listing (empty in the release compiler)
 void func_004A16C0(Statement* stmts, char* name, char* title) {}
-
-// 0x4AFFF0: the pcode listing (empty in the release compiler)
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-void BE_DumpPCode(char* name, char* title) {}
 #endif

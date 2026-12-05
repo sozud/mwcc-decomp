@@ -444,6 +444,110 @@ OSErr COS_FileClose(SInt16 refNum) {
 
 #endif
 #if MWCCPSP
+static int COS_FileFixPath(const char* path, char* buffer) {
+    const char* src;
+    char* dst;
+    char drive;
+    char c;
+
+    if (strlen(path) > 260) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    if (buffer == NULL) {
+        buffer = (char*)path;
+    }
+    c = path[0];
+    src = path;
+    dst = buffer;
+    if (c == '/' &&
+        path[1] == '/' &&
+        isalpha(drive = path[2]) &&
+        (path[3] == '/' || path[3] == 0)) {
+        buffer[0] = drive;
+        dst += 2;
+        buffer[1] = ':';
+        src += 3;
+    } else if (isalpha(c) && path[1] == ':') {
+        buffer[0] = c & 0xDF;
+        dst += 2;
+        src += 2;
+        buffer[1] = ':';
+    }
+    while (*src) {
+        if (*src == '/') {
+            *dst++ = '\\';
+        } else {
+            *dst++ = *src;
+        }
+        src++;
+    }
+    *dst = 0;
+    return 0;
+}
+
+int COS_FileMakeSpec(COSFileSpec* spec, const char* path) {
+    char canon[260];
+    char full[260];
+    char* filePart;
+    const char* name;
+    char* end;
+    DWORD attr;
+    int err;
+    int dirlen;
+    int namelen;
+
+    spec->path[0] = 0;
+    if ((err = COS_FileFixPath(path, canon))) {
+        return err;
+    }
+    if (!GetFullPathNameA(canon, sizeof(full), full, &filePart)) {
+        return GetLastError();
+    }
+    end = full + strlen(full) - 1;
+    name = strrchr(path, '\\');
+    if (name != NULL) {
+        name++;
+    } else {
+        name = path;
+    }
+    if (strcmp(name, "..") && strcmp(name, ".") && name[strlen(name) - 1] == '.' && *end != '.') {
+        *++end = '.';
+        end[1] = 0;
+    }
+    attr = GetFileAttributesA(full);
+    if (attr == (DWORD)-1) {
+        attr = GetLastError();
+        if (attr && attr != ERROR_FILE_NOT_FOUND && attr != ERROR_PATH_NOT_FOUND) {
+            return attr;
+        }
+    } else if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+        filePart = NULL;
+    }
+    if (filePart == NULL) {
+        filePart = end + 1;
+        if (filePart[-1] == '.') {
+            filePart--;
+        }
+        if (filePart[-1] != '\\') {
+            *filePart++ = '\\';
+            *filePart = 0;
+        }
+    }
+    dirlen = filePart - full;
+    if (dirlen >= sizeof(spec->path)) {
+        spec->path[0] = 0;
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    memcpy(spec->path, full, dirlen);
+    spec->path[dirlen] = 0;
+    namelen = strlen(filePart);
+    if (namelen >= 256) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    memcpy(&spec->path[dirlen], filePart, namelen + 1);
+    return 0;
+}
+
 // 0x439A70: a directory's path gets its trailing backslash; the Win32 error
 // if the path does not exist
 int func_00439A70(char* path) {
@@ -462,6 +566,43 @@ int func_00439A70(char* path) {
         strcpy(end, "\\");
     }
     return 0;
+}
+
+int COS_FileGetModDate(const COSFileSpec* spec, COSFileTime* mdDat) {
+    COSFileTime writeTime;
+    FILETIME creationTime;
+    COSFileRef refNum;
+    int err;
+
+    if ((err = COS_FileOpen(spec, &refNum))) {
+        return err;
+    }
+    if (GetFileTime(refNum, &creationTime, NULL, (FILETIME*)&writeTime)) {
+        err = 0;
+    } else {
+        err = GetLastError();
+    }
+    COS_FileClose(refNum);
+    *mdDat = writeTime;
+    return err;
+}
+
+const char* COS_GetErrorText(int err) {
+    static char text[256];
+    char* p;
+
+    FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM, NULL, err, 0, text, sizeof(text), NULL);
+    p = &text[strlen(text) - 2];
+    if (p > text && p[0] == '\r' && p[1] == '\n') {
+        *p = 0;
+    }
+    //! @matching_workaround the original walks the text with a pointer
+    for (p = text; *p; p++) {
+        if (p[0] == '\r' && p[1] == '\n') {
+            *p = ' ';
+        }
+    }
+    return text;
 }
 
 // 0x439CF0: the current time as a FILETIME
@@ -518,106 +659,6 @@ int COS_FileReadAt(COSFileRef refNum, SInt32 pos, void* buffer, SInt32 count) {
         return 0;
     }
     return err;
-}
-
-// 0x439710 (PS2 0x439510): a path in Windows form: "//c/dir" is "c:\dir", a
-// drive letter is upper case, '/' is '\'. dst NULL converts in place
-static int COS_FileFixPath(const char* src, char* dst) {
-    const char* s;
-    char* d;
-    char c;
-
-    if (strlen(src) > 260) {
-        return ERROR_BUFFER_OVERFLOW;
-    }
-    if (!dst) {
-        dst = (char*)src;
-    }
-    s = src;
-    d = dst;
-    c = src[0];
-    if (c == '/' && src[1] == '/' && isalpha(src[2]) && (src[3] == '/' || src[3] == 0)) {
-        dst[0] = src[2];
-        dst[1] = ':';
-        d += 2;
-        s += 3;
-    } else if (isalpha(c) && src[1] == ':') {
-        dst[0] = c & ~0x20;
-        dst[1] = ':';
-        d += 2;
-        s += 2;
-    }
-    for (; *s; s++) {
-        *d++ = *s == '/' ? '\\' : *s;
-    }
-    *d = 0;
-    return 0;
-}
-
-// 0x439800 (PS2 0x439600): the spec for a path (a #line file name). A name
-// ending in '.' keeps it (GetFullPathName drops it); a directory gets a
-// trailing '\'
-int COS_FileMakeSpec(COSFileSpec* spec, const char* path) {
-    char fixed[260];
-    char full[260];
-    char* filepart;
-    char* name;
-    char* end;
-    DWORD attr;
-    int len;
-    int n;
-    int err;
-
-    spec->path[0] = 0;
-    if ((err = COS_FileFixPath(path, fixed))) {
-        return err;
-    }
-    if (!GetFullPathNameA(fixed, 260, full, &filepart)) {
-        return GetLastError();
-    }
-    end = full + strlen(full) - 1;
-
-    // the original looks for '\' in the path as given, not the fixed one
-    name = strrchr(path, '\\');
-    name = name ? name + 1 : (char*)path;
-    if (strcmp(name, "..") && strcmp(name, ".") && name[strlen(name) - 1] == '.' && *end != '.') {
-        *++end = '.';
-        end[1] = 0;
-    }
-
-    attr = GetFileAttributesA(full);
-    if (attr == (DWORD)-1) {
-        err = GetLastError();
-        if (err && err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND) {
-            return err;
-        }
-    } else if (attr & FILE_ATTRIBUTE_DIRECTORY) {
-        filepart = NULL;
-    }
-    if (!filepart) {
-        filepart = end + 1;
-        if (filepart[-1] == '.') {
-            filepart--;
-        }
-        if (filepart[-1] != '\\') {
-            *filepart++ = '\\';
-            *filepart = 0;
-        }
-    }
-
-    len = filepart - full;
-    if ((unsigned int)len >= 260) {
-        spec->path[0] = 0;
-        return ERROR_BUFFER_OVERFLOW;
-    }
-    memcpy(spec->path, full, len);
-    spec->path[len] = 0;
-    n = strlen(filepart);
-    if (n >= 256) {
-        return ERROR_BUFFER_OVERFLOW;
-    }
-    memcpy(spec->path + len, filepart, n + 1);
-    return 0;
 }
 
 // 0x4394F0

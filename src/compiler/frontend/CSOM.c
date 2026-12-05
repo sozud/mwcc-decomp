@@ -651,9 +651,8 @@ static SOMAncestor* CSOM_FindAddAncestor(
         }
     }
 
-    if (gen->ancestors) {
+    if ((ancestor = gen->ancestors) != NULL) {
         index = 1;
-        ancestor = gen->ancestors;
         while (ancestor->next) {
             index++;
             ancestor = ancestor->next;
@@ -733,7 +732,11 @@ static void CSOM_GenerateOverrideIntroLists(SOMGenerator* gen, TypeClass* tclass
                         ) != 0) {
 #endif
                         ancestor = CSOM_FindAddAncestor(gen, tclass, vbase->base, NULL);
+#if MWCCPSP
+                        if ((override = ancestor->overrides) != NULL) {
+#else
                         if ((override = ancestor->overrides)) {
+#endif
                             override = lalloc(sizeof(SOMOverride));
                             memclrw(override, sizeof(SOMOverride));
                             override->next = ancestor->overrides;
@@ -876,8 +879,12 @@ static void CSOM_GenerateOverrideProcs(SOMGenerator* gen, TypeClass* tclass) {
     char* buf;
 
     if (gen->overrideProcsCount) {
+#if MWCC_CORE == MWCC_CORE_B52
         size = gen->overrideProcsCount;
         size *= 4;
+#else
+        size = gen->overrideProcsCount * 4;
+#endif
         object = CSOM_MakeObject(tclass->classname->name, "OverrideProcs", size);
         object->sclass = TK_STATIC;
 
@@ -1666,7 +1673,7 @@ static Object* CSOM_FindRTFunc(char* namestr, char* sig) {
 static ENode* CSOM_MakeTempCondition(ENode* left, ENode* cond, ENode* expr1, ENode* right) {
     ENode* expr;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
     expr = CExpr_NewENode(ECOND);
 #else
     expr = lalloc(sizeof(ENode));

@@ -123,7 +123,6 @@ SInt32 data_006242D0;
 #define GCC_TYPEWORD SInt32
 #endif
 
-extern Boolean data_00625EC1;
 extern char data_00625FD6;
 extern void func_004C5890(SInt32 code, ...); // a warning
 extern void func_004C5940(SInt32 code, ...); // a warning
@@ -788,11 +787,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     } else {
         tk = lex();
         in_assembler = FALSE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         cprep_nostring = FALSE;
-#else
-        data_00625EC1 = FALSE;
-#endif
         copts.cplusplus = TRUE;
 
         if (c.match != -1 && gcc_name_list_index != -1) {
@@ -922,11 +917,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     }
 
 finish:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
     cprep_nostring = TRUE;
-#else
-    data_00625EC1 = TRUE;
-#endif
     in_assembler = TRUE;
     if (tk != ')' && !done) {
         CError_Error(ERR_RPAREN_EXPECTED);
@@ -1024,7 +1015,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     } else {
         tk = lex();
         in_assembler = FALSE;
-        data_00625EC1 = FALSE;
+        cprep_nostring = FALSE;
         copts.cplusplus = TRUE;
 
         if (c.match != -1 && gcc_name_list_index != -1) {
@@ -1098,7 +1089,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     }
 
 finish:
-    data_00625EC1 = TRUE;
+    cprep_nostring = TRUE;
     in_assembler = TRUE;
     if (tk != ')' && !done) {
         CError_Error(ERR_RPAREN_EXPECTED);

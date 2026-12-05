@@ -12,6 +12,7 @@
 #include "compiler/CMachine.h"
 #include "psp/BE.h"
 #include "psp/ObjGen.h"
+#include "psp/PCodeUtilities.h"
 
 extern void func_004A64C0(VOperand* op, Type* type, short copy); // into a register
 
@@ -44,7 +45,6 @@ extern VOperand func_0047F660(SInt32 value); // a constant in a register
 extern void func_00479540(UInt16 op, VOperand* src, CLabel* label); // compare with zero and branch
 extern void func_0046FA90(MPCodeLabel* label); // place a label
 extern void func_00490370(void); // end the block
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern SInt32 data_00625A98[7]; // next virtual register of each class
 extern SInt16 data_00625E48; // the move opcode
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52

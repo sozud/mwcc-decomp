@@ -511,11 +511,12 @@ void func_0056E5E0(ENode* expr) {
 
 // 0x56EEC0: an EADD tree with a volatile-typed sum in it
 Boolean func_0056EEC0(ENode* expr) {
-    if (expr->type == EADD &&
-        ((expr->rtype && CParser_IsVolatile(expr->rtype, expr->flags & 3)) ||
-         func_0056EEC0(expr->data.diadic.left) ||
-         func_0056EEC0(expr->data.diadic.right))) {
-        return TRUE;
+    if (expr->type == EADD) {
+        if ((expr->rtype && CParser_IsVolatile(expr->rtype, expr->flags & 3)) ||
+            func_0056EEC0(expr->data.diadic.left) ||
+            func_0056EEC0(expr->data.diadic.right)) {
+            return TRUE;
+        }
     }
     return FALSE;
 }

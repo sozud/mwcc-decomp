@@ -1639,7 +1639,10 @@ static int ReduceConsecutiveIf(IRONode* startnode, IRONode* endnode) {
 // 3.0.1 (0x58BC10..0x58C350): a run of nodes that each branch on the same
 // variable being equal to one of a set of consecutive constants becomes one
 // unsigned range test on the last node.
-extern Type* func_0055CA90(Type* type); // the unsigned type of the same size
+#if MWCC_CORE == MWCC_CORE_B52
+extern Type* func_0055CA90(Type* type);
+#define IRO_UnsignedType func_0055CA90
+#endif
 
 #endif
 #if MWCCPS2 // IroUtil.c has b210's copy (0x566620)
@@ -1726,7 +1729,7 @@ void func_0058BC80(IRONode* fnode, CInt64 max, CInt64 min) {
     cond->nodetype = ELESSEQU;
     diff = CInt64_Sub(max, min);
     CInt64_SetULong(&fnode->last->u.label.cond->u.diadic.right->u.node->data.intval, diff.lo);
-    utype = func_0055CA90(fnode->last->u.label.cond->u.diadic.left->rtype);
+    utype = IRO_UnsignedType(fnode->last->u.label.cond->u.diadic.left->rtype);
     if (utype != fnode->last->u.label.cond->u.diadic.left->rtype) {
         tc1 = IRO_NewLinear(IROLinearOp1Arg);
         tc1->nodetype = ETYPCON;
@@ -1920,13 +1923,13 @@ IRONode* func_0058C260(IRONode* fnode) {
 
 // 0x58BC10
 #endif
-int IRO_SimplifyConditionals(void) {
+Boolean IRO_SimplifyConditionals(void) {
     IRONode* fnode;
 #if MWCC_CORE == MWCC_CORE_B52
     IRONode* start;
 #endif
     IRONode* end;
-    int changed = FALSE;
+    Boolean changed = FALSE;
 
 #if MWCC_CORE == MWCC_CORE_B52
     for (fnode = IRO_FirstNode; fnode; fnode = fnode->nextnode) {
@@ -2084,7 +2087,6 @@ typedef struct IROStdFunc {
     Boolean (*evaluate)(IROLinear* call, IROList* result);
 } IROStdFunc;
 extern IROStdFunc IRO_StdFuncs[480];
-extern Boolean IRO_IsFunctionObject(Object* obj);
 extern void IRO_ResetList(IROList* list);
 extern Boolean CScope_IsStdNameSpace(NameSpace* nspace);
 

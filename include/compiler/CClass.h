@@ -17,7 +17,7 @@ extern void CClass_Init(void);
 extern void CClass_GenThunks(void);
 #if MWCCPS2
 // mwccps2 b210 passes the two function objects and checks their types
-extern UInt8 CClass_GetOverrideKind(Object* a, Object* b, Boolean errorflag);
+extern UInt8 CClass_GetOverrideKind(const Object* a, const Object* b, Boolean errorflag);
 #define CCLASS_OVERRIDE(a, b, f) CClass_GetOverrideKind((a), (b), (f))
 #else
 extern UInt8 CClass_GetOverrideKind(TypeFunc* a, TypeFunc* b, Boolean errorflag);
@@ -71,8 +71,14 @@ extern ENode* CClass_ClassPointerCast(
 );
 extern ENode* CClass_DirectBasePointerCast(ENode* expr, TypeClass* a, TypeClass* b);
 extern SInt32 CClass_GetPathOffset(BClassList* path);
+#if MWCCPSP
+extern Boolean CClass_ClassDominates(
+    TypeClass* tclass, const TypeClass* dominator, const TypeClass* baseclass
+);
+#else
 extern Boolean CClass_ClassDominates(TypeClass* tclass, TypeClass* baseclass);
-extern SInt32 CClass_VirtualBaseOffset(TypeClass* tclass, TypeClass* baseclass);
+#endif
+extern SInt32 CClass_VirtualBaseOffset(TypeClass* tclass, const TypeClass* baseclass);
 extern SInt32 CClass_VirtualBaseVTableOffset(TypeClass* tclass, TypeClass* baseclass);
 extern Boolean CClass_OverridesBaseMember(TypeClass* tclass, HashNameNode* name, Object* obj);
 extern void CClass_DefineCovariantFuncs(Object* method, CI_FuncData* ifuncdata);

@@ -89,7 +89,9 @@ class Resolver:
         return int(m.group(1), 16) if m else None
 
     def original_address(self, name, symbols, unit=None):
-        if self.amap is None or (unit and f"{unit}/{name}" in symbols) or name in symbols:
+        base = re.sub(r"\$\d+$", "", name)
+        own = unit and (f"{unit}/{name}" in symbols or f"{unit}/{base}" in symbols)
+        if self.amap is None or own or name in symbols:
             return self._plain(name, symbols, unit)
         a = self._plain(name, symbols, unit)
         return self.amap(a) if a is not None else None
@@ -133,7 +135,11 @@ def check_relocs(o, unit, s, start, relocs, seg, addr, symbols, pe, res):
             )
             end = next((x for x in starts if x > item), ts.size)
             nul = ts.data.find(b"\0", item)
-            cstring = 0 <= nul < end and all(32 <= c < 127 or c in (9, 10, 13) for c in ts.data[item:nul])
+            # a reference may point inside the same string ("\r\n"[1]): with no NUL before it, the string runs on
+            # past it to its own NUL, and is still compared byte for byte up to there
+            # printable characters and the C escapes \a \b \t \n \v \f \r (7 to 13): Help.c's help texts outdent with
+            # \b, setupargs.c's separators include \v
+            cstring = nul >= 0 and all(32 <= c < 127 or 7 <= c <= 13 for c in ts.data[item:nul])
             if cstring:
                 end = nul + 1  # a C string
             elif writable:
@@ -165,8 +171,11 @@ def check_relocs(o, unit, s, start, relocs, seg, addr, symbols, pe, res):
                 r += 4
             continue
         name = c_name(t.name)
-        target = symbols.get(f"{unit}/{name}") if t.cls == 3 else None
-        target = target if target is not None else res.original_address(name, symbols, unit if t.cls == 3 else None)
+        # a symbol this object defines may be pinned under the unit's name: a static, or a static local the unit
+        # exports (#pragma export on makes it external, with its $NNN)
+        own = t.cls == 3 or t.defined
+        target = symbols.get(f"{unit}/{name}") if own else None
+        target = target if target is not None else res.original_address(name, symbols, unit if own else None)
         if target is None:
             return f"unknown {name}"
         addend = struct.unpack_from("<i", s.data, start + off)[0]

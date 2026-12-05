@@ -18,7 +18,6 @@ static Boolean prepnextstringchar_foundnl;
 StringPtr CPrep_SkipNewComment(StringPtr str);
 
 #if MWCCPSP
-extern Boolean data_00625EC1; // 3.0.1: with in_assembler, \n \r \t \v are white space
 
 // 3.0.1: '#' comments in assembler run to a quote, a newline or a literal
 // "\n"; '%:' is '#' in C99 too; backslash escapes in assembler are spaces
@@ -203,7 +202,7 @@ mid_backslash:
                     goto loop;
                 }
             }
-            if (data_00625EC1 && in_assembler) {
+            if (cprep_nostring && in_assembler) {
                 switch (*p) {
                     case 'n':
                     case 'r':
@@ -2908,7 +2907,6 @@ static short tpoin(short t) {
 
 static short tnumb(short t) {
     char* p;
-    short ch;
     Boolean failed;
     Boolean floatFailed;
 
@@ -2917,8 +2915,8 @@ static short tnumb(short t) {
     p = pos - 1;
     pos = CInt64_ScanDecString(&tkintconst, p, &failed);
 
-    ch = prepcurchar();
-    if (ch == '.' || ch == 'e' || ch == 'E') {
+    t = prepcurchar();
+    if (t == '.' || t == 'e' || t == 'E') {
         pos = CMach_FloatScan(p, &tkfloatconst, &floatFailed);
         if (floatFailed) {
             CPrep_Error(ERR_NUMBER_OUT_RANGE);

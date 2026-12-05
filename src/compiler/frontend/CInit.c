@@ -2482,7 +2482,7 @@ static ENode* CInit_RegisterDtorObject(Type* type, Object* dtor, ENode* objexpr)
         return objexpr;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
     expr = CExpr_NewENode(EFUNCCALL);
 #else
     expr = lalloc(sizeof(ENode));
@@ -3589,38 +3589,31 @@ Statement* CInit_ConstructClassArray(
             NULL,
             (ENode * (*)(ENode*, ENode*)) CInit_ClassInitLoopCallBack
         );
-        return stmt;
-    }
+    } else
 #endif
-#if MWCCPSP
+    {
+        if (stmt) {
+            stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt);
+        } else {
+            stmt = CFunc_AppendStatement(ST_EXPRESSION);
+        }
 
-#endif
-    if (stmt) {
-        stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt);
-    } else {
-        stmt = CFunc_AppendStatement(ST_EXPRESSION);
+        if (dtor) {
+            dtor_expr = create_objectrefnode(CABI_GetDestructorObject(dtor, CABIDestroyComplete));
+        } else {
+            dtor_expr = nullnode();
+        }
+
+        stmt->expr = CExpr_FuncCallSix(
+            carr_func,
+            firstarg,
+            create_objectrefnode(ctor),
+            dtor_expr,
+            intconstnode(TYPE(&stunsignedlong), tclass->size),
+            intconstnode(TYPE(&stunsignedlong), count),
+            NULL
+        );
     }
-
-    if (dtor) {
-        dtor_expr = create_objectrefnode(CABI_GetDestructorObject(dtor, CABIDestroyComplete));
-    } else {
-        dtor_expr = nullnode();
-    }
-
-    stmt->expr = CExpr_FuncCallSix(
-        carr_func,
-        firstarg,
-        create_objectrefnode(ctor),
-        dtor_expr,
-#if MWCCPSP
-        intconstnode(TYPE(&stunsignedlong), tclass->size),
-        intconstnode(TYPE(&stunsignedlong), count),
-#else
-        intconstnode(TYPE(&stunsignedlong), tclass->size),
-        intconstnode(TYPE(&stunsignedlong), count),
-#endif
-        NULL
-    );
 
     return stmt;
 }
@@ -4893,8 +4886,8 @@ void func_00504E90(ENode* expr) {
 
     CError_ASSERT(6880, IS_TYPE_POINTER_ONLY(expr->rtype));
     wide = TPTR_TARGET(expr->rtype)->size != 1;
-    data = expr->data.string.data;
     size = expr->data.string.size;
+    data = expr->data.string.data;
     obj = CParser_NewCompilerDefDataObject();
     obj->name = CParser_GetUniqueName();
     if (wide) {
@@ -6323,8 +6316,6 @@ static void CInit_InitString(CInit_DataBuffer* db, ENode* expr, TypePointer* tar
     }
 }
 
-extern Object* func_005043C0(TypeClass* tclass); // CClass_DefaultConstructor
-
 // 0x509340: default-construct the class array ii->obj (no initializer)
 static void CInit_InitClassArray(CInitInfo* ii, TypeClass* tclass) {
     Object* ctor;
@@ -6340,7 +6331,8 @@ static void CInit_InitClassArray(CInitInfo* ii, TypeClass* tclass) {
     dtor = CClass_Destructor(tclass);
     count = ii->obj->type->size / tclass->size;
     if (CClass_Constructor(tclass)) {
-        if (!(ctor = func_005043C0(tclass)) && !(ctor = CClass_DummyDefaultConstructor(tclass))) {
+        if (!(ctor = CClass_DefaultConstructor(tclass)) &&
+            !(ctor = CClass_DummyDefaultConstructor(tclass))) {
             CError_Error(ERR_CLASS_NO_DEFAULT_CONSTRUCTOR);
             return;
         }

@@ -194,8 +194,13 @@ int Browser_PackBrowseFile(Handle browsedata, OSHandle* browsetable, OSHandle* b
     int err;
     void* bptr;
 
+#if MWCCPSP
+    OS_ASSERT(254, browsedata!=NULL);
+    OS_ASSERT(255, browsetable!=NULL);
+#else
     OS_ASSERT(253, browsedata!=NULL);
     OS_ASSERT(254, browsetable!=NULL);
+#endif
 
 #if MWCCPSP
     OS_GetHandleSize(browsedata, &datasize);
@@ -230,7 +235,8 @@ int Browser_PackBrowseFile(Handle browsedata, OSHandle* browsetable, OSHandle* b
     memcpy(ptr, &header, sizeof(header));
 
 #if MWCCPSP
-    memcpy(&ptr[sizeof(header)], OS_LockHandle(browsedata), datasize);
+    bptr = OS_LockHandle(browsedata);
+    memcpy(&ptr[sizeof(header)], bptr, datasize);
     memset((char*)((int)ptr + sizeof(header) + datasize), 0, tableoffs - sizeof(header) - datasize);
     OS_UnlockHandle(browsedata);
 #else

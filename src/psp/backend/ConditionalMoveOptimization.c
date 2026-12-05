@@ -14,12 +14,12 @@
 // movn/movz, or movf/movt for the FP condition branches.
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/Liveness.h"
 #include "compiler/CInt64.h"
 #include "compiler/CParser.h"
 #include "compiler/CError.h"
 
 extern SInt32 data_00625A98[7]; // next virtual register of each class
-extern void func_004C34A0(void); // liveness
 extern MOperand* func_0048FAE0(MPCode* pc); // a branch's label operand
 extern void func_0046FD50(MPCode* anchor, VarArgShort op, ...); // emit before anchor
 extern Boolean func_0046F5F0(MPCodeBlock* from, MPCodeBlock* to); // can merge

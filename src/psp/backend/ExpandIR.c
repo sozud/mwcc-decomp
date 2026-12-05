@@ -7,6 +7,7 @@
 #include "compiler/types.h"
 #include "compiler/CParser.h"
 #include "compiler/CFunc.h"
+#include "compiler/CInit.h"
 #include "compiler/Exceptions.h"
 #include "compiler/objects.h"
 #include "compiler/CMangler.h"
@@ -311,7 +312,6 @@ extern char data_00625EAD; // the object reference is under an indirection
 extern SInt32 data_00624DEC; // 1: the function calls setjmp
 extern void func_004A3B50(ENode* expr, ENodeType op); // x op= y (also ++/--) expanded
 extern void func_004A3E00(ENode* expr, ENodeType cmp); // <? and >? as a comparison
-extern void func_00504D90(ENode* expr, int unk); // a string constant as an object
 extern Boolean func_004A4490(Type* type, Float value); // the constant can be built without memory
 extern Object* func_004A43A0(Type* type, Float* value); // the pooled object for a float constant
 extern Object* func_004A4320(Object* key);
@@ -419,7 +419,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
             break;
 
         case ESTRINGCONST:
-            func_00504D90(expr, 1);
+            CInit_RewriteString(expr, 1);
             func_004A2810(expr, NULL, 0);
             break;
 

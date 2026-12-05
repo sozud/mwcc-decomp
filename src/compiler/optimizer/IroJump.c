@@ -24,7 +24,6 @@ Boolean func_0058D6E0(CLabel** labelptr) {
 #if MWCC_CORE != MWCC_CORE_B52
     IROLinear* linear;
     CLabel* lab;
-    CLabel* label;
 #endif
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
@@ -35,7 +34,6 @@ Boolean func_0058D6E0(CLabel** labelptr) {
             IROLinear* linear;
             CLabel* lab;
 #else
-            label = *labelptr;
 #endif
             for (linear = node->first->next, lab = NULL;
                  linear && (linear->type == IROLinearLabel || linear->type == IROLinearNop);
@@ -50,7 +48,7 @@ Boolean func_0058D6E0(CLabel** labelptr) {
 #else
             if (linear->type == IROLinearGoto &&
                 !(linear->flags & IROLF_EndLoop) &&
-                label != linear->u.label.label) {
+                *labelptr != linear->u.label.label) {
 #endif
                 *labelptr = linear->u.label.label;
                 IRO_Dump("Chaining goto at %d\n", linear->index);
@@ -60,7 +58,7 @@ Boolean func_0058D6E0(CLabel** labelptr) {
 #if MWCC_CORE == MWCC_CORE_B52
             if (lab && *labelptr != lab) {
 #else
-            if (lab && label != lab) {
+            if (lab && *labelptr != lab) {
 #endif
                 *labelptr = lab;
             }
@@ -296,7 +294,7 @@ Boolean IRO_RemoveUnreachable(void) {
     IRO_FindAsmBarriers();
     prevNode = IRO_FirstNode;
     for (node = IRO_FirstNode->nextnode; node; node = node->nextnode) {
-        if (node->first && !node->reachable && !node->hasAsmBarrier) {
+        if (node->first != NULL && !node->reachable && !node->hasAsmBarrier) {
             IRO_Dump("Removing unreachable code at: %d\n", node->index);
             prevNode->nextnode = node->nextnode;
             prevNode->last->next = node->last->next;

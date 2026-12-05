@@ -15,6 +15,8 @@
 #include "compiler/objects.h"
 #include "compiler/types.h"
 #endif
+#include "psp/Liveness.h"
+#include "compiler/Registers.h"
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,9 +84,7 @@ extern SInt32 data_00625A98[7]; // next virtual register of each class
 extern SInt32 data_00624744[7]; // first virtual register of the class (after the physical ones)
 extern UInt8 data_0060FEE8[7][BE_MAX_CLASS_REGS]; // physical register use (2: dedicated)
 extern MPCodeBlock* data_00624FD0; // pcbasicblocks
-extern SInt32 data_0062482C; // registers are still virtual
 extern SInt32 func_00462160(char rclass); // registers available in the class
-extern void func_004C34A0(void);
 extern void gather_alias_info(void);
 extern Boolean may_alias(MPCode* a, MPCode* b);
 
@@ -383,13 +383,25 @@ static inline Boolean overpressure(void) {
     return FALSE;
 }
 
+static inline int uncovers(DGNode* node) {
+    DGSuccessor* succ;
+    int count;
+
+    count = 0;
+    for (succ = node->successors; succ; succ = succ->next) {
+        if (succ->node->predCount == 1) {
+            count++;
+        }
+    }
+    return count;
+}
+
 static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
     DGNode* node;
     DGNode* candidate;
     int nodeUncovers;
     int candidateUncovers;
     int best;
-    DGSuccessor* succ;
 
     node = nodes;
     while (node) {
@@ -403,7 +415,7 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
         return NULL;
     }
 
-    if (data_0062482C && overpressure()) {
+    if (coloring && overpressure()) {
         // the instruction that frees the most registers
         best = func_004B5F30(node->instr);
         for (candidate = node->next; candidate; candidate = candidate->next) {
@@ -440,18 +452,8 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
                 continue;
             }
 
-            candidateUncovers = 0;
-            for (succ = candidate->successors; succ; succ = succ->next) {
-                if (succ->node->predCount == 1) {
-                    candidateUncovers++;
-                }
-            }
-            nodeUncovers = 0;
-            for (succ = node->successors; succ; succ = succ->next) {
-                if (succ->node->predCount == 1) {
-                    nodeUncovers++;
-                }
-            }
+            candidateUncovers = uncovers(candidate);
+            nodeUncovers = uncovers(node);
             if (nodeUncovers > candidateUncovers) {
                 continue;
             }
@@ -468,7 +470,7 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
                 continue;
             }
 
-            if (data_0062482C) {
+            if (coloring) {
                 if (node->kind < candidate->kind) {
                     continue;
                 }
@@ -962,7 +964,7 @@ static UInt16 func_004B5EA0(MPCode* instr) {
 // (lower is better)
 static int func_004B5F30(MPCode* instr) {
     MOperand* op;
-    int n;
+    UInt32 n;
     int count;
     int prio;
     SInt32 d;
@@ -1021,9 +1023,7 @@ static int func_004B5F30(MPCode* instr) {
 #endif
             d = live[op->rclass] - avail[op->rclass];
             prio--;
-            if (d <= 1) {
-                d = 1;
-            }
+            d = (d <= 1) ? 1 : d;
             prio -= d;
         }
     }
@@ -1041,9 +1041,7 @@ static int func_004B5F30(MPCode* instr) {
 #endif
             !(op->flags & 1)) {
             d = live[op->rclass] - avail[op->rclass];
-            if (d <= 1) {
-                d = 1;
-            }
+            d = (d <= 1) ? 1 : d;
             prio += d;
         }
     }
@@ -1102,7 +1100,7 @@ static void func_004B60F0(MPCode* instr) {
     // the pressure at the block's start, and how often each register is used
     static void func_004B61E0(MPCodeBlock * block) {
         RegClass301 rclass;
-        int i;
+        SInt32 i;
         MPCode* pc;
         MOperand* op;
         int n;

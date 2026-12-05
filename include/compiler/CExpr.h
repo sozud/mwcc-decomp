@@ -284,6 +284,16 @@ extern ENode* CExpr_GenericFuncCall(
     Boolean isAmbiguous,
     Boolean checkAccess
 );
+#if MWCCPS2
+extern ENode* ps2_CExpr_FuncCall_533660(
+    TypeClass* tclass,
+    ENode* objexpr,
+    Object* func,
+    NameSpaceObjectList* list,
+    ENodeList* args,
+    Boolean checkAccess
+);
+#endif
 extern short user_assign_check(
     ENode* expr,
     Type* type,

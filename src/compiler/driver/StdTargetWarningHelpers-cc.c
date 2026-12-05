@@ -9,6 +9,9 @@ typedef struct PExtraWarningC {
     UInt8 warn_resultnotused;
     UInt8 warn_ptr_int_conv;
     UInt8 warn_no_side_effect;
+#if MWCCPSP
+    UInt8 warn_undefmacro;
+#endif
 } PExtraWarningC;
 
 PExtraWarningC pExtraWarningC = {0};
@@ -19,6 +22,9 @@ Pragma warningPragmas[] = {
     {&pExtraWarningC.warn_resultnotused, "warn_resultnotused", 0},
     {&pExtraWarningC.warn_ptr_int_conv, "warn_ptr_int_conv", 0},
     {&pExtraWarningC.warn_no_side_effect, "warn_no_side_effect", 0},
+#if MWCCPSP
+    {&pExtraWarningC.warn_undefmacro, "warn_undefmacro", 0},
+#endif
     {0, 0, 0}
 };
 // clang-format on
@@ -70,6 +76,11 @@ int TargetSetWarningFlags(short val, Boolean set) {
         case 'PI':
             pExtraWarningC.warn_ptr_int_conv = set ? PR_ON : PR_OFF;
             break;
+#if MWCCPSP
+        case 'Um':
+            pExtraWarningC.warn_undefmacro = set ? PR_ON : PR_OFF;
+            break;
+#endif
         case 'La':
             pExtraWarningC.warn_largeargs = set ? PR_ON : PR_OFF;
             break;
@@ -136,6 +147,11 @@ void TargetDisplayWarningOptions(Handle txt) {
     if (pExtraWarningC.warn_ptr_int_conv == 1) {
         HPrintF(txt, "\t- implicit integer/pointer conversions\n");
     }
+#if MWCCPSP
+    if (pExtraWarningC.warn_undefmacro == 1) {
+        HPrintF(txt, "\t- undefined macros used in #if/#elif\n");
+    }
+#endif
     if (pFrontEndC.checkprotos) {
         HPrintF(txt, "\t- checking prototypes\n");
     }

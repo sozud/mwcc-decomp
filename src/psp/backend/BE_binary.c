@@ -1441,10 +1441,10 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
 
 // 0x4C2AA0
 static void ps2_padloop_cb(Loop301* loop) {
-    if (!loop->exits) {
+    if (!loop->exits.list) {
         return;
     }
-    ps2_padloop_4C2960(loop->exits->block);
+    ps2_padloop_4C2960(loop->exits.list->block);
 }
 
 // 0x4C2950

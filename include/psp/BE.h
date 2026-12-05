@@ -306,6 +306,7 @@ extern SInt32 data_0062478C; // pcloopweight
 extern MPCodeBlock** data_00625418; // depthfirstordering
 
 // PCode.c
+extern void initpcode(void);
 extern MPCode* makepcode(VarArgShort op, ...);
 extern void emitpcode(VarArgShort op, ...);
 extern MPCode* copypcode(MPCode* pc);

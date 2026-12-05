@@ -34,8 +34,6 @@ typedef struct MSwitchTable {
 extern SwitchCase* data_00625268; // the case being looked at
 extern SInt32 data_005F0EC4; // number of cases
 extern VOperand data_006247C4; // the selector
-extern CInt64 data_00610C38; // the smallest value (start of the maximum)
-extern CInt64 data_00610C40; // the largest value (start of the minimum)
 extern MSwitchTable* data_00624724; // switch tables to emit
 extern SInt32 data_006250B4; // read-only data section
 extern SInt32 data_00625A98[7]; // next virtual register, per class
@@ -86,8 +84,8 @@ void func_004A4A40(ENode* expr, SwitchInfo* info) {
     int r2;
     int r3;
 
-    lo = data_00610C40;
-    hi = data_00610C38;
+    lo = cint64_max;
+    hi = cint64_min;
     type = expr->rtype;
     data_005F0EC4 = 0;
     for (data_00625268 = info->cases; data_00625268; data_00625268 = data_00625268->next) {

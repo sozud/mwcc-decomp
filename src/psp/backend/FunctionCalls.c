@@ -1,6 +1,7 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CError.h"
 #include "compiler/CFunc.h"
 #include "compiler/CompilerTools.h"
@@ -455,7 +456,6 @@ extern struct Alias* make_alias(Object* object, SInt32 offset, SInt32 size);
 #endif
 extern Object* rt_MIPS16_prtglue16;
 extern Object* rt_MIPS16_prtglue32;
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern VOperand func_004949B0(Object* obj); // the object as an operand
 extern void func_004A72B0(VOperand* op, ENode* expr);
 extern void func_004A64C0(VOperand* op, Type* type, short copy);
@@ -890,7 +890,6 @@ extern SInt16 data_00625E74; // 16-byte register move
 extern SInt32 data_00625010; // word size - 1
 extern SInt32 data_0062504C; // log2 of the word size
 extern void func_00480B40(SInt16 op, SInt16 reg, SInt16 base, Object* obj, SInt32 offset); // load
-extern void func_00480230(SInt16 align, void* unk);
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 extern VOperand func_0047FAA0(
     UInt16 op, int fpr, Boolean pair

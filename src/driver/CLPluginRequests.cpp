@@ -2,6 +2,7 @@
 #include "driver/CLPluginRequests.h"
 #include "driver/CLDropinCallbacks_V10.h"
 #include "driver/CLErrors.h"
+#include "driver/CLFileOps.h"
 #include "driver/CLFiles.h"
 #include "driver/CLLicenses.h"
 #include "driver/CLMain.h"
@@ -27,7 +28,6 @@
 
 extern "C" {
 #if MWCCPSP
-void func_0041AED0(Plugin* plugin); // after a plugin request
 #define SHELL_HANDLE_BUCKETS 0x101
 
 // these units build with -inline off; 3.0.1 has the hash written out
@@ -35,6 +35,32 @@ void func_0041AED0(Plugin* plugin); // after a plugin request
     ((((UInt32)(ptr) >> 24) ^ ((UInt32)(ptr) >> 16) ^ ((UInt32)(ptr) >> 8) ^ \
       ((UInt32)(ptr) + ((isHandle) != 0))) % \
      SHELL_HANDLE_BUCKETS)
+
+static void TargetInfo_FromPlugin(Plugin* plugin, PluginTargetInfo* src, ShellTargetInfo* dst) {
+    dst->outputType = src->outputType;
+    dst->linkType = src->linkType;
+    dst->canRun = src->canRun;
+    dst->canDebug = src->canDebug;
+    dst->targetCPU = src->targetCPU;
+    dst->targetOS = src->targetOS;
+    dst->outfile = src->outfile;
+    dst->symfile = src->symfile;
+    dst->runfile = src->runfile;
+    dst->linkAgainstFile = src->linkAgainstFile;
+}
+
+static void TargetInfo_ToPlugin(Plugin* plugin, ShellTargetInfo* src, PluginTargetInfo* dst) {
+    dst->outputType = src->outputType;
+    dst->linkType = src->linkType;
+    dst->canRun = src->canRun;
+    dst->canDebug = src->canDebug;
+    dst->targetCPU = src->targetCPU;
+    dst->targetOS = src->targetOS;
+    dst->outfile = src->outfile;
+    dst->symfile = src->symfile;
+    dst->runfile = src->runfile;
+    dst->linkAgainstFile = src->linkAgainstFile;
+}
 
 // 0x41AA50
 ShellHandleEntry* ShellHandles_Add(
@@ -45,20 +71,23 @@ ShellHandleEntry* ShellHandles_Add(
     Boolean keep,
     Boolean hasMacHandle
 ) {
-    shellContextType* sc = static_cast<shellContextType*>(context->shellContext);
     ShellHandleEntry* entry;
+    shellContextType* sc;
+    UInt32 key;
     UInt32 hash;
 
+    sc = static_cast<shellContextType*>(context->shellContext);
     if (!ptr) {
         return NULL;
     }
+    key = (UInt32)ptr;
     entry = static_cast<ShellHandleEntry*>(xmalloc(NULL, sizeof(ShellHandleEntry)));
     entry->isHandle = isHandle;
     entry->keep = keep;
     entry->hasMacHandle = hasMacHandle;
     entry->keep2 = keep2;
     entry->ptr = ptr;
-    hash = ShellHandleHash(ptr, isHandle);
+    hash = ShellHandleHash(key, isHandle);
     entry->next = sc->handles[hash];
     sc->handles[hash] = entry;
     return entry;
@@ -82,42 +111,33 @@ ShellHandleEntry* ShellHandles_Find(CWPluginContext context, void* ptr, Boolean 
 
 // 0x41AB70
 void ShellHandles_Remove(CWPluginContext context, void* ptr, Boolean isHandle) {
-    shellContextType* sc = static_cast<shellContextType*>(context->shellContext);
     ShellHandleEntry* entry;
     ShellHandleEntry* prev;
+    shellContextType* sc;
+    UInt32 key;
     UInt32 hash;
+    ShellHandleEntry** buckets;
 
+    sc = static_cast<shellContextType*>(context->shellContext);
     if (!ptr) {
         return;
     }
-    hash = ShellHandleHash(ptr, isHandle);
+    key = (UInt32)ptr;
+    hash = ShellHandleHash(key, isHandle);
+    buckets = sc->handles;
     prev = NULL;
-    for (entry = sc->handles[hash]; entry; entry = entry->next) {
-        if (entry->isHandle == isHandle && ptr == entry->ptr) {
+    for (entry = buckets[hash]; entry; entry = entry->next) {
+        if (entry->isHandle == isHandle && entry->ptr == ptr) {
             if (prev) {
                 prev->next = entry->next;
             } else {
-                sc->handles[hash] = entry->next;
+                buckets[hash] = entry->next;
             }
             xfree(entry);
             return;
         }
         prev = entry;
     }
-}
-
-// 0x41A8A0: the plugin's target info back into the shell's
-static void TargetInfo_FromPlugin(Plugin* plugin, PluginTargetInfo* src, ShellTargetInfo* dst) {
-    dst->outputType = src->outputType;
-    dst->linkType = src->linkType;
-    dst->canRun = src->canRun;
-    dst->canDebug = src->canDebug;
-    dst->targetCPU = src->targetCPU;
-    dst->targetOS = src->targetOS;
-    dst->outfile = src->outfile;
-    dst->symfile = src->symfile;
-    dst->runfile = src->runfile;
-    dst->linkAgainstFile = src->linkAgainstFile;
 }
 
 // 0x41AC00
@@ -135,46 +155,33 @@ void ShellHandles_Free(CWPluginContext context) {
     ShellHandleEntry* next;
     int i;
 
-    if (!sc) {
-        return;
-    }
-    for (i = 0; i < SHELL_HANDLE_BUCKETS; i++) {
-        entry = sc->handles[i];
-        if (entry) {
-            for (; entry; entry = next) {
-                next = entry->next;
-                if (!entry->keep && !entry->keep2) {
-                    if (entry->isHandle) {
-                        if (entry->hasMacHandle) {
-                            OS_DestroyMacHandle(
-                                OS_MacHandleFromOSHandle(static_cast<OSHandle*>(entry->ptr)),
-                                static_cast<OSHandle*>(entry->ptr)
-                            );
+    if (sc) {
+        for (i = 0; i < SHELL_HANDLE_BUCKETS; i++) {
+            entry = sc->handles[i];
+            if (entry) {
+                for (; entry; entry = next) {
+                    next = entry->next;
+                    if (!entry->keep && !entry->keep2) {
+                        if (entry->isHandle) {
+                            if (entry->hasMacHandle) {
+                                Handle h =
+                                    OS_MacHandleFromOSHandle(static_cast<OSHandle*>(entry->ptr));
+                                OS_DestroyMacHandle(h, static_cast<OSHandle*>(entry->ptr));
+                            }
+                            OS_FreeHandle(static_cast<OSHandle*>(entry->ptr));
+                            xfree(entry->ptr);
+                        } else {
+                            xfree(entry->ptr);
                         }
-                        OS_FreeHandle(static_cast<OSHandle*>(entry->ptr));
-                        xfree(entry->ptr);
-                    } else {
-                        xfree(entry->ptr);
+                        xfree(entry);
                     }
-                    xfree(entry);
                 }
             }
+            sc->handles[i] = NULL;
         }
-        sc->handles[i] = NULL;
+        xfree(sc->handles);
     }
-    xfree(sc->handles);
 }
-#endif
-#if MWCCPSP
-
-// 0x41AED0: after a request, what the plugin did not keep is freed
-void func_0041AED0(Plugin* plugin) {
-    if (!plugin->context) {
-        return;
-    }
-    ShellHandles_Free(plugin->context);
-}
-
 #endif
 static CW_CALLBACK CallPlugin(Plugin* plugin) {
     return Plugin_Call(plugin, plugin->context);
@@ -224,6 +231,13 @@ static void SetupPluginContext(Plugin* plugin, CWResult request) {
     plugin->context->callbackOSError = plugin->context->pluginOSError = noErr;
     plugin->context->accessPathList = NULL;
     plugin->context->targetDataDirectorySpec = (CWFileSpec*)&plugin->context->outputFileDirectory;
+}
+
+void func_0041AED0(Plugin* plugin) {
+    if (!plugin->context) {
+        return;
+    }
+    ShellHandles_Free(plugin->context);
 }
 #else
 static void SetupPluginContext(Plugin* plugin, CWResult request) {
@@ -347,26 +361,6 @@ Boolean SendParserRequest(
 }
 
 #if MWCCPSP
-extern "C" {
-// 0x41C0E0: the object file is up to date (compile-and-link skips the compile)
-extern Boolean func_0041C0E0(File* file);
-// 0x41A9C0: copies the target info in the plugin's API version
-// 0x41A9C0: the shell's target info into the plugin's
-static void TargetInfo_ToPlugin(Plugin* plugin, ShellTargetInfo* src, PluginTargetInfo* dst) {
-    dst->outputType = src->outputType;
-    dst->linkType = src->linkType;
-    dst->canRun = src->canRun;
-    dst->canDebug = src->canDebug;
-    dst->targetCPU = src->targetCPU;
-    dst->targetOS = src->targetOS;
-    dst->outfile = src->outfile;
-    dst->symfile = src->symfile;
-    dst->runfile = src->runfile;
-    dst->linkAgainstFile = src->linkAgainstFile;
-}
-#define func_0041A9C0 TargetInfo_ToPlugin
-}
-
 // 0x41B080
 Boolean SendCompilerRequest(Plugin* plugin, File* file, SInt16 stage) {
     CWResult result;
@@ -425,7 +419,7 @@ Boolean SendCompilerRequest(Plugin* plugin, File* file, SInt16 stage) {
 
     SetupPluginContext(plugin, reqCompile);
     cc = static_cast<CWCompilerLinkerContext*>(plugin->context);
-    func_0041A9C0(plugin, gTarg->targetinfo, cc->targetinfo);
+    TargetInfo_ToPlugin(plugin, gTarg->targetinfo, cc->targetinfo);
 
     cc->sourcefile = file->srcfss;
     if (!OS_GetMacFileType(&file->srcfss, &mactype) && mactype == 'TEXT') {
@@ -764,28 +758,25 @@ Boolean SendDisassemblerRequest(Plugin* linker, File* file) {
         SetupPluginContext(plugin, reqCompDisassemble);
         static_cast<CWCompilerLinkerContext*>(plugin->context)->whichfile = file->filenum;
         result = CallPlugin(plugin);
+#if MWCCPSP
+        func_0041AED0(plugin);
+#endif
     } else {
         SetupPluginContext(plugin, reqDisassemble);
         static_cast<CWCompilerLinkerContext*>(plugin->context)->whichfile = file->filenum;
         result = CallPlugin(plugin);
+#if MWCCPSP
+        func_0041AED0(plugin);
+#endif
     }
 
     return (result == cwNoErr);
 }
 
 #if MWCCPSP
-inline void* operator new(size_t, void* where) {
-    return where;
-}
-
-// 3.0.1: the context is allocated with xmalloc and constructed in place; at
-// termination it is destroyed and freed. A plugin of an unknown kind gets no
-// context (and the shell context is then stored through it, as in the
-// original).
 Boolean SendInitOrTermRequest(Plugin* plugin, Boolean reqIsInitialize) {
     CWResult result;
     OSType ty;
-    shellContextType* sc;
 
     result = cwErrRequestFailed;
     if (plugin) {
@@ -796,25 +787,25 @@ Boolean SendInitOrTermRequest(Plugin* plugin, Boolean reqIsInitialize) {
         ty = Plugin_GetDropInFlags(plugin)->dropintype;
         if (reqIsInitialize) {
             if (ty == CWDROPINDRIVERTYPE) {
-                plugin->context = new (xmalloc(NULL, sizeof(CWPluginPrivateContext)))
-                    CWPluginPrivateContext(ty, 0);
+                plugin->context = static_cast<CWPluginPrivateContext*>(
+                    xmalloc(NULL, sizeof(CWPluginPrivateContext))
+                );
+                plugin->context->init(ty, 0);
             } else if (ty == CWDROPINPARSERTYPE) {
-                plugin->context = new (xmalloc(NULL, sizeof(CWParserContext))) CWParserContext;
-            } else if (ty == CWDROPINCOMPILERTYPE || ty == CWDROPINLINKERTYPE) {
                 plugin->context =
-                    new (xmalloc(NULL, sizeof(CWCompilerLinkerContext))) CWCompilerLinkerContext;
+                    static_cast<CWParserContext*>(xmalloc(NULL, sizeof(CWParserContext)));
+                static_cast<CWParserContext*>(plugin->context)->init();
+            } else if (ty == CWDROPINCOMPILERTYPE || ty == CWDROPINLINKERTYPE) {
+                plugin->context = static_cast<CWCompilerLinkerContext*>(
+                    xmalloc(NULL, sizeof(CWCompilerLinkerContext))
+                );
+                static_cast<CWCompilerLinkerContext*>(plugin->context)->init();
             } else {
                 plugin->context = NULL;
             }
 
-            sc = static_cast<shellContextType*>(xmalloc(NULL, sizeof(shellContextType)));
-            plugin->context->shellContext = sc;
-            sc = static_cast<shellContextType*>(plugin->context->shellContext);
-            sc->plugin = NULL;
-            sc->pluginAPI = 0;
-            sc->userAccessPathsChanged = FALSE;
-            sc->systemAccessPathsChanged = FALSE;
-            sc->handles = NULL;
+            plugin->context->shellContext = xmalloc(NULL, sizeof(shellContextType));
+            memset(plugin->context->shellContext, 0, sizeof(shellContextType));
             static_cast<shellContextType*>(plugin->context->shellContext)->pluginAPI = 2;
         }
 
@@ -830,12 +821,11 @@ Boolean SendInitOrTermRequest(Plugin* plugin, Boolean reqIsInitialize) {
             License_AutoCheckin();
             if (plugin->context) {
                 if (ty == CWDROPINDRIVERTYPE) {
-                    plugin->context->~CWPluginPrivateContext();
+                    plugin->context->term();
                 } else if (ty == CWDROPINPARSERTYPE) {
-                    static_cast<CWParserContext*>(plugin->context)->~CWParserContext();
+                    static_cast<CWParserContext*>(plugin->context)->term();
                 } else if (ty == CWDROPINCOMPILERTYPE || ty == CWDROPINLINKERTYPE) {
-                    static_cast<CWCompilerLinkerContext*>(plugin->context)
-                        ->~CWCompilerLinkerContext();
+                    static_cast<CWCompilerLinkerContext*>(plugin->context)->term();
                 }
                 xfree(plugin->context);
             }

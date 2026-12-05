@@ -387,6 +387,22 @@ char* __stdcall OS_SpecToStringRelative(
         strncpy(path, full, size - 1);
         path[size - 1] = 0;
     } else {
+#if MWCCPSP
+        char ch = *(++cwd);
+        if (ch) {
+            pptr = path;
+            while (ch) {
+                if (ch == OS_PATHSEP) {
+                    pptr += sprintf(pptr, "..\\");
+                }
+                ch = *(++cwd);
+            }
+            strcpy(pptr, full + 1);
+        } else {
+            strncpy(path, full + 1, size - 1);
+            path[size - 1] = 0;
+        }
+#else
         if (*(++cwd)) {
             pptr = path;
             while (*cwd) {
@@ -400,6 +416,7 @@ char* __stdcall OS_SpecToStringRelative(
             strncpy(path, full + 1, size - 1);
             path[size - 1] = 0;
         }
+#endif
     }
 
     return path;

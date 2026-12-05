@@ -47,112 +47,24 @@ void func_00439EA0(void) {
 #include "compiler/IrOptimizer.h"
 #include "compiler/CError.h"
 #include "compiler/CFunc.h"
+#include "compiler/CMachine.h"
 #include "compiler/CompilerTools.h"
 #include "compiler/InlineAsmMIPS.h"
 #include "compiler/objects.h"
-#if MWCC_CORE == MWCC_CORE_B52
-extern Boolean ps2_IsQuadwordClass(Type* type); // FEInterface_ours.c's (a Boolean: no implicit int)
-#endif
 #include "compiler/RegisterInfo.h"
 #include "compiler/types.h"
 #include "compiler/enode.h"
 #include "compiler/IroLinearForm.h"
+#include "compiler/IroLoopVector.h"
 #include "compiler/IroUtil.h"
+#include "psp/RegListQueries.h"
 #include <stddef.h>
 
-extern Boolean IRO_IsArithmeticOp[]; // IrOptimizer.c
-extern Boolean func_004323D0(CInt64 value); // CodeGen.c: fits an immediate
-extern Boolean func_005575F0(Object* obj); // IRO_IsRegable
-extern Boolean func_00555C60(IROLinear* nd); // IroUtil.c: an int or float constant
-Boolean func_004C3EC0(IROLinear* linear);
-extern Boolean IRO_DefaultIsAddressMultiply(IROLinear* linear);
+extern void func_00432420(void);
 extern SInt32 func_0048FBE0(UInt16 op); // bytes an opcode loads or stores
 extern void func_004C5940(SInt32 err, ...); // an inline assembler error
 extern UInt8 data_00625FCF; // the previous asm instruction was a branch
 
-// 0x4C5A00: is obj one of the function's arguments
-Boolean func_004C5A00(Object* obj) {
-    ObjectList* list;
-
-    for (list = arguments; list; list = list->next) {
-#if MWCCPS2 && !MWCC_CORE
-        // mwccps2 (b198 0x4D1D10, b210): the test is written twice (the PS2 b198
-        // decompilation's; the compiler keeps both compares)
-        if (list->object == obj && list->object == obj) {
-#else
-        if (list->object == obj) {
-#endif
-            return TRUE;
-        }
-    }
-    return FALSE;
-}
-
-#if MWCCPS2
-// b210-only (0x4D2120): a class that only wraps one 128-bit integer, directly
-// or through a single base class
-#if MWCC_CORE != MWCC_CORE_B52
-Boolean ps2_IsQuadwordClass(Type* type) {
-    TypeClass* tclass;
-    ObjMemberVar* ivar;
-    ClassList* base;
-
-    if (type == NULL) {
-        return FALSE;
-    }
-    if (IS_TYPE_CLASS(type) && TYPE_CLASS(type)->vtable == NULL) {
-        tclass = TYPE_CLASS(type);
-        if ((ivar = tclass->ivars) != NULL) {
-            if (ivar->next != NULL) {
-                return FALSE;
-            }
-        } else {
-            if ((base = tclass->bases) != NULL) {
-                if (base->base != NULL && base->next == NULL) {
-                    return ps2_IsQuadwordClass(TYPE(base->base));
-                }
-                return FALSE;
-            }
-            return FALSE;
-        }
-        if (ivar != NULL && (ivar->type->type != TYPEINT || ivar->type->size != 16)) {
-            return FALSE;
-        }
-        return TRUE;
-    }
-    return FALSE;
-}
-
-// b210-only (0x4D20B0): a local variable of such a class
-Boolean ps2_IsQuadwordClassLocal(Object* obj) {
-    ObjectList* list;
-
-    if (!obj) {
-        return FALSE;
-    }
-    if (obj->datatype != DLOCAL) {
-        return FALSE;
-    }
-    for (list = locals; list; list = list->next) {
-        if (list->object == obj) {
-            return ps2_IsQuadwordClass(obj->type);
-        }
-    }
-    return FALSE;
-}
-
-// b210-only (0x4D20F0): a pointer to such a class
-Boolean ps2_IsQuadwordClassPointer(Type* type) {
-    if (type != NULL && IS_TYPE_POINTER(type)) {
-        if (ps2_IsQuadwordClass(TPTR_TARGET(type))) {
-            return TRUE;
-        }
-        return FALSE;
-    }
-    return FALSE;
-}
-#endif
-#endif
 #if MWCC_CORE != MWCC_CORE_B52
 
 // a variable that fits a register (an operand the optimizer can follow)
@@ -456,254 +368,8 @@ static Statement* func_0043A4E0(Statement* stmt) {
     memcpy(copy->expr, instr, size);
     return copy;
 }
-extern IROLinear* func_004C46C0(IROLinear* target, IROLinear* sum, Boolean* inLeft); // IroLoop.c
-
-static inline Boolean SameType301(Type* a, Type* b) {
-    return a == b || IRO_TypesEqual(a, b);
-}
-
-static inline Boolean IsAddOrSub(IROLinear* nd) {
-    return nd->type == IROLinearOp2Arg && (nd->nodetype == EADD || nd->nodetype == ESUB);
-}
-
-// 0x4C4590: target = target + ... sums put target's addend first (2.4.7's
-// ReorderOperandsForReductionPattern)
-void func_004C4590(IROLinear* target, IROLinear* sum) {
-    IROLinear* left = sum->u.diadic.left;
-    IROLinear* right = sum->u.diadic.right;
-    IROLinear* addend;
-    IROLinear* swap;
-    IROList list;
-    Boolean inLeft;
-
-    if (sum->nodetype != EADD) {
-        return;
-    }
-    if (!(addend = func_004C46C0(target, sum, &inLeft)) || addend == left) {
-        return;
-    }
-    if (inLeft && IsAddOrSub(left) && SameType301(addend->rtype, right->rtype)) {
-        swap = left;
-        sum->u.diadic.left = right;
-        left = right;
-        sum->u.diadic.right = swap;
-        right = swap;
-        inLeft = FALSE;
-    }
-    if (!inLeft && IsAddOrSub(right) && SameType301(addend->rtype, left->rtype)) {
-        IRO_InitList(&list);
-        IRO_DuplicateExpr(left, &list);
-        IRO_NopOut(left);
-        IRO_PasteAfter(list.head, list.tail, addend);
-        if (IRO_LocateFather_Cut_And_Paste_Without_Nopping(addend, list.tail)) {
-            IRO_InitList(&list);
-            IRO_DuplicateExpr(addend, &list);
-            IRO_NopOut(addend);
-            IRO_Paste(list.head, list.tail, sum);
-            sum->u.diadic.left = list.tail;
-        }
-    }
-}
-
-// a narrowing integer conversion of the same kind is looked through
-static inline IROLinear* NarrowedValue(IROLinear* right) {
-    IROLinear* inner;
-
-    if (right->type == IROLinearOp1Arg && right->nodetype == ETYPCON) {
-        inner = right->u.monadic;
-#if MWCC_CORE == MWCC_CORE_B52
-        if (right->rtype->type == inner->rtype->type &&
-            right->rtype->type == TYPEINT &&
-            TYPE_INTEGRAL(right->rtype)->integral < IT_17 &&
-            right->rtype->size < inner->rtype->size) {
-#else
-        if (right->rtype->type == inner->rtype->type &&
-            right->rtype->type == TYPEINT &&
-            TYPE_INTEGRAL(right->rtype)->integral < IT_17 &&
-            right->rtype->size < inner->rtype->size) {
-#endif
-            return inner;
-        }
-    }
-    return right;
-}
-
-static inline Boolean IsInvariantIndirect(IROLinear* nd) {
-#if MWCC_CORE == MWCC_CORE_B52
-    return nd->type == IROLinearOp1Arg &&
-        nd->nodetype == EINDIRECT &&
-        (nd->u.monadic->flags & IROLF_LoopInvariant);
-#else
-    return nd->type == IROLinearOp1Arg &&
-        nd->nodetype == EINDIRECT &&
-        (nd->u.monadic->flags & IROLF_LoopInvariant);
-#endif
-}
-
-static inline Boolean IsReductionOp(IROLinear* nd) {
-    return nd->type == IROLinearOp2Arg &&
-#if MWCC_CORE == MWCC_CORE_B52
-        (nd->nodetype == EADD ||
-         nd->nodetype == ESUB ||
-         nd->nodetype == EMUL ||
-         nd->nodetype == EDIV);
-#else
-        (nd->nodetype == EADD ||
-         nd->nodetype == ESUB ||
-         nd->nodetype == EMUL ||
-         nd->nodetype == EDIV);
-#endif
-}
-
-// 0x4C43C0: an assignment that accumulates into an invariant place (*p = *p +
-// x, *p += x): the back end's reduction candidate test (IRO_Hook10; 2.4.7's
-// IsAssignmentReductionCandidate)
-Boolean func_004C43C0(IROLinear* nd) {
-    IROLinear* left;
-    IROLinear* right;
-    IROLinear* operand;
-
-    if (nd->type != IROLinearOp2Arg) {
-        return FALSE;
-    }
-    if (nd->nodetype == EASS) {
-        left = nd->u.diadic.left;
-        right = nd->u.diadic.right;
-        if (!IsInvariantIndirect(left)) {
-            return FALSE;
-        }
-        right = NarrowedValue(right);
-        if (!IsAddOrSub(right)) {
-            return FALSE;
-        }
-        func_004C4590(left, right);
-        operand = right->u.diadic.left;
-        if (operand->type == IROLinearOp1Arg && operand->nodetype == ETYPCON) {
-            operand = operand->u.monadic;
-        }
-#if MWCC_CORE == MWCC_CORE_B52
-        return IsInvariantIndirect(operand) &&
-            IRO_ExprsSame(left, operand) &&
-            IsReductionOp(right->u.diadic.right);
-#else
-        return IsInvariantIndirect(operand) &&
-            IRO_ExprsSame(left, operand) &&
-            IsReductionOp(right->u.diadic.right);
-#endif
-    }
-    if (nd->nodetype == EADDASS || nd->nodetype == ESUBASS) {
-        right = NarrowedValue(nd->u.diadic.right);
-        return IsInvariantIndirect(nd->u.diadic.left) && IsReductionOp(right);
-    }
-    return FALSE;
-}
-extern void func_00432420(void);
-
-// a register local
-static inline Boolean IsRegisterLocal(Object* obj) {
-    return obj->datatype == DLOCAL && obj->u.var.info && !obj->u.var.info->noregister;
-}
-
-// 0x4C3EC0: the back end's subable expression test (IRO_Hook0)
-Boolean func_004C3EC0(IROLinear* nd) {
-    IROLinear* x;
-    Object* obj;
-    ENodeType op;
-
-    switch (nd->type) {
-        case IROLinearOperand:
-#if MWCC_CORE == MWCC_CORE_B52
-            if (nd->u.node &&
-                nd->u.node->type == EOBJREF &&
-                IRO_Hook12 &&
-#else
-            if (nd->u.node &&
-                nd->u.node->type == EOBJREF &&
-                IRO_Hook12 &&
-#endif
-                ((Boolean (*)(ENode*))IRO_Hook12)(nd->u.node)) {
-                return TRUE;
-            }
-            if (!copts.opt_pulloutconstants) {
-                return FALSE;
-            }
-            if (IRO_IsIntConstant(nd) && func_004323D0(nd->u.node->data.intval)) {
-                return TRUE;
-            }
-            if (IRO_IsFloatConstant(nd)) {
-                return TRUE;
-            }
-            return FALSE;
-        case IROLinearOp1Arg:
-            op = nd->nodetype;
-            if (IRO_IsArithmeticOp[op]) {
-                return TRUE;
-            }
-            if (op == EINDIRECT && !(nd->flags & IROLF_Assigned)) {
-                if (nd->flags & IROLF_Ind) {
-                    x = nd->u.monadic;
-#if MWCC_CORE == MWCC_CORE_B52
-                    if (x->type == IROLinearOperand &&
-                        x->u.node->type == EOBJREF &&
-#else
-                    if (x->type == IROLinearOperand &&
-                        x->u.node->type == EOBJREF &&
-#endif
-                        IsRegisterLocal(x->u.node->data.objref)) {
-                        return FALSE;
-                    }
-                    return TRUE;
-                }
-                if (!IRO_IsVariable(nd)) {
-                    return TRUE;
-                }
-                return !func_005575F0(nd->u.monadic->u.node->data.objref);
-            }
-#if MWCC_CORE == MWCC_CORE_B52
-            if (op == ETYPCON &&
-                nd->rtype->type == TYPEINT &&
-                TYPE_INTEGRAL(nd->rtype)->integral < IT_17 &&
-#else
-            if (op == ETYPCON &&
-                nd->rtype->type == TYPEINT &&
-                TYPE_INTEGRAL(nd->rtype)->integral < IT_17 &&
-#endif
-                nd->rtype->size >= nd->u.monadic->rtype->size) {
-                return TRUE;
-            }
-            return FALSE;
-        case IROLinearOp2Arg:
-#if MWCC_CORE == MWCC_CORE_B52
-            if ((nd->nodetype == EADD || nd->nodetype == ESUB) &&
-                func_00555C60(nd->u.diadic.right)) {
-#else
-            if ((nd->nodetype == EADD || nd->nodetype == ESUB) &&
-                func_00555C60(nd->u.diadic.right)) {
-#endif
-                obj = IRO_IsVariable(nd->u.diadic.left);
-                if (obj && obj->datatype == DLOCAL) {
-                    if (obj->u.var.info && !obj->u.var.info->noregister) {
-                        return FALSE;
-                    }
-                } else if (nd->u.diadic.left->type == IROLinearOperand &&
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145: only an object that is not a local
-                           nd->u.diadic.left->u.node->type == EOBJREF &&
-                           nd->u.diadic.left->u.node->data.objref &&
-                           nd->u.diadic.left->u.node->data.objref->datatype != DLOCAL) {
-#else
-                           nd->u.diadic.left->u.node->type == EOBJREF) {
-#endif
-                    return FALSE;
-                }
-            }
-            return IRO_IsArithmeticOp[nd->nodetype];
-        default:
-            return FALSE;
-    }
-}
 
 #if MWCCPS2
-extern TypeIntegral ps2_int128_5E5EF4; // the 16-byte integer type
 extern Boolean func_004B8980(Object* obj);
 
 // b210 0x439CD0: quadword values are subable only with cse_vector_type; a
@@ -772,7 +438,7 @@ static Boolean FE_Hook0(IROLinear* linear) {
         return FALSE;
     }
     if (!copts.cse_vector_type &&
-        ((type = linear->rtype) == TYPE(&ps2_int128_5E5EF4) || ps2_IsQuadwordClass(type))) {
+        ((type = linear->rtype) == TYPE(&stint128) || ps2_IsQuadwordClass(type))) {
         return FALSE;
     }
     if (linear->nodetype != EINDIRECT) {
@@ -826,7 +492,7 @@ static Boolean FE_Hook0(IROLinear* linear) {
 #else
     if (!copts.cse_vector_type) {
 #endif
-        if (linear->rtype == TYPE(&ps2_int128_5E5EF4) || ps2_IsQuadwordClass(linear->rtype)) {
+        if (linear->rtype == TYPE(&stint128) || ps2_IsQuadwordClass(linear->rtype)) {
             return FALSE;
         }
     }

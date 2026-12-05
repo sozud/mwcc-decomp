@@ -4,6 +4,7 @@
 #include "compiler/IroMalloc.h"
 #endif
 #include "compiler/IroFlowgraph.h"
+#include "compiler/IroDump.h"
 #if MWCCPSP
 #include "compiler/IROUseDef301.h"
 #endif
@@ -18,6 +19,7 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/enode.h"
 #include "compiler/Exceptions.h"
+#include "compiler/InlineAsm.h"
 #include "compiler/InlineAsmPPC.h"
 #include "compiler/Switch.h"
 #include <string.h>
@@ -181,8 +183,6 @@ static void AddSwitchSucc301(IRONode* node, UInt16 count) {
     AddLabelSucc301(node, info->defaultlabel);
 }
 
-extern CLabel* func_0052B3F0(Statement* asmStmt);
-
 void IRO_ComputeSuccPred(void) {
     CLabel* label;
     IRONode* node;
@@ -329,12 +329,12 @@ fallthrough:
 #if MWCC_CORE == MWCC_CORE_B52
             if (linear->type == IROLinearAsm &&
                 linear->u.asm_stmt &&
-                (label = func_0052B3F0(linear->u.asm_stmt)) &&
+                (label = InlineAsm_GetReferencedLabel(linear->u.asm_stmt)) &&
                 label->stmt) {
 #else
             if (linear->type == IROLinearAsm &&
                 linear->u.asm_stmt &&
-                (label = func_0052B3F0(linear->u.asm_stmt)) &&
+                (label = InlineAsm_GetReferencedLabel(linear->u.asm_stmt)) &&
                 label->stmt) {
 #endif
                 ((IRONode*)label->stmt)->referenced = TRUE;
@@ -519,7 +519,7 @@ next_linear:
 void IRO_ComputeDom(void) {
     BitVector* bv;
     IRONode* node;
-    int repeat;
+    Boolean repeat;
     UInt16 i;
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
@@ -740,15 +740,15 @@ void IRO_FindAsmBarriers(void) {
 }
 
 void IRO_BuildFlowgraph(IROLinear* linear) {
-    IROLinear* scan;
-    IROLinear* nw;
-    CLabel* label;
-    ExceptionAction* action;
     IRONode* node;
     IRONode* next;
+    IROLinear* scan;
+    IROLinear* nw;
+    ExceptionAction* action;
     Boolean endsNode;
-    int count;
+    SInt16 count;
     SInt32 i;
+    CLabel* label;
 
     if (IRO_FirstNode) {
         for (node = IRO_FirstNode; node; node = next) {
@@ -774,13 +774,11 @@ void IRO_BuildFlowgraph(IROLinear* linear) {
         while (!endsNode && scan->next && !(scan->next->flags & IROLF_StartsNode)) {
             if (IRO_FunctionCallMightThrowException(scan)) {
                 count = 0;
-#if MWCC_CORE == MWCC_CORE_B52
-                for (action = scan->stmt ? scan->stmt->dobjstack : NULL; action;
-                     action = action->prev) {
-#else
-                for (action = scan->stmt ? scan->stmt->dobjstack : NULL; action;
-                     action = action->prev) {
-#endif
+                action = NULL;
+                if (scan->stmt) {
+                    action = scan->stmt->dobjstack;
+                }
+                for (; action; action = action->prev) {
                     if (action->type == EAT_CATCHBLOCK || action->type == EAT_SPECIFICATION) {
                         count++;
                     }
@@ -790,11 +788,6 @@ void IRO_BuildFlowgraph(IROLinear* linear) {
                 }
             }
             switch (scan->type) {
-                case IROLinearFunccall:
-                    if (endsNode) {
-                        goto split;
-                    }
-                    break;
                 case IROLinearGoto:
                 case IROLinearGotoExpr:
                 case IROLinearReturn:
@@ -807,12 +800,17 @@ void IRO_BuildFlowgraph(IROLinear* linear) {
                 case IROLinearIfNot:
                 case IROLinearSwitch:
                     endsNode = TRUE;
-split:
+skip:
                     if (scan->next->type == IROLinearLabel) {
                         nw = IRO_NewLinear(IROLinearNop);
                         nw->index = ++IRO_NumLinear;
                         nw->next = scan->next;
                         scan->next = nw;
+                    }
+                    break;
+                case IROLinearFunccall:
+                    if (endsNode) {
+                        goto skip;
                     }
                     break;
                 case IROLinearAsm:
@@ -1107,3 +1105,75 @@ IRONode* IRO_MergeFlowGraphNodes(IRONode* a, IRONode* b) {
 
     return NULL;
 }
+
+#if MWCCPSP && MWCC_CORE != MWCC_CORE_B52
+void IRO_DumpFlowgraph(void) {
+    IRONode* node;
+
+    if (!func_00557340()) {
+        return;
+    }
+
+    IRO_Dump("\nFlowgraph\n");
+    for (node = IRO_FirstNode; node; node = node->nextnode) {
+        IRO_DumpNode(node);
+    }
+    IRO_Dump("\n");
+    IRO_FlushDump();
+}
+
+static void DumpList(UInt16 num, UInt16* list) {
+    UInt16 i;
+
+    if (func_00557340()) {
+        for (i = 0; i < num; i++) {
+            IRO_Dump("%d ", list[i]);
+        }
+        IRO_Dump("\n");
+    }
+}
+
+void IRO_DumpNode(IRONode* node) {
+    IROLinear* linear;
+
+    if (!func_00557340()) {
+        return;
+    }
+
+    if (node) {
+        IRO_Dump(
+            "Flowgraph node %d  First = %d, Last = %d\n",
+            node->index,
+            node->first->index,
+            node->last->index
+        );
+
+        IRO_Dump("Succ = ");
+        DumpList(node->numsucc, node->succ);
+        IRO_Dump("Pred = ");
+        DumpList(node->numpred, node->pred);
+
+        IRO_Dump(
+            "MustReach = %d MustReach1 = %d SmartMustReach = %d\n",
+            node->mustreach,
+            node->mustreach1,
+            node->unk3F
+        );
+        IRO_Dump("LoopDepth = %d\n", node->loopdepth);
+
+        IRO_DumpBits("Dom: ", node->dom);
+        if ((linear = node->first)) {
+            while (1) {
+                DumpLinearNode(linear);
+                if (linear == node->last) {
+                    break;
+                }
+                linear = linear->next;
+            }
+        }
+
+        IRO_Dump("\n\n");
+    }
+    IRO_FlushDump();
+}
+#endif

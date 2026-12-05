@@ -31,8 +31,10 @@ typedef struct Side {
     Boolean impInd;
 } Side;
 
+#if !MWCCPSP
 short helpExtras;
 Boolean showedHelp;
+#endif
 Side left;
 Side right;
 Side all;

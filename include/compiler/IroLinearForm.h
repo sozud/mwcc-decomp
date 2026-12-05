@@ -404,7 +404,7 @@ struct IROLinear {
     SInt32 index; // +0xC (signed: 3.0.1 compares it with jl/jge, FindFirst)
     Statement* stmt; // +0x10
     Type* rtype; // +0x14
-    void* unk18; // +0x18 unidentified (IRO_NewLinear clears it)
+    Type* unk18; // +0x18 (IRO_NewLinear clears it)
     IROExpr* expr; // +0x1C (ActNop, IRO_DuplicateExpr clear it)
     struct PointsToFunction* pointsToFunction; // +0x20
     union { // +0x24

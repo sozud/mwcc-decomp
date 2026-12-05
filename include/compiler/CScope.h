@@ -28,7 +28,7 @@ struct NameResult {
     // 3.0.1: 0x28 bytes, is_qualified at +0x22. One pointer after objects
     // and one Boolean before is_qualified are new; where exactly they sit
     // among their neighbours is not settled by the matched code.
-    void* unk1C;
+    struct TypeClass* memberclass;
     UInt8 access; // +0x20: a found type's access (CScope_SetupParseNameResult)
 #endif
 #endif
@@ -41,7 +41,7 @@ struct NameResult {
 #if MWCCPSP_NATIVE
 #if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
     // 3.0.1 keeps only the ends of the path to a class member: basePath holds
-    // the most derived class and unk1C the class the member is in. Code here
+    // the most derived class and memberclass the class the member is in. Code here
     // still written the 2.4.7 way reads the whole path from this field (see
     // NAMERESULT_PATH).
     struct BClassList* path;
@@ -86,7 +86,7 @@ extern void CScope_SetMethodScope(
 extern void CScope_RestoreScope(CScopeSave* saved);
 extern Boolean CScope_IsEmptySymTable(void);
 extern Boolean CScope_IsInLocalNameSpace(NameSpace* nspace);
-extern NameSpaceObjectList* CScope_FindName(NameSpace* nspace, HashNameNode* name);
+extern NameSpaceObjectList* CScope_FindName(const NameSpace* nspace, HashNameNode* name);
 extern NameSpaceName* CScope_FindNameSpaceName(NameSpace* nspace, HashNameNode* name);
 extern NameSpaceObjectList* CScope_InsertName(NameSpace* nspace, HashNameNode* name);
 extern NameSpaceObjectList* CScope_ArgumentDependentNameLookup(

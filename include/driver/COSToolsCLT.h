@@ -96,6 +96,9 @@ extern void COS_FileGetFSSpecInfo(
     const COSFileSpec* spec, char* dir, SInt32 dirSize, char* fileName, SInt32 nameSize
 );
 extern void COS_FileGetPathName(char* buffer, const COSFileSpec* spec, COSFileTime* mdDat);
+extern int COS_FileMakeSpec(COSFileSpec* spec, const char* path);
+extern int COS_FileGetModDate(const COSFileSpec* spec, COSFileTime* mdDat);
+extern const char* COS_GetErrorText(int err);
 // for 2.4.7 code that still expects the name as a Pascal string (Str255)
 extern void COS_c2pstrcpy(unsigned char* dst, const char* src);
 #define COS_FileGetPascalName(spec, pname) \

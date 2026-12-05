@@ -59,8 +59,13 @@ static Boolean VarIsUsedInOtherFNodes(VarRecord* var, IRONode* node) {
             }
         }
     } else {
+#if MWCCPSP && !MWCC_CORE
+        IRONode* scan;
+        IROLinear* linear;
+#else
         IROLinear* linear;
         IRONode* scan;
+#endif
         for (scan = IRO_FirstNode; scan; scan = scan->nextnode) {
             if (scan != node) {
                 linear = scan->first;
@@ -127,10 +132,6 @@ inline static Boolean Bv_BitsInCommon_inl(const BitVector* a, const BitVector* b
     }
     return FALSE;
 }
-
-extern void func_0056A2E0(
-    IROLinear* linear, Boolean isEntry
-); // IroVars.c, the same as GetExprKills
 
 // b210 does not inline it into func_00551740
 __declspec(noinline) static void CheckUnorderedRegionForDefs(
@@ -401,7 +402,9 @@ static void ClearAvailibilityOnNode(IRONode* node, UInt32 bit) {
 
 #if MWCCPSP
 extern Boolean func_00555B30(ENode* expr); // IroLogicalSelection.c: an integer constant
+#if MWCC_CORE == MWCC_CORE_B52
 extern Boolean func_00555C60(IROLinear* nd); // IroUtil.c: an int or float constant
+#endif
 extern Boolean func_005575F0(Object* obj); // IroNonRegLoopAccesses.c: IRO_IsRegable
 extern VarRecord* IRO_FindAssigned301(IROLinear* linear, Boolean* isBitfield);
 extern Boolean func_00550F30(IROLinear* linear);
@@ -424,14 +427,25 @@ static Boolean func_00569690(IROLinear* linear) {
         (obj = IRO_IsVariable(linear->u.diadic.left)) &&
 #if MWCC_CORE == MWCC_CORE_B52
         obj->type == linear->rtype &&
+#elif MWCCPS2 && !MWCC_CORE
+        IRO_TypesEqual2(obj->type, linear->rtype) &&
 #else
         (obj->type == linear->rtype || IRO_TypesEqual(obj->type, linear->rtype)) &&
 #endif
         !is_volatile_object(obj)) {
         if (linear->u.diadic.left->flags & IROLF_BitfieldIndirect) {
+#if MWCC_CORE == MWCC_CORE_B52
             return func_00555C60(linear->u.diadic.right) ? TRUE : FALSE;
         }
         if (func_00555C60(linear->u.diadic.right)) {
+#else
+            if (!IRO_IsConstant(linear->u.diadic.right)) {
+                return FALSE;
+            }
+            return TRUE;
+        }
+        if (IRO_IsConstant(linear->u.diadic.right)) {
+#endif
             return TRUE;
         }
 #if MWCC_CORE == MWCC_CORE_B52
@@ -585,7 +599,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
 #else
                         if (ass2->varIndex == var->index &&
                             Bv_IsBitSet(PROP_BIT(ass2->index), avail) &&
-                            (func_00555C60(ass2->linear2) ||
+                            (IRO_IsConstant(ass2->linear2) ||
                              node->loopdepth <= ass2->node->loopdepth) &&
 #endif
                             !func_00569790(linear, ass2->linear2) &&

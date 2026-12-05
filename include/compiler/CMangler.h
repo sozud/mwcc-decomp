@@ -13,6 +13,11 @@ extern HashNameNode* destructor_name_node;
 extern HashNameNode* asop_name_node;
 
 extern void CMangler_Setup(void);
+#if MWCCPSP
+extern void func_004A16C0(Statement* stmts, char* name, char* title);
+extern void func_004A16D0(void);
+extern void func_004A16E0(void);
+#endif
 extern HashNameNode* CMangler_VBaseDtorName(void);
 extern HashNameNode* CMangler_SDeleteDtorName(void);
 extern HashNameNode* CMangler_DeleteDtorName(void);

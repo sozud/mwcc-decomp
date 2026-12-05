@@ -943,7 +943,6 @@ static void CPrep_Reconfig(void) {
 }
 
 #if MWCCPSP
-extern Boolean data_00625EC1;
 
 // 3.0.1 (0x445770): no reconfiguration or ELF setup here; '$' is an
 // identifier character when #pragma dollar_identifiers is on
@@ -955,7 +954,7 @@ int setupprep(void) {
     include_once = FALSE;
     cprep_warned_pch_once = FALSE;
     cprep_eoltokens = FALSE;
-    data_00625EC1 = FALSE;
+    cprep_nostring = FALSE;
     cprep_incondexpr = FALSE;
     cprep_pchloaded = FALSE;
     filesp = -1;
@@ -2597,7 +2596,7 @@ void CPrep_NewFileOffsetInfo(FileOffsetInfo* foi, TStreamElement* ts) {
 
 SInt32 CPrep_GetFileOffsetInfo(FileOffsetInfo* foi) {
     SInt32 p;
-    SInt32 i;
+    int i;
     SInt32 off;
 
     if (ts_first < ts_current && ts_current[-1].tokenfile == foi->file) {
@@ -2666,7 +2665,7 @@ SInt32 CPrep_GetFileOffsetInfo(FileOffsetInfo* foi) {
 #endif
 void CPrep_GetFileOffsetInfo2(FileOffsetInfo* foi, SInt32* pLine, HashNameNode** pName) {
     SInt32 p;
-    SInt32 i;
+    int i;
     SInt32 off;
 
     if (ts_first < ts_current && ts_current[-1].tokenfile == foi->file) {
@@ -4198,9 +4197,7 @@ gotResult:
         AppendGListByte(&mlist, quote);
         start = p;
         for (;;) {
-            c = *p;
-            p++;
-            if (!c) {
+            if (!(c = *p++)) {
 unterminated:
                 if (quote == '"') {
                     CPrep_Error(ERR_ILLEGAL_STRING_CONSTANT);
@@ -5712,7 +5709,11 @@ static void CPrep_PragmaOnce(void) {
         NameSpaceObjectList* list;
         short t;
 
-        if (cparamblkptr->preprocess) {
+#if MWCCPSP
+        if (preprocessing_only) {
+#else
+    if (cparamblkptr->preprocess) {
+#endif
             skipendofline();
             return;
         }
@@ -5770,10 +5771,14 @@ restart:
                 case TK_INTCONST:
                     lv = CInt64_GetULong(&tkintconst);
                     if (lv >= 0 && lv <= 1024) {
-                        if (!lv) {
-                            lv = -1;
-                        }
-                        copts.inlinelevel = lv;
+#if MWCCPSP
+                        copts.inlinelevel = lv ? lv : -1;
+#else
+                    if (!lv) {
+                        lv = -1;
+                    }
+                    copts.inlinelevel = lv;
+#endif
                     } else {
                         CPrep_Warning(ERR_ILLEGAL_PRAGMA);
                     }
@@ -5989,7 +5994,11 @@ done:
     static void pragma_overload(void) {
         Object* obj;
 
-        if (cparamblkptr->preprocess) {
+#if MWCCPSP
+        if (preprocessing_only) {
+#else
+    if (cparamblkptr->preprocess) {
+#endif
             skipendofline();
             return;
         }
@@ -6880,14 +6889,12 @@ all_done:
     }
 
 #if MWCCPSP
-    extern int COS_FileMakeSpec(CWFileSpec * spec, const char* path); // 0x439800
-
     // 3.0.1: a #line file name only renames the current file
     static void prepline(void) {
         short t;
         short len;
         char buf[256];
-        char* path;
+        CPrepFileInfo* file;
 
         cprep_hasprepline = TRUE;
         if (!notendofline()) {
@@ -6927,9 +6934,9 @@ all_done:
         }
         buf[len] = 0;
 
-        path = filestack[filesp]->nameNode ? filestack[filesp]->nameNode
-                                           : CTool_GetPathName(&filestack[filesp]->textfile, NULL);
-        filestack[filesp]->nameNode = path;
+        file = filestack[filesp];
+        filestack[filesp]->nameNode =
+            file->nameNode ? file->nameNode : CTool_GetPathName(&file->textfile, NULL);
         COS_FileMakeSpec(&filestack[filesp]->textfile, buf);
         goendofline();
 
@@ -7545,29 +7552,15 @@ static void prepifndef(void) {
 #define CError_B119_SHIFT -21 // b119 asserts
 #endif
 static void prepelif(void) {
-#if MWCCPSP
-    int state;
-
     if (iflevel <= 0 ||
-        (state = ifstack[iflevel - 1].state) == IfState_ElseActive ||
-        state == IfState_ElseDone) {
+        ifstack[iflevel - 1].state == IfState_ElseActive ||
+        ifstack[iflevel - 1].state == IfState_ElseDone) {
         CPrep_Error(ERR_PRECEDING_IF_MISSING);
         skipendofline();
         return;
     }
 
-    switch (state) {
-#else
-        if (iflevel <= 0 ||
-            ifstack[iflevel - 1].state == IfState_ElseActive ||
-            ifstack[iflevel - 1].state == IfState_ElseDone) {
-            CPrep_Error(ERR_PRECEDING_IF_MISSING);
-            skipendofline();
-            return;
-        }
-
-        switch (ifstack[iflevel - 1].state) {
-#endif
+    switch (ifstack[iflevel - 1].state) {
         case IfState_Searching:
             doevalconstexpr();
             if (!CInt64_IsZero(&tkintconst)) {

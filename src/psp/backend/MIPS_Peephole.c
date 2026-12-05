@@ -11,6 +11,8 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/objects.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
+#include "compiler/Registers.h"
 #include "compiler/InlineAsmMIPS.h"
 
 extern void func_004AFD20(UInt16 op, int (*func)(MPCode* pc));
@@ -41,7 +43,6 @@ extern SInt32 func_0048FBE0(UInt16 op); // bytes a memory instruction accesses
 extern SInt32 func_0048FFA0(MPCode* a, MPCode* b);
 extern MPCode* func_0048FDC0(SInt32 kind, MOperand* a, MOperand* b);
 extern Boolean may_alias(MPCode* a, MPCode* b);
-extern MPCode* func_00480420(int op, SInt16 nargs);
 
 // the instruction defining a register use
 #define DEF(o) ((MPCode*)MOP_OBJ(o))
@@ -182,7 +183,7 @@ static inline Boolean TouchedBetween(MPCode* a, MPCode* b, MOperand* reg) {
     return 0;
 }
 
-// 0x5469C0: the patterns, per opcode. data_0062482C is set while registers
+// 0x5469C0: the patterns, per opcode. coloring is set while registers
 // are still virtual (before colouring).
 extern int func_00547340(MPCode* pc);
 extern int func_00547360(MPCode* pc);
@@ -239,7 +240,6 @@ extern int func_0054A800(MPCode* pc);
 extern int func_0054A910(MPCode* pc);
 extern UInt16 data_00625AD0;
 extern UInt16 data_00625B58;
-extern SInt32 data_0062482C;
 
 #if MWCCPS2
 // b210's pattern set (its own callbacks, bound in config/PSP_3_0_1/symbols.manual.txt;
@@ -286,7 +286,7 @@ void func_005469C0(void) {
     func_004AFD20(PS2_OP(0xC3), func_00548510);
     func_004AFD20(PS2_OP(0x47F), func_00548510);
 #endif
-    if (data_0062482C) {
+    if (coloring) {
         func_004AFD20(PS2_OP(0x48B), func_00549400);
         func_004AFD20(PS2_OP(0x48B), func_00549DA0);
         func_004AFD20(PS2_OP(0x48B), func_0054A5F0);
@@ -500,7 +500,7 @@ void func_005469C0(void) {
     func_004AFD20(MACRO_OP(0x76), func_00548510);
     func_004AFD20(PS2_OP(0xC3), func_00548510);
     func_004AFD20(MACRO_OP(0x75), func_00548510);
-    if (data_0062482C) {
+    if (coloring) {
         func_004AFD20(MACRO_OP(0x81), func_00549400);
         func_004AFD20(MACRO_OP(0x81), func_00549DA0);
         func_004AFD20(MACRO_OP(0x81), func_0054A5F0);
@@ -1384,7 +1384,7 @@ int func_005486E0(MPCode* pc) {
     if (pc->args[2].reg != p->args[2].reg) {
         return 0;
     }
-    if (pc->args[1].value2 == p->args[1].value2 && pc->args[1].value == p->args[1].value) {
+    if (MOP_OBJ(pc->args[1]) == MOP_OBJ(p->args[1]) && pc->args[1].value == p->args[1].value) {
         if (kind == 1) {
             pc->op = data_00625E48;
         } else if (kind == 2) {

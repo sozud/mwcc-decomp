@@ -1,6 +1,7 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CInt64.h"
 #include "compiler/CParser.h"
 #include "compiler/CError.h"
@@ -610,7 +611,6 @@ extern CInt64 cint64_one;
 extern const CInt64 data_005D0074; // 0x7FF8
 extern MOperand func_004C3E70(SInt16 reg, UInt8 rclass, UInt16 flags);
 extern MOperand func_004C3D90(SInt32 value);
-extern MPCode* func_00480420(int op, SInt16 nargs);
 
 #define MACRO_FILE "BE_macro.c"
 #define REAL(op) data_00625CE4[(op) - BE_NUM_OPCODES]

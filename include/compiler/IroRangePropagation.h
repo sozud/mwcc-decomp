@@ -12,6 +12,9 @@ extern "C" {
 #endif
 
 extern Boolean IRO_RangePropagateInFNode(void);
+#if MWCCPSP
+extern CInt64 func_0055A710(Type* type);
+#endif
 
 #ifdef __cplusplus
 }

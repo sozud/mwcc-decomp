@@ -23,6 +23,7 @@
 #include "compiler/CParser.h"
 #include "compiler/enode.h"
 #include "compiler/IroDump.h"
+#include "compiler/IroEval.h"
 #include "compiler/IroFlowgraph.h"
 #include "compiler/IroLinearForm.h"
 #include "compiler/IroLoop301.h"
@@ -37,23 +38,14 @@
 #define UNROLL_FILE "IroUnrollLoop.c"
 
 // IroLoop.c (3.0.1)
-extern IRONaturalLoop* IRO_FindLoopHeaders301(void); // FindLoopHeaders, 0x589B20
-extern void IRO_AddLoopPreds(IRONode* fnode, BitVector* bv);
-extern IROLinear* func_00588A10(
-    IRONaturalLoop* loop, IROLoopInd301* ind
-); // the induction's start value
-extern void func_00589A80(IRONaturalLoop* loops); // free the loop records
 extern Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds); // trip count
 extern void func_00588880(IROLinear* nd, Boolean isFirst, void* arg);
 // IroUtil.c / IroType.c / others (3.0.1)
 extern void func_005530D0(IROLinear* linear, IROWalkTreeArgFunc func, void* arg);
 extern Boolean func_00555C60(IROLinear* nd); // an int or float constant
 extern Boolean func_00555B60(IROLinear* linear, int* powvalue); // 2^n constant
-extern Type* func_0055A650(Type* type); // the integer type for a pointer type
 extern Type* func_0055A660(void); // the pointer-difference type
 extern IROLinear* func_00552790(Object* obj); // *&obj
-extern void func_0058C530(IROLinear* nd); // IroEval.c
-extern IROLinear* func_00554440(CLabel* label, IROLinear* start);
 extern Statement* IRO_PreLinearize301(Statement* stmt);
 extern CInt64 cint64_negone;
 
@@ -162,33 +154,6 @@ static IROLinear* AssignToNewTemp(
     ass->rtype = type;
     IRO_AddToList(ass, list);
     return ass->u.diadic.left;
-}
-
-// IroLoop.c's ComputeLoopBody (0x589940, static there): the nodes of the loop
-static void ComputeLoopBody(IRONaturalLoop* loop) {
-    IRONode* header;
-    IRONode* pred;
-    BitVector* bv;
-    UInt16 i;
-
-    if (loop->nodes) {
-        IRO_free(loop->nodes);
-        loop->nodes = NULL;
-    }
-    header = loop->header;
-    Bv_AllocVector(&bv, IRO_NumNodes + 1);
-    Bv_Clear(bv);
-    Bv_SetBit(header->index, bv);
-    for (i = 0; i < header->numpred; i++) {
-        pred = IRO_NodeTable[header->pred[i]];
-        if (Bv_IsBitSet(header->index, pred->dom)) {
-            Bv_SetBit(pred->index, bv);
-            if (pred != header) {
-                IRO_AddLoopPreds(pred, bv);
-            }
-        }
-    }
-    loop->nodes = bv;
 }
 
 // 0x561280
@@ -1528,7 +1493,7 @@ void func_0055F1B0(IRONaturalLoop* loop, CInt64 factor, UnrollWhilePattern* pat)
     pre = loop->preheader;
     ind = loop->induction;
     preLbl = pre->last->u.label.label;
-    target = func_00554440(preLbl, pre->last);
+    target = IRO_FindLabelNode(preLbl, pre->last);
 
     // the test, copied before the loop: exit when it fails
     IRO_InitList(&list);

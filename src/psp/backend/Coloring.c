@@ -1,6 +1,9 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
+#include "compiler/Registers.h"
+#include "compiler/Alias.h"
 #include "compiler/CFunc.h"
 #include "compiler/objects.h"
 #include "compiler/CodeGen.h"
@@ -40,7 +43,7 @@ typedef struct IGNode {
     IGEdge* edges; // +0x1C
 } IGNode; // 0x20
 
-extern char data_00625ECC; // register class being colored
+extern RegClass301 data_00625ECC; // register class being colored
 extern IGNode* data_0062520C; // interference graph nodes
 extern SInt32 data_00624744[7]; // first node of the class (after the physical registers)
 extern SInt32 data_00625A98[7]; // nodes in the class
@@ -150,12 +153,10 @@ extern SInt32 data_00609810;
 extern SInt32 data_00609814;
 extern SInt32 data_00609818;
 extern SInt32 data_0060981C;
-extern SInt32 data_0062482C;
 void func_004B3740(void); // build the interference graph
 SInt32 BE_AssignColors(IGNode* node);
 void BE_ApplyColoring(void);
 void func_0054B9B0(void);
-extern void func_00446C10(void);
 extern void func_004AFFB0(SInt32 a, SInt32 b, SInt32 c, SInt32 d);
 
 void BE_ColorRegisters(SInt32 arg) {
@@ -227,7 +228,7 @@ void BE_ColorRegisters(SInt32 arg) {
             } else {
                 BE_ApplyColoring();
             }
-            func_00446C10();
+            freeoheap();
         } while (failed);
         data_00625A98[rclass] = data_00624744[rclass];
     }
@@ -241,7 +242,7 @@ void BE_ColorRegisters(SInt32 arg) {
 #endif
         func_004AFFB0(data_00609810, data_00609814, data_00609818, data_0060981C);
     }
-    data_0062482C = 0;
+    coloring = 0;
 }
 
 extern void* oalloc(SInt32 size);
@@ -469,10 +470,6 @@ SInt32 func_004B3B80(void);
 extern void func_004B3910(void);
 extern void func_004B3A70(void);
 extern void func_004B3800(void);
-extern void func_004C34A0(void);
-extern void func_004C3460(MPCodeBlock* block);
-extern SInt32 func_004C3310(MPCode* pc); // nonzero if pc is dead
-extern void func_004C33C0(MPCode* pc);
 
 // Coalesce copies in every register class.
 void func_004B3650(void) {
@@ -489,13 +486,13 @@ void func_004B3650(void) {
             data_005F3DA8[i] = i;
         }
         do {
-            func_00446C10();
+            freeoheap();
             func_004B42D0();
             func_004B3EE0();
         } while (func_004B3B80());
         func_004B3910();
         func_004B3A70();
-        func_00446C10();
+        freeoheap();
     }
 }
 
@@ -510,47 +507,13 @@ void func_004B3740(void) {
         data_005F3DA8[i] = i;
     }
     do {
-        func_00446C10();
+        freeoheap();
         func_004B42D0();
         func_004B3EE0();
     } while (func_004B3B80());
     func_004B3910();
     func_004B3A70();
     func_004B3800();
-}
-
-// Remove instructions whose results are never used, until nothing changes.
-void func_004B35D0(void) {
-#if MWCCPS2 && !MWCC_CORE
-    // mwccps2 (b198 0x4BE010, b210): the block and instruction declared first (the
-    // PS2 b198 decompilation's eliminatedeadcode); it changes the register allocation
-    MPCodeBlock* block;
-    MPCode* pc;
-    SInt32 changed;
-#else
-    SInt32 changed;
-    MPCodeBlock* block;
-    MPCode* pc;
-#endif
-
-    do {
-        changed = 0;
-        func_004C34A0();
-        for (block = data_00624FD0; block; block = block->next) {
-            if (!(block->flags2E & 0x180) && block->pcodecount) {
-                func_004C3460(block);
-                for (pc = block->last; pc; pc = pc->prev) {
-                    if (func_004C3310(pc)) {
-                        changed = 1;
-                        deletepcode(pc);
-                    } else {
-                        func_004C33C0(pc);
-                    }
-                }
-            }
-        }
-        func_00446C10();
-    } while (changed);
 }
 
 extern SInt32 func_004901D0(MPCode* pc); // keep this single definition?
@@ -561,33 +524,21 @@ extern SInt32 func_004901D0(MPCode* pc); // keep this single definition?
 
 // Record each virtual register's single defining instruction.
 void func_004B3800(void) {
-    RegClass301 rclass;
-    UInt32 n;
     UInt32 i;
     MPCodeBlock* block;
     MPCode* pc;
     MOperand* op;
-    SInt32 k;
+    UInt32 n;
     IGNode* node;
 
-    rclass = data_00625ECC;
-    n = data_00625A98[rclass];
+    n = data_00625A98[data_00625ECC];
     for (block = data_00624FD0; block; block = block->next) {
         for (pc = block->last; pc; pc = pc->prev) {
-            k = pc->argcount;
-            op = pc->args;
-            while (k--) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+            for (i = pc->argcount, op = pc->args; i--; op++) {
                 if (op->kind == 0 &&
                     op->rclass == data_00625ECC &&
                     (op->flags & 2) &&
-                    op->reg >= data_00624744[rclass]) {
-#else
-                if (op->kind == 0 &&
-                    op->rclass == data_00625ECC &&
-                    (op->flags & 2) &&
-                    op->reg >= data_00624744[rclass]) {
-#endif
+                    op->reg >= data_00624744[data_00625ECC]) {
                     node = &data_0062520C[op->reg];
                     if (!(node->flags & 0x30) && !(node->flags & 0x40)) {
                         if (!node->def) {
@@ -598,7 +549,6 @@ void func_004B3800(void) {
                         }
                     }
                 }
-                op++;
             }
         }
     }
@@ -658,29 +608,36 @@ void func_004B3910(void) {
     attach_variables(locals);
 }
 
+#line 580 "InterferenceGraph.c"
+// Representative of a coalesced node.
+static inline SInt16 coalesce_find(SInt16 r) {
+    if ((UInt32)r > data_00625A98[data_00625ECC]) {
+#if MWCC_CORE == MWCC_CORE_B011126
+        CError_Internal("InterferenceGraph.c", 396); // 011126 (0x4A6D8C)
+#else
+        CError_FATAL(400);
+#endif
+    }
+    while (r != data_005F3DA8[r]) {
+        r = data_005F3DA8[r];
+    }
+    return r;
+}
+
 // After coalescing: flag merged nodes, color the ones merged into a physical
 // register, and mark variables whose node absorbed others.
-#if MWCCPS2 // b210 builds this one from InterferenceGraph.c (its assert names it)
-#line 580 "InterferenceGraph.c"
-#endif
 void func_004B3A70(void) {
     UInt32 n;
     UInt32 i;
-    SInt16 r;
+    int r;
     IGNode* node;
 
     n = data_00625A98[data_00625ECC];
     for (i = 0; i < n; i++) {
         node = &data_0062520C[i];
         if (i != data_005F3DA8[i]) {
-            r = i;
             node->flags |= 4;
-            if ((UInt32)r > data_00625A98[data_00625ECC]) {
-                CError_FATAL(400);
-            }
-            while (r != data_005F3DA8[r]) {
-                r = data_005F3DA8[r];
-            }
+            r = coalesce_find(i);
             data_0062520C[r].flags |= 8;
             if ((UInt32)r < data_00624744[data_00625ECC]) {
                 node->color = r;
@@ -694,9 +651,7 @@ void func_004B3A70(void) {
         }
     }
 }
-#if MWCCPS2
 #line 614 "Coloring.c"
-#endif
 
 extern IGEdge* data_005F3DBC[0x4000]; // edge hash table
 
@@ -931,21 +886,6 @@ SInt32 func_004B4650(UInt32 a, UInt32 b);
 Boolean func_004B89A0(SInt32 a, SInt32 b);
 extern void func_004AFFD0(SInt32 keep, SInt32 gone);
 
-// Representative of a coalesced node.
-static SInt16 coalesce_find(SInt16 r) {
-    if ((UInt32)r > data_00625A98[data_00625ECC]) {
-#if MWCC_CORE == MWCC_CORE_B011126
-        CError_Internal("InterferenceGraph.c", 396); // 011126 (0x4A6D8C)
-#else
-        CError_FATAL(400);
-#endif
-    }
-    while (r != data_005F3DA8[r]) {
-        r = data_005F3DA8[r];
-    }
-    return r;
-}
-
 // Merge the operands of register copies that do not interfere; returns
 // nonzero if anything was merged.
 SInt32 func_004B3B80(void) {
@@ -1117,9 +1057,7 @@ void func_0054C170(void) {
 void func_0054BB30(void);
 extern UInt16 func_0047FFD0(Type* type); // store opcode for a type
 extern UInt16 func_0047FD20(Type* type, SInt32* extra); // load opcode for a type
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern SInt32 func_0048FBE0(UInt16 op); // bytes an opcode moves
-extern struct Alias* func_004817A0(Object* obj, SInt32 offset, SInt32 size); // make_alias
 extern SInt16 data_00625E3E; // frame register
 #define OBJECT_FRAMEOFFSET(obj) (*(SInt32*)&((Object*)(obj))->u.var.offset) // +0x30
 
@@ -1139,11 +1077,9 @@ static void frame_operands(MPCode* pc, Object* obj, SInt32 off) {
     MOP_SETOBJ(pc->args[1], obj);
     pc->args[1].value = OBJECT_FRAMEOFFSET(obj) + off;
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-    pc->alias =
-        func_004817A0((Object*)MOP_OBJ(pc->args[1]), pc->args[1].value, func_0048FBE0(pc->op));
+    pc->alias = make_alias((Object*)MOP_OBJ(pc->args[1]), pc->args[1].value, func_0048FBE0(pc->op));
 #else
-    pc->alias =
-        func_004817A0((Object*)MOP_OBJ(pc->args[1]), pc->args[1].value, func_0048FBE0(pc->op));
+    pc->alias = make_alias((Object*)MOP_OBJ(pc->args[1]), pc->args[1].value, func_0048FBE0(pc->op));
 #endif
     pc->args[2].kind = 0;
     pc->args[2].rclass = 0;
@@ -1269,7 +1205,7 @@ MPCode* func_004B8B00(SInt16 reg, IGNode* node) {
         MOP_SETOBJ(pc->args[1], node->object);
         pc->args[1].value = OBJECT_FRAMEOFFSET(node->object) + off;
         pc->alias =
-            func_004817A0((Object*)MOP_OBJ(pc->args[1]), pc->args[1].value, func_0048FBE0(pc->op));
+            make_alias((Object*)MOP_OBJ(pc->args[1]), pc->args[1].value, func_0048FBE0(pc->op));
         pc->args[2].kind = 0;
         pc->args[2].rclass = 0;
         pc->args[2].reg = data_00625E3E;

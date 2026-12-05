@@ -376,8 +376,12 @@ void Arg_Init(int theargc, char** theargv) {
     int p;
     int x;
 
+#if MWCCPSP
+    numargtoks = maxargtoks = 0;
+#else
     maxargtoks = 0;
     numargtoks = 0;
+#endif
     parserDebug = FALSE;
     if (theargc > 1 && !strcmp(theargv[1], "--parser-debug")) {
         parserDebug = TRUE;

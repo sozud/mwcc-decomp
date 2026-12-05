@@ -114,7 +114,13 @@ enum {
     CLStr103 = 103,
     CLStr104 = 104,
     CLStr105 = 105,
-    CLStr106 = 106
+    CLStr106 = 106,
+#if MWCCPSP
+    CLStr107 = 107,
+    CLStr108 = 108,
+    CLStr109 = 109,
+    CLStr110 = 110
+#endif
 };
 
 extern void CLReportError(VarArgShort errid, ...);

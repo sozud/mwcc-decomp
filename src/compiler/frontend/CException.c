@@ -1162,7 +1162,9 @@ static ENode* CExcept_GetTypeID(Type* type, UInt32 qual, Boolean isThrow) {
 #endif
 static Object* CExcept_TypeID(Type* type, UInt32 qual) {
     ENode* expr = CExcept_GetTypeID(type, qual, FALSE);
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP
+    CError_ASSERT(1189, expr->type == ESTRINGCONST);
+#elif MWCC_CORE == MWCC_CORE_B233
     CError_ASSERT(1014, expr->type == ESTRINGCONST);
 #else
     CError_ASSERT(1086, expr->type == ESTRINGCONST);
@@ -2639,30 +2641,25 @@ static void CExcept_TempTransform(Statement* stmt, Boolean discardValue, Boolean
 // actions sharing its label get the same object. (The inner loop walks the
 // outer statement's actions for every later statement, as in the original.)
 static void CExcept_SetupCatchTypeIDs(Statement* stmt) {
-    ExceptionAction* ea;
-    ExceptionAction* ea2;
     Statement* s;
-    ENode* expr;
+    ExceptionAction* ea2;
+    Statement* iter;
+    ExceptionAction* ea;
     Object* tid;
     CLabel* label;
 
-    cexcept_prevstmt = stmt;
-    for (; stmt; stmt = stmt->next) {
-        for (ea = stmt->dobjstack; ea; ea = ea->prev) {
+    for (iter = cexcept_prevstmt = stmt; iter; iter = iter->next) {
+        for (ea = iter->dobjstack; ea; ea = ea->prev) {
             if (ea->type == EAT_CATCHBLOCK &&
                 ea->data.catch_block.catch_type &&
                 !ea->data.catch_block.catch_typeid) {
-                expr = CExcept_GetTypeID(
-                    ea->data.catch_block.catch_type, ea->data.catch_block.catch_qual, FALSE
-                );
-                CError_ASSERT(1189, expr->type == ESTRINGCONST);
-                tid = CInit_DeclareString(
-                    expr->data.string.data, expr->data.string.size, FALSE, FALSE
+                tid = CExcept_TypeID(
+                    ea->data.catch_block.catch_type, ea->data.catch_block.catch_qual
                 );
                 ea->data.catch_block.catch_typeid = tid;
                 label = ea->data.catch_block.catch_label;
-                for (s = stmt->next; s; s = s->next) {
-                    for (ea2 = stmt->dobjstack; ea2; ea2 = ea2->prev) {
+                for (s = iter->next; s; s = s->next) {
+                    for (ea2 = iter->dobjstack; ea2; ea2 = ea2->prev) {
                         if (ea2->type == EAT_CATCHBLOCK &&
                             ea2->data.catch_block.catch_label == label) {
                             ea2->data.catch_block.catch_typeid = tid;
@@ -2828,8 +2825,13 @@ static void CExcept_InsertSpecificationActions(Statement* stmt, ExceptSpecList* 
     ExceptSpecList* spec_iter;
     SInt32 i;
     Object* catch_info_object;
+#if MWCCPSP
+    ExceptionAction* ea_catch;
+    CLabel* label;
+#else
     CLabel* label;
     ExceptionAction* ea_catch;
+#endif
 
     ea_spec = lalloc(sizeof(ExceptionAction));
     memclrw(ea_spec, sizeof(ExceptionAction));
@@ -2875,7 +2877,11 @@ static void CExcept_InsertSpecificationActions(Statement* stmt, ExceptSpecList* 
 
     catch_info_object = create_temp_object(TYPE(&catchinfostruct));
 
+#if MWCCPSP
+    if (exspecs->type == NULL) {
+#else
     if (!exspecs->type) {
+#endif
         exspecs = NULL;
     }
 

@@ -25,8 +25,8 @@ struct Plugin {
 
 extern const ToolVersionInfo* Plugin_GetToolVersionInfo(void);
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-extern const char* Plugin_GetDropInName(Plugin* pl);
-extern DropInFlags* Plugin_GetDropInFlags(Plugin* pl);
+extern const char* Plugin_GetDropInName(const Plugin* pl);
+extern DropInFlags* Plugin_GetDropInFlags(const Plugin* pl);
 extern OSType Plugin_GetPluginType(Plugin* pl);
 extern const CWObjectFlags* Plugin_CL_GetObjectFlags(Plugin* pl);
 extern Boolean Plugin_CL_MatchesTarget(Plugin* pl, OSType cpu, OSType os, Boolean exact);
@@ -34,8 +34,8 @@ extern Boolean Plugin_CL_WriteObjectFile(
     Plugin* pl, FSSpec* srcfss, FSSpec* outfss, OSType creator, OSType type, Handle data
 );
 #else
-extern const char* Plugin_GetDropInName(Plugin* pl);
-extern DropInFlags* Plugin_GetDropInFlags(Plugin* pl);
+extern const char* Plugin_GetDropInName(const Plugin* pl);
+extern DropInFlags* Plugin_GetDropInFlags(const Plugin* pl);
 extern OSType Plugin_GetPluginType(Plugin* pl);
 extern const CWObjectFlags* Plugin_CL_GetObjectFlags(Plugin* pl);
 extern Boolean Plugin_CL_MatchesTarget(Plugin* pl, OSType cpu, OSType os, Boolean exact);
@@ -81,6 +81,9 @@ extern Plugin* Plugins_GetPluginForFile(
 extern Plugin* Plugins_GetLinker(Plugin* list, OSType cpu, OSType os);
 extern Plugin* Plugins_GetPreLinker(Plugin* list, OSType cpu, OSType os);
 extern Plugin* Plugins_GetPostLinker(Plugin* list, OSType cpu, OSType os);
+#if MWCCPSP
+extern Plugin* Plugins_GetDisassembler(Plugin* list, OSType cpu, OSType os);
+#endif
 extern Plugin* Plugins_GetParserForPlugin(
     Plugin* list,
     OSType style,

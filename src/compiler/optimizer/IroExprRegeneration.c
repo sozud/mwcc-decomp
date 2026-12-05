@@ -661,11 +661,15 @@ static void Regen_GetExprUses(IROLinear* linear, Boolean isEntry) {
     }
 }
 
-static void Regen_GetExprKills(IROLinear* linear, Boolean isEntry) {
-    if (isEntry) {
-        IRO_GetKills(linear);
-    }
-}
+#if MWCCPSP
+#define Regen_GetExprKills func_0056A2E0
+#else
+                static void Regen_GetExprKills(IROLinear * linear, Boolean isEntry) {
+                    if (isEntry) {
+                        IRO_GetKills(linear);
+                    }
+                }
+#endif
 
 static void CheckUnorderedRegionForSideEffectsAndUses(
     IROLinear* nd, BitVector* bv1, BitVector* bv2, Boolean* result
@@ -2455,19 +2459,43 @@ static Boolean GeneratePossibleCondAss(IRONode* fnode) {
     return TRUE;
 }
 
+//! @matching_workaround written so the host does not inline it, as the original calls it
 static void GenerateCondAssignments(void) {
     IRONode* fnode;
 
+#if MWCCPSP && !MWCC_CORE
     fnode = IRO_FirstNode;
-    while (fnode && fnode->last) {
+    while (TRUE) {
+        if (!fnode) {
+            break;
+        }
+        if (!fnode->last) {
+            break;
+        }
         if (IsPossibleCondAssStart(fnode)) {
-            if (!GeneratePossibleCondAss(fnode)) {
+            if (GeneratePossibleCondAss(fnode)) {
+                continue;
+            } else {
                 fnode = fnode->nextnode;
+                continue;
             }
         } else {
             fnode = fnode->nextnode;
+            continue;
         }
     }
+#else
+                    fnode = IRO_FirstNode;
+                    while (fnode && fnode->last) {
+                        if (IsPossibleCondAssStart(fnode)) {
+                            if (!GeneratePossibleCondAss(fnode)) {
+                                fnode = fnode->nextnode;
+                            }
+                        } else {
+                            fnode = fnode->nextnode;
+                        }
+                    }
+#endif
 
     IRO_CheckForUserBreak();
 }
@@ -2513,7 +2541,11 @@ Boolean func_00576350(CLabel* label, IRONode** node, IRONode** prevNode) {
     IRONode* iter;
 
     prev = IRO_FirstNode;
-    iter = prev ? prev->nextnode : NULL;
+    if (prev) {
+        iter = prev->nextnode;
+    } else {
+        iter = NULL;
+    }
     while (iter) {
         if (iter->first->type == IROLinearLabel && iter->first->u.label.label == label) {
             *node = iter;
@@ -4146,7 +4178,6 @@ void IRO_RebuildLogicalExpressions(void) {
 #if MWCCPSP
 // 3.0.1: each rebuild has its own switch, and combined DIV+MOD / SIN+COS
 // operations are generated when the back end offers them (hooks 18, 19).
-extern void IRO_GenerateCondAssignments(void);
 extern void IRO_GenerateCombinedOperations(void);
 extern void IRO_UseDef301(void);
 
@@ -4185,7 +4216,7 @@ void IRO_RegenerateExpressions(void) {
     }
     if (copts.opt_generateconditionalassignments) {
         IRO_Dump("Generating ECONDASSes\n");
-        IRO_GenerateCondAssignments();
+        GenerateCondAssignments();
         IRO_DumpAfterPhase("GenerateCondAssignments", FALSE);
     }
     if (IRO_Hook18 || IRO_Hook19) {
@@ -4234,15 +4265,6 @@ void IRO_RegenerateExpressions(void) {
                 }
 #endif
 #if MWCCPSP
-
-#if MWCCPS2 && MWCCPSP_NATIVE
-// IRO_RegenerateExpressions calls it by its b210 address
-// (IRO_GenerateCondAssignments); the hybrid binds that to this static,
-// natively it needs a global name
-void IRO_GenerateCondAssignments(void) {
-    GenerateCondAssignments();
-}
-#endif
 
 #endif
 #if MWCCPSP

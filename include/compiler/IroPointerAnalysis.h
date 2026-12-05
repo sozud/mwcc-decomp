@@ -14,6 +14,9 @@ extern "C" {
 extern void PointerAnalysis_Setup(void);
 extern void PointerAnalysis_Cleanup(void);
 extern void IRO_AnalyzePointers(Object* function);
+extern Boolean PointerAnalysis_TwoLinearNodePointerExprsMightAlias(
+    Object* proc, IROLinear* nd1, IROLinear* nd2
+);
 extern Boolean PointerAnalysis_IsLinearNodePointerExprDefinite(Object* proc, IROLinear* nd);
 extern void PointerAnalysis_LookupLinearNodePointerExpr(
     Object* proc, IROLinear* indirect, IROListNode** list

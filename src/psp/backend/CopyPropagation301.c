@@ -101,9 +101,9 @@ void func_00545AB0(void) {
     RegUseOrDef301* newlist;
     MPCodeBlock* block;
     MPCode* pcode;
-    Candidate301* candidate;
     UseOrDef301* def;
     UseOrDef301* use;
+    Candidate301* candidate;
     UInt32* vec;
     int reg;
     int defID;

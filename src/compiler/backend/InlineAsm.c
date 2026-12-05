@@ -47,7 +47,9 @@ jmp_buf InlineAsm_assemblererror;
 static char buffer[1024];
 static int ASMstmtnb;
 
+#if !MWCCPSP
 Boolean InlineAsm_setjmp_valid;
+#endif
 
 SInt32 InlineAsm_ConstantExpression(void);
 #if MWCCPSP
@@ -387,8 +389,7 @@ SInt32 InlineAsm_StructMemberOffset(Type* type) {
             if (tk != TK_IDENTIFIER) {
                 InlineAsm_SyntaxError(ERR_IDENTIFIER_EXPECTED);
             }
-            member = ismember(TYPE_STRUCT(type), tkidentifier);
-            if (!member) {
+            if (!(member = ismember(TYPE_STRUCT(type), tkidentifier))) {
                 CError_Error(ERR_NOT_STRUCT_UNION_CLASS_MEMBER, tkidentifier->name);
             }
             offset += member->offset;
@@ -426,8 +427,7 @@ SInt32 InlineAsm_StructArrayMemberOffset(Type* type) {
                 if (tk != TK_IDENTIFIER) {
                     InlineAsm_SyntaxError(ERR_IDENTIFIER_EXPECTED);
                 }
-                member = ismember(TYPE_STRUCT(type), tkidentifier);
-                if (!member) {
+                if (!(member = ismember(TYPE_STRUCT(type), tkidentifier))) {
                     CError_Error(ERR_NOT_STRUCT_UNION_CLASS_MEMBER, tkidentifier->name);
                 }
                 offset += member->offset;
@@ -778,10 +778,6 @@ static void ScanOptionalLabel(void) {
 extern void func_00483F30(void); // set up the MIPS assembler
 extern void func_00483C40(void); // an assembler directive
 extern void func_00483B20(void); // an instruction
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#define func_0053D790 InlineAsm_gcc_parse // b69: 0x50C030
-#endif
-extern void func_0053D790(void); // GCC-style operands after ':'
 
 // 011126's ScanStatements goes with its preprocessor (CPrep.c's 011126
 // prepskipnextchar/CPrep_SkipNewComment): there a "\n" in a GCC-style string
@@ -817,7 +813,7 @@ void ScanStatements(volatile short endToken) {
                 if (tk == '"') {
                     tk = lex();
                 } else {
-                    func_0053D790();
+                    InlineAsm_gcc_parse();
                     InlineAsm_gccmode = FALSE;
                 }
             } else {
@@ -848,7 +844,7 @@ void ScanStatements(volatile short endToken) {
             if (tk == '"') {
                 tk = lex();
             } else {
-                func_0053D790();
+                InlineAsm_gcc_parse();
                 InlineAsm_gccmode = FALSE;
             }
         }
@@ -904,7 +900,7 @@ void ScanStatements(volatile short endToken) {
                     }
                 }
                 if (tk == ':') {
-                    func_0053D790();
+                    InlineAsm_gcc_parse();
                     InlineAsm_gccmode = FALSE;
                 }
                 if (tk == ';' || tk == TK_EOL) {
@@ -1233,7 +1229,7 @@ Object* InlineAsm_GetObjectOffset(void* p, SInt32 index, SInt32* offset) {
     return NULL;
 }
 
-char* InlineAsm_DumpStatement(Statement* stmt) {
+char* InlineAsm_DumpStatement(const Statement* stmt) {
     InlineAsm* ia;
     IAOperand* arg;
     int i;
@@ -1320,12 +1316,6 @@ char* InlineAsm_DumpStatement(Statement* stmt) {
 
 #endif
 #if MWCCPSP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#define data_00625EC1 cprep_nostring // b69 keeps GC's name (0x57E161)
-#else
-// 3.0.1: the MIPS assembler's statements (compiler/InlineAsmMIPS.h)
-extern Boolean data_00625EC1; // the tokenizer passes strings through
-#endif
 extern char data_00625FD6;
 extern char* func_00481FE0(MAsmInstruction* mi); // the instruction's mnemonic
 
@@ -1341,7 +1331,7 @@ void InlineAsm_Assemble(void) {
 #else
     data_00625FD6 = save_cpp;
 #endif
-    data_00625EC1 = TRUE;
+    cprep_nostring = TRUE;
     CFunc_AppendStatement(ST_NOP);
     first_ST_ASM = curstmt;
     ASMstmtnb++;
@@ -1353,11 +1343,18 @@ void InlineAsm_Assemble(void) {
     InlineAsm_gccmode = FALSE;
     in_assembler = FALSE;
     cprep_eoltokens = FALSE;
-    data_00625EC1 = FALSE;
+    cprep_nostring = FALSE;
 
     copts.asmpoundcomment = save_pc;
     copts.cplusplus = data_00625FD6;
 }
+
+#if !(MWCCPS2 && MWCCPS2_BUILD < 198)
+//! @matching_workaround the const parameter keeps the two loads apart
+static inline Boolean InlineAsm_IsLocalObject(const Object* obj) {
+    return obj && obj->datatype == DLOCAL;
+}
+#endif
 
 void InlineAsm_PackAsmStatement(Statement* stmt, Statement* first, void** output, SInt32* outsize) {
     MAsmInstruction* src;
@@ -1380,7 +1377,7 @@ void InlineAsm_PackAsmStatement(Statement* stmt, Statement* first, void** output
 #if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 converts every object operand
                 op->u.reg.object = (Object*)CInline_GetLocalID(op->u.reg.object);
 #else
-                if (op->u.obj.obj && op->u.obj.obj->datatype == DLOCAL) {
+                if (InlineAsm_IsLocalObject(op->u.obj.obj)) {
                     op->u.reg.object = (Object*)CInline_GetLocalID(op->u.reg.object);
                 }
 #endif
@@ -1495,7 +1492,7 @@ Object* InlineAsm_GetObjectOffset(void* p, SInt32 index, SInt32* offset) {
     return NULL;
 }
 
-char* InlineAsm_DumpStatement(Statement* stmt) {
+char* InlineAsm_DumpStatement(const Statement* stmt) {
     MAsmInstruction* mi;
     MAsmOperand* arg;
     int i;

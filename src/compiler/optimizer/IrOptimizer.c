@@ -9,9 +9,11 @@
 #include "compiler/IroJump.h"
 #include "compiler/IroLinearForm.h"
 #include "compiler/IroLoop.h"
+#include "compiler/IroLoopVector.h"
 #include "compiler/IroPointerAnalysis.h"
 #include "compiler/IroPropagate.h"
 #include "compiler/IroRangePropagation.h"
+#include "compiler/IroSerializeAssignments.h"
 #include "compiler/IroSubable.h"
 #include "compiler/IroTransform.h"
 #include "compiler/IroUnrollLoop.h"
@@ -174,7 +176,6 @@ extern Statement* IRO_PreLinearize301(Statement* stmt);
 extern void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last);
 extern void IRO_DoTransformations301(IROLinear* first);
 extern void IRO_EvaluateStandardFunctionCalls(IROLinear* first);
-extern void IRO_SerializeAllAssignments(void);
 extern void IRO_DecomposeAssignments(void);
 extern void IRO_RangePropagateInFNodes(int unused);
 extern void IRO_UseDef301(void);
@@ -925,108 +926,6 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
 #endif
 
 #if MWCCPSP
-// 3.0.1 (0x4C40B0): a new table between IsSubableOp and AssignmentOp in
-// IRO_Setup's order; TRUE for the pure arithmetic operators (unary minus,
-// ~, !, * / % + - << >>, & ^ |, min/max). Name not known.
-Boolean IRO_IsArithmeticOp[IRO_MAXEXPR];
-
-void IRO_InitializeIsArithmeticOpArray(void) {
-    int i;
-
-    for (i = 0; i < IRO_MAXEXPR; i++) {
-        IRO_IsArithmeticOp[i] = FALSE;
-    }
-
-    IRO_IsArithmeticOp[EPOSTINC] = FALSE;
-    IRO_IsArithmeticOp[EPOSTDEC] = FALSE;
-    IRO_IsArithmeticOp[EPREINC] = FALSE;
-    IRO_IsArithmeticOp[EPREDEC] = FALSE;
-    IRO_IsArithmeticOp[EINDIRECT] = FALSE;
-    IRO_IsArithmeticOp[EMONMIN] = TRUE;
-    IRO_IsArithmeticOp[EBINNOT] = TRUE;
-    IRO_IsArithmeticOp[ELOGNOT] = TRUE;
-    IRO_IsArithmeticOp[EFORCELOAD] = FALSE;
-    IRO_IsArithmeticOp[EMUL] = TRUE;
-    IRO_IsArithmeticOp[EMULV] = TRUE;
-    IRO_IsArithmeticOp[EDIV] = TRUE;
-    IRO_IsArithmeticOp[EMODULO] = TRUE;
-    IRO_IsArithmeticOp[EADDV] = TRUE;
-    IRO_IsArithmeticOp[ESUBV] = TRUE;
-    IRO_IsArithmeticOp[EADD] = TRUE;
-    IRO_IsArithmeticOp[ESUB] = TRUE;
-    IRO_IsArithmeticOp[ESHL] = TRUE;
-    IRO_IsArithmeticOp[ESHR] = TRUE;
-    IRO_IsArithmeticOp[ELESS] = FALSE;
-    IRO_IsArithmeticOp[EGREATER] = FALSE;
-    IRO_IsArithmeticOp[ELESSEQU] = FALSE;
-    IRO_IsArithmeticOp[EGREATEREQU] = FALSE;
-    IRO_IsArithmeticOp[EEQU] = FALSE;
-    IRO_IsArithmeticOp[ENOTEQU] = FALSE;
-    IRO_IsArithmeticOp[EAND] = TRUE;
-    IRO_IsArithmeticOp[EXOR] = TRUE;
-    IRO_IsArithmeticOp[EOR] = TRUE;
-    IRO_IsArithmeticOp[ELAND] = FALSE;
-    IRO_IsArithmeticOp[ELOR] = FALSE;
-    IRO_IsArithmeticOp[EASS] = FALSE;
-    IRO_IsArithmeticOp[EMULASS] = FALSE;
-    IRO_IsArithmeticOp[EDIVASS] = FALSE;
-    IRO_IsArithmeticOp[EMODASS] = FALSE;
-    IRO_IsArithmeticOp[EADDASS] = FALSE;
-    IRO_IsArithmeticOp[ESUBASS] = FALSE;
-    IRO_IsArithmeticOp[ESHLASS] = FALSE;
-    IRO_IsArithmeticOp[ESHRASS] = FALSE;
-    IRO_IsArithmeticOp[EANDASS] = FALSE;
-    IRO_IsArithmeticOp[EXORASS] = FALSE;
-    IRO_IsArithmeticOp[EORASS] = FALSE;
-    IRO_IsArithmeticOp[ECOMMA] = FALSE;
-    IRO_IsArithmeticOp[EMIN] = TRUE;
-    IRO_IsArithmeticOp[EMAX] = TRUE;
-    IRO_IsArithmeticOp[EPMODULO] = FALSE;
-    IRO_IsArithmeticOp[EROTL] = FALSE;
-    IRO_IsArithmeticOp[EROTR] = FALSE;
-    IRO_IsArithmeticOp[EBCLR] = FALSE;
-    IRO_IsArithmeticOp[EBTST] = FALSE;
-    IRO_IsArithmeticOp[EBSET] = FALSE;
-    IRO_IsArithmeticOp[ETYPCON] = FALSE;
-    IRO_IsArithmeticOp[EBITFIELD] = FALSE;
-    IRO_IsArithmeticOp[EINTCONST] = FALSE;
-    IRO_IsArithmeticOp[EFLOATCONST] = FALSE;
-    IRO_IsArithmeticOp[ESTRINGCONST] = FALSE;
-    IRO_IsArithmeticOp[ECOND] = FALSE;
-    IRO_IsArithmeticOp[EFUNCCALL] = FALSE;
-    IRO_IsArithmeticOp[EFUNCCALLP] = FALSE;
-    IRO_IsArithmeticOp[EOBJREF] = FALSE;
-    IRO_IsArithmeticOp[ENULLCHECK] = FALSE;
-    IRO_IsArithmeticOp[EPRECOMP] = FALSE;
-    IRO_IsArithmeticOp[ELABEL] = FALSE;
-    IRO_IsArithmeticOp[ESCOPEBEGIN] = FALSE;
-    IRO_IsArithmeticOp[ESCOPEEND] = FALSE;
-    IRO_IsArithmeticOp[EMFPOINTER] = FALSE;
-    IRO_IsArithmeticOp[ETEMP] = FALSE;
-    IRO_IsArithmeticOp[ELOCOBJ] = FALSE;
-    IRO_IsArithmeticOp[EARGOBJ] = FALSE;
-    IRO_IsArithmeticOp[ESETCONST] = FALSE;
-    IRO_IsArithmeticOp[ENEWEXCEPTION] = FALSE;
-    IRO_IsArithmeticOp[ENEWEXCEPTIONARRAY] = FALSE;
-    IRO_IsArithmeticOp[EINITTRYCATCH] = FALSE;
-    IRO_IsArithmeticOp[EOBJACCESS] = FALSE;
-    IRO_IsArithmeticOp[ETEMPLDEP] = FALSE;
-    IRO_IsArithmeticOp[EPOINTERSTAR] = FALSE;
-    IRO_IsArithmeticOp[EDOTSTAR] = FALSE;
-    IRO_IsArithmeticOp[ECTORINIT] = FALSE;
-    IRO_IsArithmeticOp[ESTMT] = FALSE;
-    IRO_IsArithmeticOp[EINSTRUCTION] = FALSE;
-    IRO_IsArithmeticOp[EDEFINE] = FALSE;
-    IRO_IsArithmeticOp[EREUSE] = FALSE;
-    IRO_IsArithmeticOp[EASSBLK] = FALSE;
-    IRO_IsArithmeticOp[ECONDASS] = FALSE;
-}
-
-// The back end's default IsAddressMultiply hook (0x4C40A0).
-Boolean IRO_DefaultIsAddressMultiply(IROLinear* linear) {
-    return FALSE;
-}
-
 static Boolean ENodeArraysHaveBeenInitialized;
 
 void IRO_Setup(IROHooks* hooks) {

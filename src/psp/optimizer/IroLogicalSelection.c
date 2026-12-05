@@ -472,6 +472,9 @@ static Boolean CopyNode(ENode** ep, int phase, void* arg) {
 }
 
 // 0x552810: a copy of the tree (argument lists are shared)
+#if MWCCPS2
+__declspec(noinline) // b210 calls it (func_0056D720, func_0056D990)
+#endif
 ENode* func_00552810(ENode* expr) {
 #if MWCCPS2
     ENode* copy = expr;
@@ -506,31 +509,33 @@ Boolean func_00555B30(ENode* expr) {
 #line 409 "IroType.c" // b210 names these in its asserts
 #endif
 // 0x55CA90: the unsigned type of the same size, from the type's own size up
-Type* func_0055CA90(Type* type) {
-    if (!(type->type == TYPEENUM ||
-          type->type == TYPEPOINTER ||
+Type* IRO_UnsignedType(Type* type) {
+    TypeIntegral* t = TYPE_INTEGRAL(type);
+
+    if (!(t->type == TYPEENUM ||
+          t->type == TYPEPOINTER ||
           (type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < IT_17))) {
 fail:
         CError_FATAL(245);
         return NULL;
     }
-    if (type == TYPE(&stbool) ||
-        type == TYPE(&stwchar) ||
-        type == TYPE(&stchar) ||
-        type == TYPE(&stsignedchar) ||
-        type == TYPE(&stunsignedchar)) {
+    if (t == &stbool ||
+        t == &stwchar ||
+        t == &stchar ||
+        t == &stsignedchar ||
+        t == &stunsignedchar) {
         goto from_char;
     }
-    if (type == TYPE(&stsignedshort) || type == TYPE(&stunsignedshort)) {
+    if (t == &stsignedshort || t == &stunsignedshort) {
         goto from_short;
     }
-    if (type == TYPE(&stsignedint) || type == TYPE(&stunsignedint)) {
+    if (t == &stsignedint || t == &stunsignedint) {
         goto from_int;
     }
-    if (type == TYPE(&stsignedlong) || type == TYPE(&stunsignedlong)) {
+    if (t == &stsignedlong || t == &stunsignedlong) {
         goto from_long;
     }
-    if (type == TYPE(&stsignedlonglong) || type == TYPE(&stunsignedlonglong)) {
+    if (t == &stsignedlonglong || t == &stunsignedlonglong) {
         goto from_longlong;
     }
 from_char:
@@ -557,31 +562,33 @@ from_longlong:
 }
 
 // 0x55C980: the signed type of the same size, from the type's own size up
-Type* func_0055C980(Type* type) {
-    if (!(type->type == TYPEENUM ||
-          type->type == TYPEPOINTER ||
+Type* IRO_SignedType(Type* type) {
+    TypeIntegral* t = TYPE_INTEGRAL(type);
+
+    if (!(t->type == TYPEENUM ||
+          t->type == TYPEPOINTER ||
           (type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < IT_17))) {
 fail:
         CError_FATAL(305);
         return NULL;
     }
-    if (type == TYPE(&stbool) ||
-        type == TYPE(&stwchar) ||
-        type == TYPE(&stchar) ||
-        type == TYPE(&stsignedchar) ||
-        type == TYPE(&stunsignedchar)) {
+    if (t == &stbool ||
+        t == &stwchar ||
+        t == &stchar ||
+        t == &stsignedchar ||
+        t == &stunsignedchar) {
         goto from_char;
     }
-    if (type == TYPE(&stsignedshort) || type == TYPE(&stunsignedshort)) {
+    if (t == &stsignedshort || t == &stunsignedshort) {
         goto from_short;
     }
-    if (type == TYPE(&stsignedint) || type == TYPE(&stunsignedint)) {
+    if (t == &stsignedint || t == &stunsignedint) {
         goto from_int;
     }
-    if (type == TYPE(&stsignedlong) || type == TYPE(&stunsignedlong)) {
+    if (t == &stsignedlong || t == &stunsignedlong) {
         goto from_long;
     }
-    if (type == TYPE(&stsignedlonglong) || type == TYPE(&stunsignedlonglong)) {
+    if (t == &stsignedlonglong || t == &stunsignedlonglong) {
         goto from_longlong;
     }
 from_char:
@@ -873,7 +880,7 @@ void func_0056DD80(BitTestSet* set) {
 #define CError_B145_SHIFT 0
 
 // 0x56DCE0: how many width-bit windows the values need
-SInt32 func_0056DCE0(BitTestSet* set, SInt32 width) {
+SInt32 func_0056DCE0(BitTestSet* set, UInt32 width) {
     BitTestValue* v;
     CInt64 start;
     CInt64 diff;
@@ -972,6 +979,10 @@ Boolean func_0056DC10(BitTestSet* set, Boolean* wide) {
 }
 #endif
 
+#if MWCCPS2
+extern Type* func_0055C960(void); // IroType.c: the type of a comparison
+#endif
+
 // 0x56D990: the test for the window first..last (mask: the values present,
 // bit 0 for first)
 ENode* func_0056D990(
@@ -1035,6 +1046,72 @@ ENode* func_0056D990(
 }
 
 // 0x56D720: the tests for all the windows, joined with the chain's operator
+#if MWCCPS2 && !MWCC_CORE
+//! @matching_workaround span is assigned inside the call to keep its stack slot
+ENode* func_0056D720(BitTestSet* set, Boolean uselonglong) {
+    Type* utype;
+    SInt32 width;
+    ENode* result;
+    ENode* test;
+    SInt32 wide;
+    BitTestValue* v;
+    CInt64 last;
+    CInt64 first;
+    CInt64 bit;
+    CInt64 mask;
+    CInt64 diff;
+    CInt64 span;
+    CInt64 limit;
+
+    utype = IRO_UnsignedType(set->expr->rtype);
+    width = uselonglong ? stunsignedlonglong.size * 8 : stunsignedint.size * 8;
+    result = NULL;
+    v = set->values;
+    while (v) {
+        last = v->value;
+        first = last;
+        mask = cint64_zero;
+        while (v) {
+            diff = CInt64_Sub(v->value, first);
+            CInt64_SetLong(&limit, width);
+            if (!CInt64_LessU(diff, limit)) {
+                break;
+            }
+            last = v->value;
+            bit = CInt64_Shl(cint64_one, diff);
+            mask = CInt64_Or(mask, bit);
+            v = v->next;
+        }
+        if (CInt64_Equal(first, last)) {
+            test = makediadicnode(
+                func_00552810(set->expr),
+                IRO_NewIntConstENode(first, set->expr->rtype),
+                set->op->type == ELOR ? EEQU : ENOTEQU
+            );
+            test->rtype = func_0055C960();
+            if (v && CInt64_IsZero(&diff)) {
+                v = v->next;
+            }
+        } else {
+            if (!uselonglong) {
+                wide = 0;
+            } else {
+                CInt64 intwidth;
+
+                CInt64_SetLong(&intwidth, stunsignedint.size * 8);
+                wide = CInt64_GreaterEqualU(span = CInt64_Sub(last, first), intwidth);
+            }
+            test = func_0056D990(result, set, utype, wide, first, last, mask);
+        }
+        if (result) {
+            result = makediadicnode(result, test, set->op->type);
+        } else {
+            result = test;
+        }
+    }
+    return result;
+}
+#else
 ENode* func_0056D720(BitTestSet* set, Boolean wide) {
     Type* utype;
     SInt32 width;
@@ -1048,7 +1125,7 @@ ENode* func_0056D720(BitTestSet* set, Boolean wide) {
     CInt64 limit;
     Boolean big;
 
-    utype = func_0055CA90(set->expr->rtype);
+    utype = IRO_UnsignedType(set->expr->rtype);
     width = (wide ? stunsignedlonglong.size : stunsignedint.size) * 8;
     result = NULL;
     v = set->values;
@@ -1088,9 +1165,6 @@ ENode* func_0056D720(BitTestSet* set, Boolean wide) {
     }
     return result;
 }
-
-#if MWCCPS2
-extern Type* func_0055C960(void); // IroType.c: the type of a comparison
 #endif
 
 // 0x56D580: from op (whose right operand compares expr with value), take in

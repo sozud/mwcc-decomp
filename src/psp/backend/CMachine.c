@@ -304,9 +304,14 @@ SInt16 func_00464E20(Object* obj) {
         align = (align <= 16) ? 16 : align;
     }
     if (type->size > 4) {
+#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         if (align <= ((copts.mips_isa >= 3) ? 8 : 4)) {
             align = (copts.mips_isa >= 3) ? 8 : 4;
         }
+#else
+        align =
+            (align <= ((copts.mips_isa >= 3) ? 8 : 4)) ? ((copts.mips_isa >= 3) ? 8 : 4) : align;
+#endif
     }
     if (type->size == 4) {
         align = (align < 4) ? 4 : align;
@@ -570,8 +575,9 @@ Boolean Type_RequiresMemoryReturn(Type* type) {
 
 // 0x4652D0: the padding to put before a member of this type at offset
 SInt16 CMach_MemberAlignValue(Type* type, SInt32 offset) {
-    SInt16 align = CMach_GetTypeAlign(type);
-    if (align <= 1) {
+    int align;
+
+    if ((align = CMach_GetTypeAlign(type)) <= 1) {
         return 0;
     }
     return (align - 1) & (align - (offset & (align - 1)));
@@ -604,8 +610,25 @@ int CMach_GetStructAlign(TypeStruct* tstruct) {
     return best;
 }
 
+#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+static inline Boolean hasvptr(TypeClass* tclass) {
+    ClassList* base;
+
+    if (tclass->vtable != NULL) {
+        return TRUE;
+    }
+    for (base = tclass->bases; base; base = base->next) {
+        if (base->is_virtual) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+#endif
+
 // 0x465380: the alignment of a class: its most aligned base or member, and at
 // least a pointer's if it has a vtable pointer
+#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 SInt16 CMach_GetClassAlign(TypeClass* tclass) {
     int best;
     int align;
@@ -645,6 +668,36 @@ SInt16 CMach_GetClassAlign(TypeClass* tclass) {
     }
     return best;
 }
+#else
+SInt16 CMach_GetClassAlign(TypeClass* tclass) {
+    ClassList* base;
+    int align;
+    ObjMemberVar* ivar;
+    int best;
+
+    best = 1;
+    for (base = tclass->bases; base; base = base->next) {
+        align = base->base->align;
+        if (align > best) {
+            best = align;
+        }
+    }
+    for (ivar = tclass->ivars; ivar; ivar = ivar->next) {
+        if (ivar->type->type == TYPEMEMBERPOINTER || ivar->type->type == TYPEPOINTER) {
+            align = CMach_GetTypeAlign(ivar->type);
+        } else if (!(align = func_00466720(ivar->qual))) {
+            align = CMach_GetTypeAlign(ivar->type);
+        }
+        if (align > best) {
+            best = align;
+        }
+    }
+    if (hasvptr(tclass)) {
+        best = best > 4 ? best : 4;
+    }
+    return best;
+}
+#endif
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -4 // b119 asserts
@@ -1010,9 +1063,10 @@ CInt64 CMach_CalcIntMonadic(Type* type, short op, CInt64 val) {
 // 3.0.1 (0x465A60 down to 0x465510; addresses from the reverse link order)
 CInt64 CMach_CalcIntConvertFromFloat(Type* type, Float fval) {
     CInt64 result;
+    long double value = fval.data.value;
 
     if (is_unsigned(type)) {
-        CInt64_ConvertUFromLongDouble(&result, fval.data.value);
+        CInt64_ConvertUFromLongDouble(&result, value);
         switch (type->size) {
             case 1:
                 CInt64_ConvertUInt8(&result);
@@ -1032,7 +1086,7 @@ CInt64 CMach_CalcIntConvertFromFloat(Type* type, Float fval) {
                 CError_FATAL(623);
         }
     } else {
-        CInt64_ConvertFromLongDouble(&result, fval.data.value);
+        CInt64_ConvertFromLongDouble(&result, value);
         switch (type->size) {
             case 1:
                 CInt64_ConvertInt8(&result);
@@ -1548,7 +1602,14 @@ static Type* CMach_ClassSingleFloat(TypeClass* tclass) {
             return NULL;
         }
         for (base = tclass->bases; base; base = base->next) {
+#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
             if (base->base->ivars && base->base->ivars->access < 3) {
+#else
+        if (base->base->ivars &&
+            (base->base->ivars->access == ACCESSPUBLIC ||
+             base->base->ivars->access == ACCESSPRIVATE ||
+             base->base->ivars->access == ACCESSPROTECTED)) {
+#endif
                 return NULL;
             }
         }

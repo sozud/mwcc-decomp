@@ -63,6 +63,13 @@ BitVector* data_00608B50; // the definitions reaching the current point
 #define VAR_USES(var) (*(IROUse301**)&(var)->uses)
 
 // 0x57B300: free the records of the last run
+static inline void FreeVector(BitVector** bv) {
+    if (*bv != NULL) {
+        IRO_free(*bv);
+        *bv = NULL;
+    }
+}
+
 void func_0057B300(void) {
     IRODef301* def;
     IRODef301* nextdef;
@@ -72,24 +79,20 @@ void func_0057B300(void) {
     for (def = FirstDef; def; def = nextdef) {
         nextdef = def->globalnext;
         if (def->hasVectors && def->x28) {
-            IRO_free(def->x28);
-            def->x28 = NULL;
+            FreeVector(&def->x28);
         }
         IRO_free(def);
     }
     for (use = FirstUse; use; use = nextuse) {
         nextuse = use->globalnext;
         if (use->reachingDefs) {
-            IRO_free(use->reachingDefs);
-            use->reachingDefs = NULL;
+            FreeVector(&use->reachingDefs);
         }
         if (use->hasVectors && use->x24) {
-            IRO_free(use->x24);
-            use->x24 = NULL;
+            FreeVector(&use->x24);
         }
         if (use->hasVectors && use->x28) {
-            IRO_free(use->x28);
-            use->x28 = NULL;
+            FreeVector(&use->x28);
         }
         IRO_free(use);
     }
@@ -533,23 +536,23 @@ static Boolean AllLoopDefUsesAreInSimpleLoopDefs301(IRODef301* def) {
     IRODef301* scan;
     IROUse301* use;
 
-    if (!(var = def->var)) {
-        return FALSE;
-    }
-    for (scan = VAR_DEFS(var); scan; scan = scan->varnext) {
-        if (scan->node && scan->node->loopdepth) {
-            for (use = VAR_USES(var); use; use = use->varnext) {
-                if (Bv_IsBitSet(scan->index, use->reachingDefs)) {
-                    if (!use->node ||
-                        !use->node->loopdepth ||
-                        !UseOfVarIsInsideASimpleDefOfVar301(use)) {
-                        return FALSE;
+    if ((var = def->var)) {
+        for (scan = VAR_DEFS(var); scan; scan = scan->varnext) {
+            if (scan->node && scan->node->loopdepth) {
+                for (use = VAR_USES(var); use; use = use->varnext) {
+                    if (Bv_IsBitSet(scan->index, use->reachingDefs)) {
+                        if (!use->node ||
+                            !use->node->loopdepth ||
+                            !UseOfVarIsInsideASimpleDefOfVar301(use)) {
+                            return FALSE;
+                        }
                     }
                 }
             }
         }
+        return TRUE;
     }
-    return TRUE;
+    return FALSE;
 }
 
 // 0x577DC0: a local's definitions in loops whose every use is in such a
@@ -861,7 +864,6 @@ Boolean IRO_PropagateSelfAssignments(void) {
 // --- IroLifetime.c (3.0.1): splitting a variable's independent live ranges ---
 
 extern IROLinear* IRO_FindAssignedObjRef(IROLinear* linear, Boolean* isBitfield); // IroVars.c
-extern int Bv_IsBitSet301(UInt32 bit, BitVector* bv); // IroBitVect.c
 
 BitVector* data_00608CCC; // the definitions not yet in a range
 BitVector* data_00608CC8; // the uses not yet in a range
@@ -916,8 +918,8 @@ void func_00594AF0(IRODef301* def, int depth) {
             Bv_SetBit(use->index, data_00608CC0);
             Bv_ClearBit(use->index, data_00608CC8);
             for (other = (IRODef301*)use->var->defs; other; other = other->varnext) {
-                if (Bv_IsBitSet301(other->index, data_00608CCC) &&
-                    (Bv_IsBitSet301(other->index, use->reachingDefs) ||
+                if (Bv_IsBitSet(other->index, data_00608CCC) &&
+                    (Bv_IsBitSet(other->index, use->reachingDefs) ||
                      func_00558810(other->linear, NULL) == use->linear)) {
                     func_00594AF0(other, depth + 2);
                 }

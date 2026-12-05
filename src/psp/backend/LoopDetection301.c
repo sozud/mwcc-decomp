@@ -7,6 +7,7 @@
 #include "compiler/CParser.h"
 #include "compiler/CompilerTools.h"
 #include "psp/BE.h"
+#include "psp/Liveness.h"
 #include "psp/Loop301.h"
 #if MWCC_CORE == MWCC_CORE_B233
 #include <string.h>
@@ -14,7 +15,6 @@
 
 extern SInt32 data_00624D40; // pcblockcount
 extern SInt32 func_00462160(char rclass);
-extern void func_004C3460(MPCodeBlock* block);
 extern MPCodeBlock* func_0046F660(MPCodeBlock* from, MPCodeBlock* to);
 extern void func_004AFFC0(); // listing hook
 
@@ -32,62 +32,38 @@ RegPressure301 data_00624E04[7];
 #define CLRBIT(vec, n) ((vec)[(n) >> 5] &= ~(1u << ((n) & 31)))
 #define VECBYTES(n) (4 * (((n) + 31) >> 5))
 
-static Loop301* newloop(UInt8 kind) {
-    Loop301* loop;
+#define NEWLOOP(loop, k) \
+    (loop) = lalloc(sizeof(Loop301)); \
+    memclrw((loop), sizeof(Loop301)); \
+    (loop)->kind = (k); \
+    (loop)->id = data_00624BA8++
 
-    loop = lalloc(sizeof(Loop301));
-    memclrw(loop, sizeof(Loop301));
-    loop->kind = kind;
-    loop->id = data_00624BA8++;
-    return loop;
+static void initblockset(BlockSet301* set) {
+    set->count = 0;
+    set->list = NULL;
+    bitvectorinitialize(set->vec = lalloc(4 * ((data_00607668 + 31) >> 5)), data_00607668, 0);
 }
 
-static UInt32* newblockset(void) {
-    UInt32* vec;
-
-    vec = lalloc(VECBYTES(data_00607668));
-    bitvectorinitialize(vec, data_00607668, 0);
-    return vec;
-}
-
-static void addblock(SInt32* count, BlockList301** list, UInt32* vec, MPCodeBlock* block) {
+static void addblock(BlockSet301* set, MPCodeBlock* block) {
     BlockList301* bl;
 
-    (*count)++;
-    bl = lalloc(sizeof(BlockList301));
-    bl->block = block;
-    bl->next = *list;
-    *list = bl;
-    SETBIT(vec, block->number);
+    if (!bitvectorgetbit(block->number, set->vec)) {
+        set->count++;
+        bl = lalloc(sizeof(BlockList301));
+        bl->block = block;
+        bl->next = set->list;
+        set->list = bl;
+        bitvectorsetbit(block->number, set->vec);
+    }
 }
 
-// 0x54A9E0: op is read in first..last before it is written.
-Boolean func_0054A9E0(MPCode* first, MPCode* last, MOperand* op) {
-    MPCode* stop;
-    MPCode* pc;
-    MOperand* o;
-    int n;
-    Boolean read;
-    Boolean written;
+static Boolean isexit(Loop301* loop, MPCodeBlock* block) {
+    MPBlockLink* link;
+    MPCodeBlock* succ;
 
-    written = 0;
-    read = 0;
-    stop = last->next;
-    for (pc = first; pc != stop; pc = pc->next) {
-        for (n = pc->argcount, o = pc->args; n; n--, o++) {
-            if (o->kind == op->kind && o->reg == op->reg && o->rclass == op->rclass) {
-                if (o->flags & 2) {
-                    written = 1;
-                } else {
-                    read = 1;
-                }
-            }
-        }
-        if (read) {
+    for (link = block->successors; link && (succ = link->block, 1); link = link->next) {
+        if (!bitvectorgetbit(succ->number, loop->blocks.vec)) {
             return 1;
-        }
-        if (written) {
-            return 0;
         }
     }
     return 0;
@@ -186,26 +162,26 @@ static void stepback(MPCode* pc) {
 
 // 0x54B760: the register pressure of every block
 static void computepressure(void) {
-    char rclass;
+    RegClass301 rclass;
     MPCodeBlock* block;
     MPCode* pc;
 
-    for (rclass = 0; rclass < 7; rclass++) {
+    for (rclass = 0; rclass < RC301_MAX; rclass++) {
         data_00624E04[rclass].perblock = oalloc(data_00624D40 * sizeof(SInt32));
         data_00624E04[rclass].avail = func_00462160(rclass);
     }
     for (block = data_00624FD0; block; block = block->next) {
         func_004C3460(block);
-        for (rclass = 0; rclass < 7; rclass++) {
+        for (rclass = 0; rclass < RC301_MAX; rclass++) {
             data_00624E04[rclass].count =
                 bitvectorcount(data_0062541C[rclass].current, data_0062541C[rclass].n);
         }
-        for (rclass = 0; rclass < 7; rclass++) {
+        for (rclass = 0; rclass < RC301_MAX; rclass++) {
             data_00624E04[rclass].perblock[block->number] = data_00624E04[rclass].count;
         }
         for (pc = block->last; pc; pc = pc->prev) {
             stepback(pc);
-            for (rclass = 0; rclass < 7; rclass++) {
+            for (rclass = 0; rclass < RC301_MAX; rclass++) {
                 if ((UInt32)data_00624E04[rclass].perblock[block->number] <
                     (UInt32)data_00624E04[rclass].count) {
                     data_00624E04[rclass].perblock[block->number] = data_00624E04[rclass].count;
@@ -217,23 +193,23 @@ static void computepressure(void) {
 
 // 0x54AAD0
 static void looppressure(Loop301* loop) {
-    char rclass;
+    RegClass301 rclass;
     BlockList301* bl;
     SInt32 v;
 
     switch (loop->kind) {
         case LOOP301_BLOCK:
-            for (rclass = 0; rclass < 7; rclass++) {
+            for (rclass = 0; rclass < RC301_MAX; rclass++) {
                 loop->pressure[rclass] = data_00624E04[rclass].perblock[loop->header->number];
             }
             break;
         case LOOP301_LOOP:
         case LOOP301_ROOT:
-            for (rclass = 0; rclass < 7; rclass++) {
+            for (rclass = 0; rclass < RC301_MAX; rclass++) {
                 loop->pressure[rclass] = 0;
             }
-            for (bl = loop->blocks; bl; bl = bl->next) {
-                for (rclass = 0; rclass < 7; rclass++) {
+            for (bl = loop->blocks.list; bl; bl = bl->next) {
+                for (rclass = 0; rclass < RC301_MAX; rclass++) {
                     v = data_00624E04[rclass].perblock[bl->block->number];
                     if ((UInt32)v > (UInt32)loop->pressure[rclass]) {
                         loop->pressure[rclass] = v;
@@ -308,14 +284,15 @@ static void computedominators(void) {
 // 0x54B520: findloopheaders
 static BlockList301* findloopheaders(void) {
     MPCodeBlock* block;
+    MPCodeBlock* pred;
     MPBlockLink* link;
     BlockList301* bl;
 
     data_00607674 = NULL;
     data_00607670 = 0;
     for (block = data_00624FD0->next; block; block = block->next) {
-        for (link = block->predecessors; link; link = link->nextpred) {
-            if (GETBIT(data_00607678[link->from->number], block->number)) {
+        for (link = block->predecessors; link && (pred = link->from, 1); link = link->nextpred) {
+            if (bitvectorgetbit(block->number, data_00607678[pred->number])) {
                 bl = oalloc(sizeof(BlockList301));
                 bl->block = block;
                 bl->next = data_00607674;
@@ -340,45 +317,32 @@ static void findnaturalloop(Loop301* loop) {
     MPCodeBlock* block;
     MPBlockLink* link;
     BlockList301* bl;
-    Boolean isexit;
 
     sp = 0;
-    header = loop->header;
-    if (!GETBIT(loop->membervec, header->number)) {
-        addblock(&loop->nblocks, &loop->blocks, loop->membervec, header);
-    }
-    for (link = loop->header->predecessors; link; link = link->nextpred) {
-        block = link->from;
-        if (GETBIT(data_00607678[block->number], loop->header->number) && block != loop->header) {
-            if (!GETBIT(loop->membervec, block->number)) {
-                addblock(&loop->nblocks, &loop->blocks, loop->membervec, block);
-            }
+    addblock(&loop->blocks, loop->header);
+    for (link = loop->header->predecessors; link && (block = link->from, 1);
+         link = link->nextpred) {
+        header = loop->header;
+        if (bitvectorgetbit(header->number, data_00607678[block->number]) && block != header) {
+            addblock(&loop->blocks, block);
             data_0060766C[sp++] = block;
         }
     }
     while (sp) {
         block = data_0060766C[--sp];
-        for (link = block->predecessors; link; link = link->nextpred) {
-            if (!GETBIT(loop->membervec, link->from->number)) {
-                addblock(&loop->nblocks, &loop->blocks, loop->membervec, link->from);
-                data_0060766C[sp++] = link->from;
+        for (link = block->predecessors; link && (block = link->from, 1); link = link->nextpred) {
+            if (!bitvectorgetbit(block->number, loop->blocks.vec)) {
+                addblock(&loop->blocks, block);
+                data_0060766C[sp++] = block;
             }
         }
     }
-    for (bl = loop->blocks; bl; bl = bl->next) {
-        block = bl->block;
-        isexit = 0;
-        for (link = block->successors; link; link = link->next) {
-            if (!GETBIT(loop->membervec, link->block->number)) {
-                isexit = 1;
-                break;
-            }
-        }
-        if (isexit && !GETBIT(loop->exitvec, block->number)) {
-            addblock(&loop->nexits, &loop->exits, loop->exitvec, block);
+    for (bl = loop->blocks.list; bl; bl = bl->next) {
+        if (isexit(loop, bl->block)) {
+            addblock(&loop->exits, bl->block);
         }
     }
-    if (loop->nexits == 0) {
+    if (loop->exits.count == 0) {
         loop->flags |= 1;
     }
 }
@@ -390,12 +354,12 @@ static void addlooptolist(Loop301* loop, Loop301** list) {
 
     scan = list;
     for (l = *scan; l; l = *scan) {
-        if (GETBIT(l->membervec, loop->header->number)) {
+        if (GETBIT(l->blocks.vec, loop->header->number)) {
             loop->parent = l;
             addlooptolist(loop, &l->children);
             return;
         }
-        if (GETBIT(loop->membervec, l->header->number)) {
+        if (GETBIT(loop->blocks.vec, l->header->number)) {
             *scan = l->next;
             l->parent = loop;
             l->next = loop->children;
@@ -411,37 +375,33 @@ static void addlooptolist(Loop301* loop, Loop301** list) {
 // 0x54B150: the loop's preheader, made when its single outside predecessor
 // falls through into the header.
 static void insertpreheader(Loop301* loop) {
+    MPCodeBlock* block;
     MPCodeBlock* header;
-    MPCodeBlock* pre;
     MPBlockLink* link;
     MPBlockLink* succ;
+    MPCodeBlock* pre;
     Loop301* p;
 
-    header = loop->header;
     pre = NULL;
-    for (link = header->predecessors; link; link = link->nextpred) {
-        if (!GETBIT(loop->membervec, link->from->number)) {
+    header = loop->header;
+    for (link = header->predecessors; link && (block = link->from, 1); link = link->nextpred) {
+        if (!bitvectorgetbit(block->number, loop->blocks.vec)) {
             if (pre) {
                 return;
             }
-            pre = link->from;
+            pre = block;
         }
     }
     if (pre) {
         succ = pre->successors;
-        if (succ && !succ->next) {
-            // one successor
-        } else if (succ && succ->next && !succ->next->next && pre->next == header) {
-            // two, falling through into the header
-        } else {
+        if (!((succ && !succ->next) ||
+              (succ && succ->next && !succ->next->next && pre->next == header))) {
             return;
         }
         if (pre->next == header) {
             pre = func_0046F660(pre, header);
             for (p = loop->parent; p; p = p->parent) {
-                if (!GETBIT(p->membervec, pre->number)) {
-                    addblock(&p->nblocks, &p->blocks, p->membervec, pre);
-                }
+                addblock(&p->blocks, pre);
             }
         }
     }
@@ -453,23 +413,19 @@ static void insertpreheader(Loop301* loop) {
 
 // 0x54B060: the root, holding every block
 static void makeroot(void) {
-    Loop301* root;
     Loop301* child;
     MPCodeBlock* block;
+    Loop301* root;
 
-    root = newloop(LOOP301_ROOT);
+    NEWLOOP(root, LOOP301_ROOT);
     root->children = data_006258BC;
     data_006258BC = root;
     for (child = root->children; child; child = child->next) {
         child->parent = root;
     }
-    root->nblocks = 0;
-    root->blocks = NULL;
-    root->membervec = newblockset();
+    initblockset(&root->blocks);
     for (block = data_00624FD0; block; block = block->next) {
-        if (!GETBIT(root->membervec, block->number)) {
-            addblock(&root->nblocks, &root->blocks, root->membervec, block);
-        }
+        addblock(&root->blocks, block);
     }
 }
 
@@ -477,54 +433,52 @@ static void makeroot(void) {
 static void addblockleaves(Loop301* loop) {
     UInt32* vec;
     BlockList301* bl;
-    Loop301* child;
+    Loop301* l;
     Loop301** tail;
-    Loop301* leaf;
 
-    vec = oalloc(VECBYTES(data_00624D40));
-    bitvectorinitialize(vec, data_00624D40, 0);
-    for (bl = loop->blocks; bl; bl = bl->next) {
-        SETBIT(vec, bl->block->number);
+    bitvectorinitialize(vec = oalloc(4 * ((data_00624D40 + 31) >> 5)), data_00624D40, 0);
+    for (bl = loop->blocks.list; bl; bl = bl->next) {
+        bitvectorsetbit(bl->block->number, vec);
     }
-    for (child = loop->children; child; child = child->next) {
-        for (bl = child->blocks; bl; bl = bl->next) {
-            CLRBIT(vec, bl->block->number);
+    for (l = loop->children; l; l = l->next) {
+        for (bl = l->blocks.list; bl; bl = bl->next) {
+            bitvectorclearbit(bl->block->number, vec);
         }
     }
-    for (tail = &loop->children; *tail; tail = &(*tail)->next) {}
-    for (bl = loop->blocks; bl; bl = bl->next) {
-        if (GETBIT(vec, bl->block->number)) {
-            leaf = newloop(LOOP301_BLOCK);
-            leaf->header = bl->block;
-            leaf->parent = loop;
-            *tail = leaf;
-            tail = &leaf->next;
+    for (tail = &loop->children; (l = *tail); tail = &l->next) {}
+    for (bl = loop->blocks.list; bl; bl = bl->next) {
+        if (bitvectorgetbit(bl->block->number, vec)) {
+            NEWLOOP(l, LOOP301_BLOCK);
+            l->header = bl->block;
+            l->parent = loop;
+            *tail = l;
+            tail = &l->next;
         }
+    }
+}
+
+static void findloops(void) {
+    Loop301* loop;
+
+    data_0060766C = oalloc(data_00624D40 * sizeof(MPCodeBlock*));
+    for (; data_00607674; data_00607674 = data_00607674->next) {
+        NEWLOOP(loop, LOOP301_LOOP);
+        loop->header = data_00607674->block;
+        initblockset(&loop->blocks);
+        initblockset(&loop->exits);
+        findnaturalloop(loop);
+        addlooptolist(loop, &data_006258BC);
     }
 }
 
 // 0x54AB90: findloopsinflowgraph
 Loop301* func_0054AB90(Boolean blocks) {
-    Loop301* loop;
-
     data_006258BC = NULL;
     data_00624BA8 = 0;
     data_00607668 = data_00624D40 * 3;
     computedominators();
     if (findloopheaders()) {
-        data_0060766C = oalloc(data_00624D40 * sizeof(MPCodeBlock*));
-        for (; data_00607674; data_00607674 = data_00607674->next) {
-            loop = newloop(LOOP301_LOOP);
-            loop->header = data_00607674->block;
-            loop->nblocks = 0;
-            loop->blocks = NULL;
-            loop->membervec = newblockset();
-            loop->nexits = 0;
-            loop->exits = NULL;
-            loop->exitvec = newblockset();
-            findnaturalloop(loop);
-            addlooptolist(loop, &data_006258BC);
-        }
+        findloops();
         if (copts.debuglisting) {
             func_004AFFC0();
         }

@@ -154,7 +154,7 @@ static const char* Plugin_GetDisplayName(Plugin* pl) {
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
-const char* Plugin_GetDropInName(Plugin* pl) {
+const char* Plugin_GetDropInName(const Plugin* pl) {
     const char* name;
 #if MWCCPSP
     OS_ASSERT(262, pl);
@@ -216,7 +216,11 @@ const VersionInfo* Plugin_GetVersionInfo(Plugin* pl) {
 char* Plugin_GetVersionInfoASCII(Plugin* pl) {
     const VersionInfo* vi;
     char* buffer;
+#if MWCCPSP
+    char vernum[20];
+#else
     char vernum[16];
+#endif
     char* bptr;
 
     if (!pl && useToolVersion) {
@@ -245,7 +249,7 @@ char* Plugin_GetVersionInfoASCII(Plugin* pl) {
     }
 }
 
-DropInFlags* Plugin_GetDropInFlags(Plugin* pl) {
+DropInFlags* Plugin_GetDropInFlags(const Plugin* pl) {
     static DropInFlags retdf;
     const DropInFlags* df;
     SInt32 dfsize;
@@ -1262,6 +1266,31 @@ Plugin* Plugins_GetPostLinker(Plugin* list, OSType cpu, OSType os) {
 
     return pick;
 }
+
+#if MWCCPSP
+Plugin* Plugins_GetDisassembler(Plugin* list, OSType cpu, OSType os) {
+    Plugin* scan;
+    Plugin* pick;
+
+    scan = list ? list : pluginlist;
+    pick = NULL;
+    while (scan) {
+        if (Plugin_MatchesType(scan, CWDROPINLINKERTYPE, Lang_Any, TRUE)) {
+            if (!(Plugin_GetDropInFlags(scan)->dropinflags & cantDisassemble)) {
+                if (Plugin_CL_MatchesTarget(scan, cpu, os, FALSE)) {
+                    pick = scan;
+                    if (Plugin_CL_MatchesTarget(scan, cpu, os, TRUE)) {
+                        break;
+                    }
+                }
+            }
+        }
+        scan = scan->next;
+    }
+
+    return pick;
+}
+#endif
 
 Plugin* Plugins_GetParserForPlugin(
     Plugin* list,

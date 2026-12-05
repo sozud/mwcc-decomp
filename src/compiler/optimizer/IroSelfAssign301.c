@@ -11,6 +11,7 @@
 #include "compiler/IroEval.h"
 #include "compiler/IroLinearForm.h"
 #include "compiler/IROUseDef.h"
+#include "compiler/IroRangePropagation.h"
 #include "compiler/IroUtil.h"
 #include "compiler/enode.h"
 #include "compiler/types.h"
@@ -21,7 +22,6 @@ typedef Boolean (*AssignmentFoldingFunc)(
 extern AssignmentFoldingFunc data_006078C8[IRO_MAXEXPR]; // IROUseDef.c's AssignmentFoldingFunction
 
 extern CInt64 func_0055A670(Type* type); // largest value of the type (IroRange301.c)
-extern CInt64 func_0055A710(Type* type); // smallest value of the type (IroRange301.c)
 extern Type* func_0055A620(Type* type); // integral promotion (IroLogicalSelection.c)
 extern IROLinear* IRO_MakeTypeConversion(IROLinear* linear, Type* type, IROList* list);
 

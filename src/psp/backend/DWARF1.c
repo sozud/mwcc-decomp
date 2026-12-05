@@ -148,7 +148,12 @@ extern ObjectList* data_006242D4; // the function's static locals
 
 void func_00535220(int kind); // begin a unit (dw_unit)
 void* func_00535110(Type* type); // the type's reference
-SInt32* func_00532800(SInt32 base, SInt32 size);
+typedef struct DwLine {
+    SInt32 line;
+    SInt32 offset;
+} DwLine;
+
+DwLine* func_00532800(SInt32 base, SInt32 size);
 SInt32 func_005328B0(DwNode* unit);
 void func_00532990(DwNode* node);
 SInt32 func_005331C0(DwNode* node);
@@ -690,13 +695,13 @@ void func_00535220(int kind) {
 // types it refers to) the first time it is asked for
 void* func_00535110(Type* type) {
     DwType* rec;
+    UInt32 hash;
     StructMember* member;
     ClassList* base;
     ObjMemberVar* ivar;
     FuncArg* arg;
-    int hash;
 
-    hash = ((PtrInt)type >> 2) & 0x3FF;
+    hash = ((UInt32)type >> 2) & 0x3FF;
     for (rec = dw_types[hash]; rec; rec = rec->next) {
         if (rec->unk04 == type) {
             return rec;
@@ -710,6 +715,12 @@ void* func_00535110(Type* type) {
     rec->unk08 = NULL;
     dw_changed = TRUE;
     switch (type->type) {
+        case TYPEARRAY:
+            func_00535110(TPTR_TARGET(type));
+            break;
+        case TYPEPOINTER:
+            func_00535110(TPTR_TARGET(type));
+            break;
         case TYPESTRUCT:
             for (member = TYPE_STRUCT(type)->members; member; member = member->next) {
                 func_00535110(member->type);
@@ -725,22 +736,20 @@ void* func_00535110(Type* type) {
             break;
         case TYPEFUNC:
             func_00535110(TYPE_FUNC(type)->functype);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-            for (arg = TYPE_FUNC(type)->args; arg && arg != &elipsis && arg != &oldstyle;
-                 arg = arg->next) {
-#else
-            for (arg = TYPE_FUNC(type)->args; arg && arg != &elipsis && arg != &oldstyle;
-                 arg = arg->next) {
-#endif
+            for (arg = TYPE_FUNC(type)->args; arg; arg = arg->next) {
+                if (arg == &elipsis || arg == &oldstyle) {
+                    break;
+                }
                 func_00535110(arg->type);
             }
             break;
         case TYPEBITFIELD:
             func_00535110(TYPE_BITFIELD(type)->bitfieldtype);
             break;
-        case TYPEPOINTER:
-        case TYPEARRAY:
-            func_00535110(TPTR_TARGET(type));
+        case TYPEVOID:
+        case TYPEINT:
+        case TYPEFLOAT:
+        case TYPEENUM:
             break;
         default:
             break;
@@ -1074,15 +1083,17 @@ static const UInt16 dw_fundtypes[20] = {3,   1,   2,   3,   8,      5,      6,
                                         8,   9,   0xB, 0xC, 0x8108, 0x8208, 0xE,
                                         0xF, 0xF, 0xF, 0xE, 0xA510, 0xA408};
 #else
-static const UInt16 dw_fundtypes[20] = {3,   1,   2,   3,   8,      5,      6,
-                                        8,   9,   0xB, 0xC, 0x8108, 0x8208, 0xE,
-                                        0xF, 0xF, 0xF, 0xE, 0xA510, 0xA408};
+enum {
+    MOD_pointer_to = 1,
+    MOD_reference_to = 2
+};
 #endif
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
 // 0x534F60: describe a type as an attribute: pointers and references become
 // modifiers of their target, a function's pointer refers to the function
+#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 void func_00534F60(DwType* rec, DwTypeDesc* desc) {
     Type* type;
     DwNode* ref;
@@ -1140,6 +1151,141 @@ void func_00534F60(DwType* rec, DwTypeDesc* desc) {
 }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
+#else
+void func_00534F60(DwType* rec, DwTypeDesc* desc) {
+    Type* type;
+    DwNode* ref;
+    int fund;
+
+    ref = NULL;
+    type = rec->unk04;
+    desc->count = 0;
+    for (;;) {
+        switch (type->type) {
+            case TYPEPOINTER:
+                desc->mods[desc->count++] =
+                    (TPTR_QUAL(type) & Q_REFERENCE) ? MOD_reference_to : MOD_pointer_to;
+                type = TPTR_TARGET(type);
+                if (type->type == TYPEFUNC) {
+                    ref = rec->unk08;
+                }
+                rec = func_00535110(type);
+                continue;
+            case TYPEVOID:
+            case TYPEMEMBERPOINTER:
+                desc->attr = 0x55;
+                desc->fundtype = 0x14;
+                desc->size = 4;
+                break;
+            case TYPEINT:
+            case TYPEFLOAT:
+                switch (TYPE_INTEGRAL(type)->integral) {
+                    case IT_BOOL:
+                        fund = 3;
+                        break;
+                    case IT_CHAR:
+                        fund = 1;
+                        break;
+                    case IT_SCHAR:
+                        fund = 2;
+                        break;
+                    case IT_UCHAR:
+                        fund = 3;
+                        break;
+                    case IT_WCHAR_T:
+#if MWCCPS2
+                        fund = 6;
+#else
+                        fund = 8;
+#endif
+                        break;
+                    case IT_SHORT:
+                        fund = 5;
+                        break;
+                    case IT_USHORT:
+                        fund = 6;
+                        break;
+                    case IT_INT:
+                        fund = 8;
+                        break;
+                    case IT_UINT:
+                        fund = 9;
+                        break;
+                    case IT_LONG:
+                        fund = 0xB;
+                        break;
+                    case IT_ULONG:
+                        fund = 0xC;
+                        break;
+                    case IT_LONGLONG:
+                        fund = 0x8108;
+                        break;
+                    case IT_ULONGLONG:
+                        fund = 0x8208;
+                        break;
+                    case IT_FLOAT:
+                        fund = 0xE;
+                        break;
+                    case IT_SHORTDOUBLE:
+                        fund = 0xF;
+                        break;
+                    case IT_DOUBLE:
+                        fund = 0xF;
+                        break;
+                    case IT_LONGDOUBLE:
+                        fund = 0xF;
+                        break;
+#if MWCCPS2
+                    case IT_17:
+                        fund = 0xA408;
+                        break;
+                    case IT_18:
+                        fund = 0xA510;
+                        break;
+#else
+                    case IT_VEC2X32FLOAT:
+                        fund = 0xA408;
+                        break;
+                    case IT_18:
+                        fund = 0xA510;
+                        break;
+                    case IT_17:
+                        fund = 0xE;
+                        break;
+#endif
+                    default:
+                        CError_FATAL(337);
+                        break;
+                }
+                desc->attr = 0x55;
+                desc->fundtype = fund;
+                desc->size = 4;
+                break;
+            case TYPEENUM:
+            case TYPESTRUCT:
+            case TYPECLASS:
+            case TYPEFUNC:
+            case TYPEARRAY:
+                desc->attr = 0x72;
+                if (ref) {
+                    desc->ref = ref;
+                } else {
+                    desc->ref = rec->unk08;
+                }
+                desc->size = 6;
+                break;
+            default:
+                CError_FATAL(362);
+                break;
+        }
+        break;
+    }
+    if (desc->count) {
+        desc->size += desc->count + 2;
+        desc->attr = desc->attr == 0x55 ? 0x63 : 0x83;
+    }
+}
+#endif
 
 // a location as the backend records it for the frame and each saved register
 // (BE_macro.c SavedReg): how, the register, an offset and the base register
@@ -1344,8 +1490,6 @@ SInt32 func_005340F0(DwNode* node) {
     }
 }
 #endif
-#undef CError_PS2_SHIFT
-#define CError_PS2_SHIFT 0
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
@@ -1353,42 +1497,44 @@ SInt32 func_005340F0(DwNode* node) {
 // relocation), each (line, position, offset), and an end entry at the code
 // size; the offset of the length
 SInt32 func_005328B0(DwNode* unit) {
-    DwNode* func;
+    DwLine* table;
     ELFSection* line;
-    SInt32* table;
-    SInt32 count;
+    int i;
     SInt32 offset;
-    SInt32 i;
+    DwNode* func;
+    SInt32 count;
 
-    func = unit->first->next;
     line = unit->f1C;
+    func = unit->first->next;
     CError_ASSERT(2173, func && (func->tag == 0x14 || func->tag == 6));
     table = DW_PTR(func, 0x40);
-    count = table[0];
+    count = table->line;
     offset = func_00531580(line, (count + 1) * 10 + 8);
     func_00531580(line, 0);
     for (i = 1; i <= count; i++) {
-        func_00531580(line, table[i * 2]);
+        func_00531580(line, table[i].line);
         func_00531520(line, 0xFFFF);
-        func_00531580(line, table[i * 2 + 1]);
+        func_00531580(line, table[i].offset);
     }
     func_00531580(line, 0);
     func_00531520(line, 0xFFFF);
-    func_00531580(line, table[1]);
+    func_00531580(line, table->offset);
     return offset;
 }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
 
 extern MPCodeBlock* data_00624FD0; // the function's first block
 
 // 0x532800: the function's line table: a count and the code size, then a
 // (line, offset) pair at each change of source line
-SInt32* func_00532800(SInt32 base, SInt32 size) {
+DwLine* func_00532800(SInt32 base, SInt32 size) {
     MPCodeBlock* block;
     MPCode* pc;
-    SInt32* table;
-    SInt32* entry;
+    DwLine* table;
+    DwLine* entry;
     SInt32 count;
     SInt32 last;
 
@@ -1402,18 +1548,18 @@ SInt32* func_00532800(SInt32 base, SInt32 size) {
             }
         }
     }
-    table = galloc((count + 1) * 8);
-    table[0] = count;
-    table[1] = size;
+    table = galloc((count + 1) * sizeof(DwLine));
+    table->line = count;
+    table->offset = size;
     entry = table;
     last = -1;
     for (block = data_00624FD0; block; block = block->next) {
         for (pc = block->first; pc; pc = pc->next) {
             if (!(pc->flags & 0x40000000) && pc->unk20 > 0 && pc->unk20 != last) {
-                entry += 2;
+                entry++;
                 last = pc->unk20;
-                entry[0] = last;
-                entry[1] = pc->offset + base;
+                entry->line = last;
+                entry->offset = pc->offset + base;
             }
         }
     }

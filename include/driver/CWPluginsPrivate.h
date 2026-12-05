@@ -62,8 +62,13 @@ PLUGIN_TARGET_INFO(PluginTargetInfo2, 0x104)
 #endif
 struct CWPluginPrivateContext {
 #ifdef __cplusplus
+#if MWCCPSP
+    void init(SInt32 thePluginType, SInt32 totalSize);
+    void term();
+#else
     CWPluginPrivateContext(SInt32 thePluginType, SInt32 totalSize = 0);
     ~CWPluginPrivateContext();
+#endif
 #endif
 
     SInt32 request;
@@ -121,8 +126,13 @@ struct CWPluginPrivateContext {
 
 #ifdef __cplusplus
 struct CWCompilerLinkerContext : CWPluginPrivateContext {
+#if MWCCPSP
+    void init();
+    void term();
+#else
     CWCompilerLinkerContext();
     ~CWCompilerLinkerContext();
+#endif
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 
     SInt32 whichfile;
@@ -181,8 +191,13 @@ struct CWCompilerLinkerContext : CWPluginPrivateContext {
 };
 
 struct CWParserContext : CWPluginPrivateContext {
+#if MWCCPSP
+    void init();
+    void term();
+#else
     CWParserContext();
     ~CWParserContext();
+#endif
 
     CWCommandLineArgs* args;
     CWDataType cpu;
@@ -250,10 +265,17 @@ typedef struct CW_BasePluginCallbacks {
     CW_CALLBACK_PTR (*cbResolveRelativePath)(
         CWPluginContext, const CWRelativePath*, CWFileSpec*, Boolean
     );
+#if MWCCPSP
+    CW_CALLBACK_PTR (*cbFindLogicalDirectory)(CWPluginContext, SInt32, CWFileSpec*);
+    CW_CALLBACK_PTR (*cbOpenFileInEditor)(CWPluginContext, const CWFileSpec*);
+#endif
 } CW_BasePluginCallbacks;
 
 extern CW_CALLBACK CWGetPluginRequest(CWPluginContext context, SInt32* request);
 extern CW_CALLBACK CWGetAPIVersion(CWPluginContext context, SInt32* version);
+#if MWCCPSP
+extern CW_CALLBACK CWGetCallbackOSError(CWPluginContext context, SInt32* error);
+#endif
 extern CW_CALLBACK CWGetProjectFile(CWPluginContext context, CWFileSpec* projectSpec);
 extern CW_CALLBACK CWGetOutputFileDirectory(
     CWPluginContext context, CWFileSpec* outputFileDirectory

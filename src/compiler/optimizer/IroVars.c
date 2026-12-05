@@ -841,17 +841,22 @@ static inline VarRecord* FindVar(Object* object, Boolean allowRegister) {
     return var;
 }
 
+//! @matching_workaround locals for the node and the test give the original's registers
 void IRO_FindAllVars(void) {
     IROLinear* linear;
     Object* obj;
+    ENode* node;
+    Boolean isVar;
 
+    linear = IRO_FirstLinear;
     IRO_NumVars = 0;
     IRO_FirstVar = IRO_LastVar = NULL;
 
-    for (linear = IRO_FirstLinear; linear; linear = linear->next) {
-        if (IS_LINEAR_ENODE(linear, EOBJREF)) {
-            obj = linear->u.node->data.objref;
-            if (obj->datatype == DLOCAL || obj->datatype == DDATA || obj->datatype == DABSOLUTE) {
+    for (; linear; linear = linear->next) {
+        if (linear->type == IROLinearOperand && ENODE_IS((node = linear->u.node), EOBJREF)) {
+            obj = node->data.objref;
+            isVar = obj->datatype == DLOCAL || Inline_IsObjectData(obj);
+            if (isVar) {
                 FindVar(obj, (linear->flags & IROLF_Ind) != 0);
             } else {
                 obj->varptr = NULL;
@@ -1592,17 +1597,6 @@ static void KillExceptionObject(Object* obj, void* arg) {
 #line 1404 "IroVars.c"
 #endif
 
-static inline Boolean ListHasObject(IROListNode* scan) {
-    IROLinear* nd;
-
-    for (nd = scan->list.head; nd != scan->list.tail->next; nd = nd->next) {
-        if (nd->type == IROLinearOperand && nd->u.node->type == EOBJREF) {
-            return TRUE;
-        }
-    }
-    return FALSE;
-}
-
 // 0x56A900
 static void GetKillsByIndirectAssignment(IROLinear* linear) {
     IROListNode* resultList;
@@ -1612,6 +1606,7 @@ static void GetKillsByIndirectAssignment(IROLinear* linear) {
     IROLinear* inner;
     IROLinear* ptr;
     Boolean result;
+    Boolean foundLinear;
     Object* obj;
     VarRecord* var;
     int index;
@@ -1639,7 +1634,18 @@ static void GetKillsByIndirectAssignment(IROLinear* linear) {
         PointerAnalysis_LookupLinearNodePointerExpr(FunctionName, ptr, &resultList);
         if (resultList) {
             for (scan = resultList; scan; scan = scan->nextList) {
-                if (!scan->list.head || !scan->list.tail || !ListHasObject(scan)) {
+                if (!scan->list.head || !scan->list.tail) {
+                    result = TRUE;
+                    break;
+                }
+                foundLinear = FALSE;
+                for (nd = scan->list.head; nd != scan->list.tail->next; nd = nd->next) {
+                    if (nd->type == IROLinearOperand && nd->u.node->type == EOBJREF) {
+                        foundLinear = TRUE;
+                        break;
+                    }
+                }
+                if (!foundLinear) {
                     result = TRUE;
                     break;
                 }
@@ -1781,6 +1787,11 @@ static void GetKillsByFunctionCall(IROLinear* linear) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 
+static inline Boolean IsOrdinaryCall(IROLinear* linear) {
+    return linear->type == IROLinearFunccall &&
+        !(linear->u.funccall.functype->flags & FUNC_INTRINSIC);
+}
+
 #if MWCCPS2
 #line 1595 "IroVars.c"
 #endif
@@ -1806,8 +1817,7 @@ void IRO_GetKills(IROLinear* linear) {
             }
             break;
         case IROLinearFunccall:
-            if (!(linear->u.funccall.functype->flags & FUNC_INTRINSIC) ||
-                copts.opt_intrinsicfunctioncallscanhavesideeffects) {
+            if (IsOrdinaryCall(linear) || copts.opt_intrinsicfunctioncallscanhavesideeffects) {
                 GetKillsByFunctionCall(linear);
             }
             break;

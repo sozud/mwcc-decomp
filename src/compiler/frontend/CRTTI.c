@@ -147,7 +147,9 @@ static void CRTTI_CreateSubClassList(
 
 static Object* CRTTI_CreateBaseListObject(TypeClass* tclass) {
     SInt32* work2;
+    short total;
     OLinkList* refs;
+    SInt32* work;
     Object* object;
     SInt32* buf;
     SInt32 size;
@@ -155,9 +157,7 @@ static Object* CRTTI_CreateBaseListObject(TypeClass* tclass) {
     short ambigCount;
     OLinkList* ref;
     RTTIBaseList* scan;
-    short total;
     RTTISubClassList* subclass;
-    SInt32* work;
     RTTIBaseList* baselist;
 
     baselist = CRTTI_CreateBaseList(tclass, tclass, NULL, 0, FALSE);
@@ -564,7 +564,7 @@ static ENode* CRTTI_ParseCast(DeclInfo* di) {
     CParser_GetDeclSpecs(di, FALSE);
     scandeclarator(di);
 
-    if (di->name) {
+    if (di->name != NULL) {
         CError_Error(ERR_ILLEGAL_TYPE_CAST);
     }
 

@@ -28,6 +28,16 @@ extern void IRO_SetupDump(void);
 extern void IRO_CleanupDump(void);
 extern void IRO_Dump(char* format, ...);
 extern void IRO_SpellType(Type* type, char* buf);
+#if MWCCPSP
+extern Boolean func_00557340(void);
+extern void IRO_FlushDump(void);
+#endif
+#if MWCCPSP && MWCC_CORE != MWCC_CORE_B52
+extern void IRO_DumpType(Type* type);
+extern void DumpLinearNode(IROLinear* linear);
+extern void IRO_DumpIntTree(IROLinear* linear);
+extern void IRO_DumpNode(IRONode* node);
+#endif
 
 #ifdef __cplusplus
 }

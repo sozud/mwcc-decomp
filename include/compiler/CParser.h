@@ -872,11 +872,14 @@ extern Object* CParser_FindDeallocationObject(
     Type* type, FuncArg* args, Boolean isArray, Boolean isGlobal, Boolean* includeSize
 );
 extern short is_memberpointerequal(Type* a, Type* b);
-extern short is_typeequal(Type* a, Type* b);
-extern short iscpp_typeequal(Type* a, Type* b);
+extern short is_typeequal(const Type* a, const Type* b);
+extern short iscpp_typeequal(const Type* a, const Type* b);
 extern short CParser_CompareArgLists(FuncArg* a, FuncArg* b);
-extern Boolean is_arglistsame(FuncArg* a, FuncArg* b);
-extern short is_typesame(Type* a, Type* b);
+#if MWCCPSP
+extern Boolean oldstylecompatible(const FuncArg* arg);
+#endif
+extern Boolean is_arglistsame(const FuncArg* a, const FuncArg* b);
+extern short is_typesame(const Type* a, const Type* b);
 extern Type* CParser_GetBoolType(void);
 extern Type* CParser_GetWCharType(void);
 extern short CParser_GetOperator(ENodeType t);
@@ -907,14 +910,14 @@ extern Boolean CParser_IsReadOnly(Type* type, UInt32 qual);
 #endif
 #endif
 extern Boolean CParser_IsConst(Type* type, UInt32 qual);
-extern Boolean CParser_IsVolatile(Type* type, UInt32 qual);
+extern Boolean CParser_IsVolatile(const Type* type, UInt32 qual);
 extern Boolean is_const_object(Object* obj);
 extern Boolean is_volatile_object(Object* obj);
 extern Boolean CParserIsConstExpr(ENode* expr);
 extern Boolean CParserIsVolatileExpr(ENode* expr);
 extern Boolean CParser_HasInternalLinkage(const Object* obj);
 extern Boolean CParser_HasInternalLinkage2(const Object* obj);
-extern Boolean CParser_IsVirtualFunction(Object* obj, TypeClass** tclass, SInt32* index);
+extern Boolean CParser_IsVirtualFunction(const Object* obj, TypeClass** tclass, SInt32* index);
 extern Boolean is_pascal_object(Object* obj);
 extern void CParser_ParseAttribute(Type* type, DeclInfo* declinfo);
 extern void CParser_ParseDeclSpec(DeclInfo* declinfo, Boolean unused);
@@ -1801,11 +1804,14 @@ extern Object* CParser_FindDeallocationObject(
     Type* type, FuncArg* args, Boolean isArray, Boolean isGlobal, Boolean* includeSize
 );
 extern short is_memberpointerequal(Type* a, Type* b);
-extern short is_typeequal(Type* a, Type* b);
-extern short iscpp_typeequal(Type* a, Type* b);
+extern short is_typeequal(const Type* a, const Type* b);
+extern short iscpp_typeequal(const Type* a, const Type* b);
 extern short CParser_CompareArgLists(FuncArg* a, FuncArg* b);
-extern Boolean is_arglistsame(FuncArg* a, FuncArg* b);
-extern short is_typesame(Type* a, Type* b);
+#if MWCCPSP
+extern Boolean oldstylecompatible(const FuncArg* arg);
+#endif
+extern Boolean is_arglistsame(const FuncArg* a, const FuncArg* b);
+extern short is_typesame(const Type* a, const Type* b);
 extern Type* CParser_GetBoolType(void);
 extern Type* CParser_GetWCharType(void);
 extern short CParser_GetOperator(ENodeType t);
@@ -1827,7 +1833,7 @@ extern UInt32 CParser_GetCVTypeQualifiers(Type* type, UInt32 qual);
 extern Boolean CParser_IsReadOnly(Type* type, UInt32 qual);
 #endif
 extern Boolean CParser_IsConst(Type* type, UInt32 qual);
-extern Boolean CParser_IsVolatile(Type* type, UInt32 qual);
+extern Boolean CParser_IsVolatile(const Type* type, UInt32 qual);
 extern Boolean is_const_object(Object* obj);
 #if MWCCPSP
 extern Boolean CParser_IsDataObject(Object* obj);
@@ -1837,7 +1843,7 @@ extern Boolean CParserIsConstExpr(ENode* expr);
 extern Boolean CParserIsVolatileExpr(ENode* expr);
 extern Boolean CParser_HasInternalLinkage(const Object* obj);
 extern Boolean CParser_HasInternalLinkage2(const Object* obj);
-extern Boolean CParser_IsVirtualFunction(Object* obj, TypeClass** tclass, SInt32* index);
+extern Boolean CParser_IsVirtualFunction(const Object* obj, TypeClass** tclass, SInt32* index);
 extern Boolean is_pascal_object(Object* obj);
 extern void CParser_ParseAttribute(Type* type, DeclInfo* declinfo);
 extern void CParser_ParseDeclSpec(DeclInfo* declinfo, Boolean unused);

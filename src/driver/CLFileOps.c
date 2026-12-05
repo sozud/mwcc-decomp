@@ -58,8 +58,134 @@ static UInt32 TEXTDATA_SIZE(OSHandle* h) {
 #endif
 
 #if MWCCPSP
+static Boolean fn_0041C030(int ref, OSHandle* hand, UInt32 size) {
+    Boolean same;
+    UInt32 expected;
+    void* data;
+    void* buffer;
+
+    same = FALSE;
+    expected = size;
+    data = OS_LockHandle(hand);
+    if (data != NULL) {
+        buffer = malloc(size);
+        if (buffer != NULL &&
+            !OS_Read(ref, buffer, &size) &&
+            size == expected &&
+            !memcmp(data, buffer, size)) {
+            same = TRUE;
+        }
+    }
+    if (buffer != NULL) {
+        free(buffer);
+    }
+    if (data != NULL) {
+        OS_UnlockHandle(hand);
+    }
+    OS_Seek(ref, OSSeekAbs, 0);
+    return same;
+}
+
+Boolean func_0041C0E0(File* file) {
+    const CWObjectFlags* cof;
+    Boolean same;
+    int ref;
+    UInt32 disksize;
+    UInt32 memsize;
+
+    cof = Plugin_CL_GetObjectFlags(file->compiler);
+    same = FALSE;
+    if (optsCmdLine.state == OptsCmdLineState_CompileAndLink &&
+        (file->dropinflags & kGeneratescode) &&
+        !(cof->flags & kPrecompile)) {
+        if (!file->outfilename[0]) {
+            if (OS_MakeFileSpec(file->srcfilename, &file->outfss) || OS_Status(&file->outfss)) {
+                return FALSE;
+            }
+        }
+        if ((cof->flags & kLaunchable) || file->objectdata == NULL) {
+            same = TRUE;
+        } else {
+            if (OS_Open(&file->outfss, OSReadOnly, &ref)) {
+                return FALSE;
+            }
+            if (!OS_GetSize(ref, &disksize) &&
+                !OS_GetHandleSize(file->objectdata, &memsize) &&
+                disksize == memsize &&
+                fn_0041C030(ref, file->objectdata, memsize)) {
+                same = TRUE;
+            }
+            OS_Close(ref);
+        }
+    }
+    return same;
+}
+
+void func_0041C200(File* file) {
+    if (!file->objectOnDisk && file->objectdata != NULL && func_0041C0E0(file)) {
+        if (optsCmdLine.verbose > 2) {
+            CLReport(CLStr107, OS_SpecToString(&file->outfss, STSbuf, sizeof(STSbuf)));
+        }
+        OS_FreeHandle(file->objectdata);
+        xfree(file->objectdata);
+        file->objectdata = NULL;
+        file->objectOnDisk = TRUE;
+    }
+}
+
+Boolean func_0041C280(File* file) {
+    Boolean ok;
+    char header[8];
+    UInt32 headersize;
+    UInt32 expected;
+    UInt32 size;
+    int ref;
+    int err;
+    OSHandle* hand;
+    void* data;
+
+    ok = FALSE;
+    if (file->objectOnDisk) {
+        if (optsCmdLine.verbose > 2) {
+            CLReport(CLStr108, OS_SpecToString(&file->outfss, STSbuf, sizeof(STSbuf)));
+        }
+        if ((err = OS_Open(&file->outfss, OSReadOnly, &ref)) || (err = OS_GetSize(ref, &size))) {
+            CLReportOSError(CLStr109, err, OS_SpecToString(&file->outfss, STSbuf, sizeof(STSbuf)));
+            return FALSE;
+        }
+        if (optsCmdLine.state == OptsCmdLineState_CompileAndLink &&
+            ((file->mappingflags & kRsrcfile) ||
+             (Plugin_CL_GetObjectFlags(file->compiler)->flags & kLaunchable))) {
+            headersize = sizeof(header);
+            if (size >= sizeof(header) &&
+                !OS_Read(ref, header, &headersize) &&
+                !strncmp(header, "!<arch>\n", sizeof(header))) {
+                size = sizeof(header);
+            }
+            OS_Seek(ref, OSSeekAbs, 0);
+        }
+        expected = size;
+        hand = xmalloc(NULL, sizeof(OSHandle));
+        if (OS_NewHandle(size, hand) || (data = OS_LockHandle(hand)) == NULL) {
+            CLReportError(CLStr95);
+        } else if ((err = OS_Read(ref, data, &size)) || size != expected) {
+            CLReportOSError(CLStr109, err, OS_SpecToString(&file->outfss, STSbuf, sizeof(STSbuf)));
+            OS_FreeHandle(hand);
+            xfree(hand);
+        } else {
+            OS_UnlockHandle(hand);
+            file->objectdata = hand;
+            file->objectOnDisk = FALSE;
+            ok = TRUE;
+        }
+        OS_Close(ref);
+    }
+    return ok;
+}
+#endif
+
+#if MWCCPSP
 extern int __stdcall func_00409690(const OSSpec* from, const OSSpec* to); // rename
-extern Boolean func_00416B10(const OSSpec* spec, Boolean decorate); // show a text file
 
 // 0x41C480: text output comes in a handle or in the temporary file
 // file->tempfss. Make-style dependency output (-M without writing to disk)
@@ -130,8 +256,7 @@ static int OutputTextData(File* file, SInt16 stage, OSType maccreator, OSType ma
                 );
             }
             OS_Delete(&file->outfss);
-            err = func_00409690(&file->tempfss, &file->outfss);
-            if (err) {
+            if ((err = func_00409690(&file->tempfss, &file->outfss))) {
                 CLReportOSError(
                     CLStr8, err, OS_SpecToString(&file->outfss, STSbuf, sizeof(STSbuf))
                 );
@@ -146,22 +271,16 @@ static int OutputTextData(File* file, SInt16 stage, OSType maccreator, OSType ma
         }
     } else {
         const char* doing;
-        switch (stage) {
-            case CmdLineStageMask_Pp:
-                doing = "preprocessing";
-                break;
-            case CmdLineStageMask_Ds:
-                doing = "disassembling";
-                break;
-            case CmdLineStageMask_Dp:
-                doing = "dependency-mapping";
-                break;
-            case CmdLineStageMask_Cg:
-                doing = "compiling";
-                break;
-            default:
-                doing = "processing";
-                break;
+        if (stage == CmdLineStageMask_Pp) {
+            doing = "preprocessing";
+        } else if (stage == CmdLineStageMask_Ds) {
+            doing = "disassembling";
+        } else if (stage == CmdLineStageMask_Dp) {
+            doing = "dependency-mapping";
+        } else if (stage == CmdLineStageMask_Cg) {
+            doing = "compiling";
+        } else {
+            doing = "processing";
         }
         CLReportError(CLStr96, doing, file->srcfilename);
         ret = 0;
@@ -725,7 +844,6 @@ int StoreObjectFile(File* file) {
 #define CError_B119_SHIFT 0
 
 #if MWCCPSP
-extern void func_0041C200(File* file); // frees the object data
 #endif
 #if MWCCPSP
 
@@ -1276,7 +1394,7 @@ int CompileFilesInProject(void) {
         CLReport(CLStr24, (endTime - startTime) / 1000.0, "compile", "", "", "project");
     }
 
-    if (ignored > 0 && compiled == 0 && (gTarg->preLinker || gTarg->linker)) {
+    if (ignored > 0 && compiled == 0 && (gTarg->preLinker != NULL || gTarg->linker != NULL)) {
 #if MWCCPS2
         CLReportWarning(CLStr29); // b210 (0x41DF50 +0x1BB): a warning
 #else
@@ -1302,7 +1420,7 @@ int LinkProject(void) {
         return Result_Failed;
     }
 
-    if (gTarg->preLinker &&
+    if (gTarg->preLinker != NULL &&
         optsLinker.callPreLinker &&
         optsCmdLine.state == OptsCmdLineState_CompileAndLink) {
         SInt32 subStart;
@@ -1327,13 +1445,16 @@ int LinkProject(void) {
         }
     }
 
-    if (gTarg->linker &&
+    if (gTarg->linker != NULL &&
         optsLinker.callLinker &&
         optsCmdLine.state == OptsCmdLineState_CompileAndLink) {
         SInt32 subStart;
         SInt32 subEnd;
 
         subStart = OS_GetMilliseconds();
+#if MWCCPSP
+        InitializeIncludeCache();
+#endif
         if (gTarg->linkerDropinFlags & isExecutableTool) {
             if (!ExecuteLinker(gTarg->linker, gTarg->linkerDropinFlags, NULL, NULL, NULL)) {
                 return Result_Failed;
@@ -1343,6 +1464,9 @@ int LinkProject(void) {
                 return CheckForUserBreak() ? Result_Cancelled : Result_Failed;
             }
         }
+#if MWCCPSP
+        CleanupIncludeCache();
+#endif
         subEnd = OS_GetMilliseconds();
 
         if (optsCmdLine.timeWorking) {
@@ -1350,7 +1474,7 @@ int LinkProject(void) {
         }
     }
 
-    if (gTarg->postLinker &&
+    if (gTarg->postLinker != NULL &&
         optsLinker.callPostLinker &&
         optsCmdLine.state == OptsCmdLineState_CompileAndLink) {
         SInt32 subStart;
@@ -1398,7 +1522,8 @@ int LinkProject(void) {
             if (optsCmdLine.verbose > 1) {
                 CLReport(CLStr19, OS_SpecToString(&outfile, STSbuf, sizeof(STSbuf)));
             }
-            OS_Delete(&outfile);
+            OS_OSSpec_To_FSSpec(&outfile, &fss);
+            FSpDelete(&fss);
 #else
             if (optsCmdLine.verbose > 1) {
                 OS_FSSpec_To_OSSpec(&fss, &outfile);

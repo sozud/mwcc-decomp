@@ -1293,11 +1293,11 @@ void ps2_advance_clock5(void) {
 // 0x4B48A0: dependence; marks a (0x2000000) when it must not go in b's delay slot
 #endif
 void func_004B48A0(MPCode* a, MPCode* b) {
-    UInt16 op;
-    MOperand* o;
-    MOperand* p;
     int i;
     int j;
+    MOperand* o;
+    MOperand* p;
+    UInt16 op;
 
     if (!(b->flags & 0x20000000)) {
         a->flags |= 0x2000000;

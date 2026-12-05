@@ -2,6 +2,7 @@
 #include "compiler/common.h"
 #include "compiler/BitVectors.h"
 #include "psp/BE.h"
+#include "psp/Liveness.h"
 #include "compiler/CParser.h"
 
 // mwccpsp 3.0.1 register liveness (0x4C3190..; the original unit name is not
@@ -246,8 +247,8 @@ void func_004C3650(void) {
     MPCodeBlock* block;
     MPCode* pc;
     MPBlockLink* s;
-    UInt32 i;
     SInt32 changed;
+    UInt32 i;
     SInt32 v;
     SInt32 live;
 
@@ -267,23 +268,24 @@ void func_004C3650(void) {
 
     do {
         changed = 0;
-        for (i = data_00624D40; i;) {
+        i = data_00624D40;
+        while (i) {
             i--;
             block = data_00625418[i];
-            if (!block) {
-                continue;
-            }
-            bi = &info[block->number];
-            if ((s = block->successors)) {
-                bi->out = info[s->block->number].in;
-                for (s = s->next; s; s = s->next) {
-                    bi->out |= info[s->block->number].in;
+            if (block) {
+                bi = &info[block->number];
+                s = block->successors;
+                if (s) {
+                    bi->out = info[s->block->number].in;
+                    for (s = s->next; s; s = s->next) {
+                        bi->out |= info[s->block->number].in;
+                    }
                 }
-            }
-            v = ((bi->kill == 0) & bi->out) | bi->gen;
-            if (v != bi->in) {
-                bi->in = v;
-                changed = 1;
+                v = ((bi->kill == 0) & bi->out) | bi->gen;
+                if (v != bi->in) {
+                    bi->in = v;
+                    changed = 1;
+                }
             }
         }
     } while (changed);
@@ -373,6 +375,10 @@ void func_004C3190(char rclass) {
     }
     func_004C37C0(rclass);
     func_004C3650();
+}
+
+void func_004C3B00(void* value) {
+    data_00603F88 = value;
 }
 
 // computedepthfirstordering (0x46F750) is in PCode.c.

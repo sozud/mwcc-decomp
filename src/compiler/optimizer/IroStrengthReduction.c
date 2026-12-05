@@ -52,8 +52,6 @@ IROExpr* func_0059D500(
     IROLinear* pre,
     IROExpr** done
 );
-extern void func_00552150(IROLinear* nd, Object* obj, IROLinear* after); // IroUtil.c
-extern void func_00552CA0(IROExpr* expr);
 
 // IroLoop.c's IRO_RemoveExpr_Action (0x59E740)
 static void RemoveExprAction(IROLinear* linear, Boolean isFirst) {
@@ -285,8 +283,8 @@ void func_0059CE30(IRONaturalLoop* loop, IROLinear* pre) {
         } else {
             scan = func_0059D500(expr, indOperand, factor, var, 0, pre, &done);
         }
-        func_00552150(expr->linear, scan->temp, expr->linear);
-        func_00552CA0(expr);
+        IRO_ReplaceReference(expr->linear, scan->temp, expr->linear);
+        IRO_ClipExpr(expr);
     }
 }
 

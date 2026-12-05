@@ -1,6 +1,7 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/Liveness.h"
 #include "compiler/InlineAsmMIPS.h"
 #include "compiler/CMangler.h"
 #include "compiler/CParser.h"
@@ -13,10 +14,8 @@
 
 extern SInt16 func_004903F0(void); // the nop opcode
 extern MOperand* func_0048FAE0(MPCode* pc); // a branch's label operand
-extern void func_004C34A0(void);
 void func_004B7E20(MPCodeBlock* block, Boolean special);
 MPCode* func_004B88B0(MPCodeBlock* block);
-extern void func_00446C10(void);
 extern void BE_DumpPCode(char* name, char* label);
 void func_004B83A0(MPCodeBlock* block);
 
@@ -185,9 +184,7 @@ void func_004B8240(MPCodeBlock* block) {
 // the opcode table's flags (data_00611610 is data_006115F8[0].flags): OpcodeDef
 // in InlineAsmMIPS.h
 
-extern void func_0046F9B0(void); // recompute the predecessor lists
 #if MWCC_CORE == MWCC_CORE_B233
-extern void deleteunreachableblocks(void);
 extern void b233_addpredecessors(void); // PCode.c
 #endif
 
@@ -218,12 +215,9 @@ void func_004B7A50(void) {
             for (block = data_00624FD0; block; block = block->next) {
                 block->predecessors = NULL;
             }
-#if MWCC_CORE == MWCC_CORE_B233
-            // 2.3.3 (0x4A9D32): deleteunreachableblocks, then the lists anew
             deleteunreachableblocks();
+#if MWCC_CORE == MWCC_CORE_B233
             b233_addpredecessors();
-#else
-            func_0046F9B0();
 #endif
         }
     } while (changed);
@@ -1174,7 +1168,7 @@ void BE_InsertNops(Object* func, int scheduled, Boolean special) {
         for (block = data_00624FD0; block; block = block->next) {
             func_004B7E20(block, special);
         }
-        func_00446C10();
+        freeoheap();
     }
     if (copts.debuglisting) {
         BE_DumpPCode(CMangler_GetLinkName(func)->name, "After Branch Delay Slot");
@@ -1189,11 +1183,11 @@ void BE_InsertNops(Object* func, int scheduled, Boolean special) {
 // Does user read op's register? Floating-point registers are compared by
 // even/odd pair.
 int func_004B8810(MOperand* op, MPCode* user) {
-    MOperand* arg;
-    RegClass301 rclass;
-    int reg;
-    int n;
     int i;
+    MOperand* arg;
+    int n;
+    int reg;
+    RegClass301 rclass;
 
     rclass = op->rclass;
     arg = user->args;

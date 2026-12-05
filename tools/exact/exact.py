@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """How much of each original compiler the decompiled sources reproduce exactly.
 
-    exact.py [--compilers DIR] [--json-out DIR] [-j N] [mwccpsp|mwccps2|b52|b69|b119|b198|b233 ...]
+    exact.py [--compilers DIR] [--json-out DIR] [-j N] [--unit PATH ...] [mwccpsp|mwccps2|b52|b69|b119|b198|b233 ...]
 
 For each compiler (default: all four), every unit is compiled for Windows x86
 with the host compiler and flags the original itself was built with (under
@@ -15,7 +15,9 @@ function's start and size, read from the exe) whose function our source
 reproduces this way, in bytes and in functions. Prints one line per compiler,
 writes build/exact/<compiler>/match.csv (every compared function), and with
 --json-out a shields.io endpoint badge per compiler (mwccpsp.json,
-mwccps2.json, mwccps2-b52.json, mwccps2-b69.json).
+mwccps2.json, mwccps2-b52.json, mwccps2-b69.json). --unit compiles and
+compares only the units whose path ends with PATH (and writes no badge), to
+check one file quickly while working on it.
 
 Inputs, per compiler (paths in COMPILERS):
   units     exact_units.json: each unit, its host compiler and arguments
@@ -197,11 +199,13 @@ def names(key, cfg, objects, pe, functions, res):
     return {**guessed, **symbols}
 
 
-def measure(key, compilers, wibo_path, jobs):
+def measure(key, compilers, wibo_path, jobs, only=()):
     cfg = COMPILERS[key]
     out = repo(os.path.join("build", "exact", key))
     os.makedirs(os.path.join(out, "obj"), exist_ok=True)
     units = json.load(open(repo(cfg["units"])))
+    if only:
+        units = [u for u in units if u["path"].endswith(tuple(only))]
     for h in {u["host"] for u in units}:
         if not os.path.isfile(os.path.join(compilers, h, "mwcc.exe")):
             raise SystemExit(f"{key}: no {h}/mwcc.exe in {compilers} (--compilers)")
@@ -275,6 +279,7 @@ def main():
     ap.add_argument("--compilers", default=os.environ.get("MWCC_COMPILERS", repo("build/mwcc-compilers")))
     ap.add_argument("--json-out", help="write the shields.io endpoint badges here")
     ap.add_argument("-j", type=int, default=min(4, os.cpu_count() or 1))
+    ap.add_argument("--unit", action="append", default=[], help="only the units whose path ends with this")
     a = ap.parse_args()
     for key in a.compiler:
         if key not in COMPILERS:
@@ -283,7 +288,7 @@ def main():
     w = wibo()
     failed = False
     for key in a.compiler or list(COMPILERS):
-        r = measure(key, compilers, w, a.j)
+        r = measure(key, compilers, w, a.j, a.unit)
         print(
             f"{r['label']:14s} {r['percent']:5.1f}% exact  ({r['exact_bytes'] // 1024}/{r['total_bytes'] // 1024} KB, "
             f"{r['exact_functions']}/{r['total_functions']} functions)"
@@ -293,7 +298,7 @@ def main():
         if r["failed"]:
             failed = True
             continue  # no badge from a partial build
-        if a.json_out:
+        if a.json_out and not a.unit:
             os.makedirs(a.json_out, exist_ok=True)
             badge = {
                 "schemaVersion": 1,

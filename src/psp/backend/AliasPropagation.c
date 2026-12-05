@@ -15,27 +15,27 @@ struct Alias* func_0053BD10(VOperand* mem, MPCode* pc) {
     struct Alias* alias;
 
     alias = NULL;
-    obj = (Object*)mem->object;
-    if (!obj) {
+    if (!mem->object) {
         CError_Internal("AliasPropagation.c", CError_B145_LINE(37));
     }
+    obj = (Object*)mem->object;
     if (obj->datatype == DLOCAL && mem->reg != data_00625E3E) {
-        alias = make_alias(obj, 0, 0);
+        alias = make_alias((Object*)mem->object, 0, 0);
     } else if (obj->datatype == DLOCAL) {
         alias = make_alias(
-            obj,
+            (Object*)mem->object,
             pc->args[1].value - ((Object*)MOP_OBJ(pc->args[1]))->u.var.offset,
             func_0048FBE0(pc->op)
         );
     } else if (obj->datatype == DDATA) {
-        alias = make_alias(obj, pc->args[1].value, func_0048FBE0(pc->op));
+        alias = make_alias((Object*)mem->object, pc->args[1].value, func_0048FBE0(pc->op));
 #if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 has no function case
     } else {
         CError_Internal("AliasPropagation.c", 53);
     }
 #else
     } else if (obj->datatype == DFUNC) {
-        alias = make_alias(obj, pc->args[1].value, func_0048FBE0(pc->op));
+        alias = make_alias((Object*)mem->object, pc->args[1].value, func_0048FBE0(pc->op));
     } else {
         CError_Internal("AliasPropagation.c", CError_B145_LINE(57));
     }
@@ -57,23 +57,26 @@ extern void add_alias_member(Alias* parent, Alias* child);
 extern void func_004AFF90(MPCode* pc); // listing
 extern void func_004AFFA0(MPCode* def, MPCode* pc); // listing
 
+static inline int precedes(MPCode* a, MPCode* b) {
+    MPCode* pcode;
+
+    for (pcode = a->next; pcode; pcode = pcode->next) {
+        if (pcode == b) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 // 0x53BDF0: def (defID, writing reg) reaches use
 int func_0053BDF0(MPCode* candidate, int defID, int reg, MPCode* use, UInt32* defvec, char rclass) {
-    MPCodeBlock* block = use->block;
     MPCode* pcode;
     MOperand* op;
     int i;
-    Boolean precedes = FALSE;
+    MPCodeBlock* block;
 
-    if (candidate->block == block) {
-        for (pcode = candidate->next; pcode; pcode = pcode->next) {
-            if (pcode == use) {
-                precedes = TRUE;
-                break;
-            }
-        }
-    }
-    if (precedes) {
+    block = use->block;
+    if (candidate->block == block && precedes(candidate, use)) {
         for (pcode = candidate->next; pcode && pcode != use; pcode = pcode->next) {
             for (op = pcode->args, i = pcode->argcount; i--; op++) {
                 if (op->kind == 0 && op->rclass == rclass && (op->flags & 2) && op->reg == reg) {
@@ -85,7 +88,10 @@ int func_0053BDF0(MPCode* candidate, int defID, int reg, MPCode* use, UInt32* de
         if (!((defvec[defID >> 5] >> (defID & 31)) & 1)) {
             return FALSE;
         }
-        for (pcode = block->first; pcode && pcode != use; pcode = pcode->next) {
+        for (pcode = block->first; pcode; pcode = pcode->next) {
+            if (pcode == use) {
+                break;
+            }
             for (op = pcode->args, i = pcode->argcount; i--; op++) {
                 if (op->kind == 0 && op->rclass == rclass && (op->flags & 2) && op->reg == reg) {
                     return FALSE;
@@ -130,12 +136,16 @@ Alias* func_0053BC90(MPCode* pc) {
 // is the one definition reaching it, when there is one
 Alias* func_0053B500(MPCode* pcode, int index, UInt32* myvec, MPCode** pdef) {
     RegUseOrDef301* list;
-    MPCode* defpcode = NULL;
     Alias* alias;
-    Alias* result = NULL;
-    MOperand* op = &pcode->args[index];
-    int count = 0;
+    Alias* result;
+    MOperand* op;
+    MPCode* defpcode;
+    int count;
 
+    result = NULL;
+    defpcode = NULL;
+    count = 0;
+    op = &pcode->args[index];
     for (list = data_00624BFC[op->rclass][op->reg]; list; list = list->next) {
         defpcode = data_00624B58[list->id].pcode;
         if (func_0053BDF0(defpcode, list->id, op->reg, pcode, myvec, 0)) {
@@ -154,7 +164,11 @@ Alias* func_0053B500(MPCode* pcode, int index, UInt32* myvec, MPCode** pdef) {
             }
         }
     }
-    *pdef = (count == 1) ? defpcode : NULL;
+    if (count == 1) {
+        *pdef = defpcode;
+    } else {
+        *pdef = NULL;
+    }
     return result;
 }
 

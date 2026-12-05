@@ -33,7 +33,7 @@ typedef struct FSSpec CWFileSpec;
 #if MWCCPSP && MWCCPSP_DRIVER && !MWCCPSP_DRIVER_PLUGIN && !MWCCPSP_MAC_FILESPEC
 // 3.0.1's shell side names files by its own OSSpec (0x204 bytes): a
 // CWFileInfo's filespec, an access path's pathSpec (records of 0x20E). The
-// plugin API wrappers convert to the plugin's format (PluginSpecs.c).
+// plugin API wrappers convert to the plugin's format (CWPluginsPrivate.cpp).
 #define CWFileSpec OSSpec
 #define CW_SHELL_OSSPEC 1 // shell code copies specs instead of converting them
 #elif MWCCPSP && !MWCCPSP_MAC_FILESPEC

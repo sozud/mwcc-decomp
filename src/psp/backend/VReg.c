@@ -15,11 +15,6 @@
 // a CLabel's pclabel is at +0x10
 
 extern SInt32 data_00625A98[7]; // next virtual register, per class
-extern void* data_00603F88; // the registers live at function exit (Liveness.c)
-
-void func_004C3B00(void* value) {
-    data_00603F88 = value;
-}
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
@@ -341,7 +336,3 @@ MOperand func_004C3E70(SInt16 reg, UInt8 rclass, UInt16 flags) {
     return op;
 }
 #endif
-
-Boolean func_004C40A0(void) {
-    return 0;
-}

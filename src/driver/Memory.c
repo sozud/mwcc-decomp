@@ -228,6 +228,10 @@ OSErr __stdcall HandAndHand(Handle src, Handle dst) {
     OSErr err;
     SInt32 size;
 
+#if MWCCPSP
+    CHECK_MAC_HANDLE(src, memAZErr);
+    CHECK_MAC_HANDLE(dst, memAZErr);
+#endif
     HLock(src);
     size = GetHandleSize(src);
     err = PtrAndHand(*src, dst, size);

@@ -1,6 +1,7 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CParser.h"
 #include "compiler/objects.h"
 
@@ -13,7 +14,6 @@
 extern SInt32 data_00625A98[7]; // next virtual register, per class
 extern UInt16 data_00625CE4[]; // macro opcode -> machine opcode, from 0x518
 extern SInt16 data_00625E3E; // frame register
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern struct Alias* make_alias(Object* obj, SInt32 offset, SInt32 size);
 
 extern Object* data_005F0BF8; // the function being expanded

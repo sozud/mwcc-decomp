@@ -214,7 +214,7 @@ static int IsSubscript(IROLinear* nd) {
 extern Boolean func_004323D0(CInt64 value); // CodeGen.c: needs more than one instruction
 
 #if MWCC_CORE == MWCC_CORE_B52
-extern Boolean IRO_IsArithmeticOp[]; // IrOptimizer.c
+#include "compiler/IroLoopVector.h"
 #endif
 // b69 0x4E1B00: b210 moved the operand case into a back-end hook (IRO_Hook0,
 // FEInterface.c's func_004C3EC0); b69 has it here. A constant that takes more

@@ -275,6 +275,23 @@ Path* Paths_FindPathSpec(const Paths* paths, const OSPathSpec* dir) {
 #define OS_B52_SHIFT 0
 #endif
 
+#if MWCCPSP
+static int ValidDirectoryName(char* filename) {
+    char* nptr;
+    char* eptr;
+
+    nptr = OS_GetFileNamePtr(filename);
+    eptr = nptr + strlen(nptr) - 1;
+    if (eptr[0] == OS_PATHSEP) {
+        eptr--;
+    }
+    if (nptr < eptr && *nptr == '(' && *eptr == ')') {
+        return FALSE;
+    }
+    return TRUE;
+}
+#endif
+
 static Boolean GatherRecurse(Paths* list, Path* path) {
     int err;
     OSOpenedDir rf;
@@ -282,8 +299,10 @@ static Boolean GatherRecurse(Paths* list, Path* path) {
     int count;
     char filename[256];
     Boolean isfile;
+#if !MWCCPSP
     char* nptr;
     char* eptr;
+#endif
     UInt16 added;
     Path* nw;
 
@@ -297,6 +316,13 @@ static Boolean GatherRecurse(Paths* list, Path* path) {
         err = OS_ReadDir(&rf, &ent, filename, &isfile);
         if (!err) {
             if (!isfile) {
+#if MWCCPSP
+                if (!ValidDirectoryName(filename)) {
+                    continue;
+                }
+                nw = Path_New(&ent.path);
+                nw->flags = path->flags;
+#else
                 nw = Path_New(&ent.path);
                 nptr = OS_GetFileNamePtr(filename);
                 eptr = nptr + strlen(nptr) - 1;
@@ -306,6 +332,7 @@ static Boolean GatherRecurse(Paths* list, Path* path) {
                 if (eptr > nptr && *nptr == '(' && *eptr == ')') {
                     continue;
                 }
+#endif
 
                 if (!Paths_AddPath(list, nw)) {
                     break;
@@ -376,7 +403,7 @@ static void CopyRecurseFSS(void* unused, CWFileSpec** list, Paths* paths, UInt16
 
     for (idx = 0; idx < Paths_Count(paths); idx++) {
         path = Paths_GetPath(paths, idx);
-        OS_ASSERT(394, path && *count > 0);
+        OPTION_ASSERT(394, path && *count > 0);
         OS_MakeSpecWithPath(path->spec, NULL, FALSE, &spec);
         **list = spec;
         (*list)++;

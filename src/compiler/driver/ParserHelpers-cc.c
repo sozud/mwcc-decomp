@@ -245,22 +245,23 @@ int Opt_SetPragma(const char* opt, void* var, const char* arg, int flags) {
 // 3.0.1 (0x411E32): "name" or "no-name" becomes "#pragma name on|off" in the
 // prefix text
 int Opt_SetPragma(const char* opt, void* var, const char* arg, int flags) {
-    const char* name;
     int on;
     int skip;
 
-    name = arg ? arg : (const char*)var;
-    if (!name) {
+    if (!arg) {
+        arg = (const char*)var;
+    }
+    if (!arg) {
         return FALSE;
     }
-    if (!strncmp(name, "no-", 3)) {
+    if (!strncmp(arg, "no-", 3)) {
         on = (flags & PARAMPARSEFLAGS_NEGATED) != 0;
         skip = 3;
     } else {
         on = (flags & PARAMPARSEFLAGS_NEGATED) == 0;
         skip = 0;
     }
-    if (!Opt_AddStringToDefines(opt, "#pragma ", name + skip, flags)) {
+    if (!Opt_AddStringToDefines(opt, "#pragma ", arg + skip, flags)) {
         return FALSE;
     }
     return Opt_AddStringToDefines(opt, on ? " on\n" : " off\n", NULL, flags);

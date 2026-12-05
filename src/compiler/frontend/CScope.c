@@ -229,7 +229,7 @@ static void CScope_AmbigNameError(NameSpace* nspace1, NameSpace* nspace2, HashNa
     }
 }
 
-NameSpaceObjectList* CScope_FindName(NameSpace* nspace, HashNameNode* name) {
+NameSpaceObjectList* CScope_FindName(const NameSpace* nspace, HashNameNode* name) {
     NameSpaceName* scan;
 
 #if MWCCPS2
@@ -809,14 +809,13 @@ foundIt:
 }
 
 static Boolean CScope_IsInLookup(NameSpaceLookupList* list, NameSpace* nspace) {
-    NameSpaceLookupList* scan;
     NameSpaceList* iscan;
 
-    for (scan = list; scan; scan = scan->next) {
-        if (scan->nspace == nspace) {
+    for (; list; list = list->next) {
+        if (list->nspace == nspace) {
             return TRUE;
         }
-        for (iscan = scan->namespaces; iscan; iscan = iscan->next) {
+        for (iscan = list->namespaces; iscan; iscan = iscan->next) {
             if (iscan->nspace == nspace) {
                 return TRUE;
             }
@@ -996,10 +995,18 @@ static BClassList* CScope_RecFindClassMember(NameResult* result, TypeClass* tcla
 
     if ((list = CScope_FindName(tclass->nspace, cscope_name))) {
         if (cscope_foundclass) {
+#if MWCCPSP
+            if (CClass_ClassDominates(cscope_mostderived, cscope_foundclass, tclass)) {
+#else
             if (CClass_ClassDominates(cscope_foundclass, tclass)) {
+#endif
                 return NULL;
             }
+#if MWCCPSP
+            if (CClass_ClassDominates(cscope_mostderived, tclass, cscope_foundclass)) {
+#else
             if (CClass_ClassDominates(tclass, cscope_foundclass)) {
+#endif
                 cscope_foundclass = NULL;
             }
         }
@@ -1189,7 +1196,7 @@ static Boolean CScope_FindClassMember(
         while ((scan = bcl->next)) {
             bcl = scan;
         }
-        result->unk1C = bcl->type;
+        result->memberclass = TYPE_CLASS(bcl->type);
         if (cscope_isambig) {
             result->isambig = TRUE;
         }
@@ -2896,7 +2903,7 @@ Boolean CScope_PossibleTypeName(HashNameNode* name) {
     memclrw(&result, sizeof(NameResult));
     CScope_NSIteratorInit(&iterator, cscope_current, &result);
     do {
-        if ((list = CScope_NSIteratorFind(&iterator, name))) {
+        if ((list = CScope_NSIteratorFind(&iterator, name)) != NULL) {
             switch (list->object->otype) {
                 case OT_TYPE:
                 case OT_NAMESPACE:
@@ -3163,7 +3170,7 @@ static Boolean CScope_FixMemberResult(TypeClass* tclass, NameResult* result) {
     TypeClass* found;
     NameSpace* nspace;
 
-    if (!(found = result->unk1C)) {
+    if (!(found = result->memberclass)) {
         return FALSE;
     }
     if (found == tclass || func_00501850(TYPE(found), TYPE(tclass))) {

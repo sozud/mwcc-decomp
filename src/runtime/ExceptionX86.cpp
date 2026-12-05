@@ -1,3 +1,7 @@
+#if defined(__MWERKS__) && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD >= 198
+#include "ansi_prefix.Win32.h"
+#include <ExceptionX86.cpp>
+#else
 #ifdef __MWERKS__
 #define ExX86_CurrentAction ExceptionX86_ExX86_CurrentAction
 #define ExX86_DeletePointer ExceptionX86_ExX86_DeletePointer
@@ -691,4 +695,5 @@ extern asm void __throw(char *throwtype,void *location,void *dtor)
 
 }
 
+#endif
 #endif

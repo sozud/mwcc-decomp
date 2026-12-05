@@ -62,6 +62,7 @@ extern Boolean WriteBinaryHandleToFile(
 #endif
 #if MWCCPSP // 3.0.1: text is an OS handle that knows its size
 extern Boolean ShowHandle(OSHandle* text, Boolean decorate);
+extern Boolean func_00416B10(const OSSpec* spec, Boolean decorate);
 extern Boolean WriteHandleToFile(OSSpec* spec, OSHandle* text, OSType creator, OSType type);
 extern Boolean AppendHandleToFile(OSSpec* spec, OSHandle* text, OSType maccreator, OSType mactype);
 #else

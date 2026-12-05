@@ -1,3 +1,7 @@
+#if defined(__MWERKS__) && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD >= 198
+#include "ansi_prefix.Win32.h"
+#include <setupargs.c>
+#else
 #include <ansi_parms.h>
 #include <windef.h>
 #include <winbase.h>
@@ -129,3 +133,4 @@ void _SetupArgs(void)
     __argv[__argc] = NULL;
     atexit(_FreeCommandLine);
 }
+#endif

@@ -221,7 +221,7 @@ static void removeunusedlabels(Statement* stmt) {
     CLabel* label;
     SwitchCase* swcase;
     ExceptionAction* action;
-    Statement* target;
+    LoopInfo* loop;
 
     for (scan = stmt; scan; scan = scan->next) {
         scan->marked = FALSE;
@@ -249,19 +249,18 @@ static void removeunusedlabels(Statement* stmt) {
                 }
                 break;
             case ST_BEGINLOOP:
-                ((LoopInfo*)scan->expr)->stmt->marked = TRUE;
-                if (((LoopInfo*)scan->expr)->stmt &&
-                    (label = ((LoopInfo*)scan->expr)->stmt->label) &&
-                    label->stmt) {
-                    label->stmt->marked = TRUE;
+                loop = (LoopInfo*)scan->expr;
+                loop->stmt->marked = TRUE;
+                if (loop->stmt && loop->stmt->label && loop->stmt->label->stmt) {
+                    loop->stmt->label->stmt->marked = TRUE;
                 }
                 break;
             case ST_ENDLOOP:
                 // 3.0.1 checks the statement after the goto for NULL
                 if (scan->next->type == ST_GOTO &&
-                    (target = scan->next->next) &&
-                    target->type == ST_LABEL) {
-                    target->marked = TRUE;
+                    scan->next->next &&
+                    scan->next->next->type == ST_LABEL) {
+                    scan->next->next->marked = TRUE;
                 }
                 break;
             default:

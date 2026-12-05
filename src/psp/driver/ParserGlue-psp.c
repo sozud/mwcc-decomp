@@ -58,6 +58,9 @@ extern Boolean useDefaultIncludes; // 0x510E3C
 extern int gcc_compat; // 0x57AB64
 #else
 Boolean useDefaultIncludes = TRUE;
+#if MWCCPS2
+Boolean compilerEnvFlag = TRUE;
+#endif
 #endif
 // the panels those tables define, at their 3.0.1 sizes
 #if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52

@@ -366,8 +366,6 @@ SInt32 data_00608C6C; // how many candidates
 IROAggCand* data_00608C70; // the last candidate
 IROAggCand* data_00608C74; // the candidates
 
-extern IRONaturalLoop* IRO_FindLoopHeaders301(void); // IroLoop.c
-extern void func_00589A80(IRONaturalLoop* loops); // IroLoop.c: free the loops
 extern Boolean func_00578130(void); // IROUseDef301.c: the per-bit definitions and uses
 VarRecord* func_0057F400(IROLinear* nd, SInt32 offset, SInt32 count, Boolean definite);
 void func_0057C360(BitVector* a, BitVector* b, IROLinear* linear, IRONode* node, SInt32 index);
@@ -712,8 +710,6 @@ void func_0059B950(
 #undef TABLE_PTR
 #undef SWAP
 }
-
-extern UInt32 func_0059B130(BitVector* bv); // IroLoop.c: how many bits are set
 
 // marks (IROLF_Unk200000) the assignments that define bits lo..hi-1 of the
 // candidate's variable from its source and reach its use

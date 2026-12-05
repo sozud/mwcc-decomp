@@ -24,7 +24,7 @@
 #include <string.h>
 
 static Boolean setStage;
-char linkerOutputFilename[264];
+char linkerOutputFilename[256];
 Boolean setLinkerOutputFilename;
 Boolean setOutputDirectory;
 SInt16 outputOrdering;
@@ -203,6 +203,7 @@ int Opt_IncreaseVerbosity(const char* opt, void* var, const char* arg, int flags
     return TRUE;
 }
 
+//! @matching_workaround no ^ FALSE reads no as an integer, as the original does
 int Opt_SetStage(const char* opt, void* str, const char* arg, int flags) {
     unsigned char* ptr;
     Boolean set;
@@ -215,15 +216,15 @@ int Opt_SetStage(const char* opt, void* str, const char* arg, int flags) {
     } else {
         no = FALSE;
     }
-    set = (Boolean)(no ^ 1);
+    set = no ^ TRUE;
 
     while (*ptr) {
         if (*ptr == '+') {
             set = !no;
         } else if (*ptr == '-') {
-            set = no;
+            set = no ^ FALSE;
         } else if (*ptr == '|') {
-            set = (Boolean)(no ^ 1);
+            set = no ^ TRUE;
         } else {
             flag = (ptr[0] << 8) | ptr[1];
             setStage = TRUE;

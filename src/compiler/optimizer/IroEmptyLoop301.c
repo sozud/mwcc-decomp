@@ -41,14 +41,10 @@ static inline Boolean NeedsFinalStore(IRONaturalLoop* loop, IROLoopInd301* ind) 
     return TRUE;
 }
 
-extern IROLinear* func_00588A10(
-    IRONaturalLoop* loop, IROLoopInd301* ind
-); // IroLoop.c: the start value
 extern IROLinear* func_00585DC0(
     IROLinear* a, ENodeType op, IROLinear* b, IROList* list
 ); // IroLoop.c
 extern void func_00587120(IROList* list); // IroLoop.c: fold a detached list
-extern Type* func_0055A650(Type* type); // IroAggregateAssignment.c
 extern Boolean func_0055A3F0(IROLinear* conv); // IroTypeConv.c
 
 // 0x584020: the induction's value after the loop, from the loop's trip

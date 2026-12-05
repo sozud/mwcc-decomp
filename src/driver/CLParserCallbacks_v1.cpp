@@ -265,11 +265,7 @@ CW_CALLBACK UCBParserSetOutputFileDirectory(CWPluginContext context, const CWFil
 #endif
 
     gTarg->outputDirectory = fss.path;
-#if MWCCPSP
-    context->outputFileDirectory = fss;
-#else
     context->outputFileDirectory = *idefss;
-#endif
 
     return cwNoErr;
 }
@@ -380,14 +376,16 @@ static CWParserCallbacks parser_cb = {
     UCBParserAddOverlay1,
     UCBParserAddSegment,
     UCBParserSetSegment,
+#if !MWCCPSP
     NULL
+#endif
 };
 // clang-format on
 }
 
 #if MWCCPSP
-CWParserContext::CWParserContext()
-    : CWPluginPrivateContext(CWDROPINPARSERTYPE, sizeof(CWParserContext)) {
+void CWParserContext::init() {
+    CWPluginPrivateContext::init(CWDROPINPARSERTYPE, sizeof(CWParserContext));
 #else
 #if MWCC_CORE == MWCC_CORE_B52
 CWParserContext::CWParserContext()
@@ -407,4 +405,10 @@ CWParserContext::CWParserContext() : CWPluginPrivateContext(CWDROPINPARSERTYPE, 
     callbacks = &parser_cb;
 }
 
+#if MWCCPSP
+void CWParserContext::term() {
+    CWPluginPrivateContext::term();
+}
+#else
 CWParserContext::~CWParserContext() {}
+#endif

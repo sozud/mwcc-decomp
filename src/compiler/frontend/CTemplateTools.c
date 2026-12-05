@@ -420,7 +420,7 @@ Boolean CTemplTool_IsIdenticalTemplArgList(TemplArg* args, TemplParam* params) {
 #define CError_B52_SHIFT (0)
 #endif
 
-Type* CTemplTool_GetSelfRefTemplate(Type* type) {
+Type* CTemplTool_GetSelfRefTemplate(const Type* type) {
     TemplClass* target;
     TemplClass* templ;
     TemplArg* args;
@@ -492,7 +492,7 @@ Type* CTemplTool_GetSelfRefTemplate(Type* type) {
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-243)
 #endif
-TemplateFunction* CTemplTool_GetFuncTempl(Object* object) {
+TemplateFunction* CTemplTool_GetFuncTempl(const Object* object) {
     while (object->datatype == DALIAS) {
         object = object->u.alias.object;
     }
@@ -601,8 +601,8 @@ static FuncArg* CTemplTool_GetFirstRealArg(TypeFunc* tfunc) {
 #define CError_B52_SHIFT (333)
 #endif
 void CTemplTool_MergeArgNames(TypeFunc* src, TypeFunc* dest) {
-    FuncArg* destArg;
     FuncArg* srcArg;
+    FuncArg* destArg;
 
 #if MWCCPSP
     CError_ASSERT(857, IS_TYPE_FUNC(dest) && IS_TYPE_FUNC(src));
@@ -2379,10 +2379,15 @@ static Type* CTemplTool_DeduceTemplDepType(
 }
 
 static Type* CTemplTool_DeduceTypeQualCopy(TypeDeduce* deduce, Type* type, UInt32* resultQual) {
+#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
     Type* innerType;
+#endif
     UInt32 qual;
     UInt32 innerQual;
     TypePointer* newPtr;
+#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+    Type* innerType;
+#endif
 
     qual = *resultQual;
 
@@ -2653,13 +2658,13 @@ Type* CTemplTool_ResolveMemberSelfRefs(TemplClass* templ, Type* type, UInt32* re
     return type;
 }
 
-Boolean CTemplTool_IsSameTemplateType(Type* a, Type* b) {
+Boolean CTemplTool_IsSameTemplateType(const Type* a, const Type* b) {
     return CTemplTool_GetSelfRefTemplate(b) == a;
 }
 #if MWCCPSP
 
 // 3.0.1: a class as its template, checked (0x4AF5D0)
-TemplClass* CTemplTool_GetTemplClass(TypeClass* tclass) {
+TemplClass* CTemplTool_GetTemplClass(const TypeClass* tclass) {
     if (!tclass) {
         return NULL;
     }
@@ -2693,7 +2698,7 @@ TemplClassInst* CTemplTool_TemplClassInstFromHeader(void* header) {
 // 3.0.1: the template of a class template instance, checked (0x4AF4D0; the
 // exe reaches it through a template header embedded in TemplClass)
 #if MWCCPS2_TEMPL_HEADERS
-inline static TemplClassInst* CTemplTool_GetTemplClassInst_inl(TypeClass* tclass) {
+inline static TemplClassInst* CTemplTool_GetTemplClassInst_inl(const TypeClass* tclass) {
     if (!tclass) {
         return NULL;
     }
@@ -2774,12 +2779,8 @@ TemplClassInst* CTemplTool_GetTemplClassInst(TypeClass* tclass) {
 #if MWCCPSP
 // 0x4AF260: the class being defined, if it is a class template
 TemplClass* func_004AF260(void) {
-    TypeClass* tclass;
-
     if (cscope_currentclass && (cscope_currentclass->flags & CLASS_IS_TEMPL)) {
-        tclass = cscope_currentclass;
-        CError_ASSERT(118, !tclass || (tclass->flags & CLASS_IS_TEMPL));
-        return TEMPL_CLASS(tclass);
+        return CTemplTool_GetTemplClass(cscope_currentclass);
     }
     return NULL;
 }

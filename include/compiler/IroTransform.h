@@ -3,6 +3,7 @@
 #define COMPILER_IROTRANSFORM_H
 
 #include "compiler/common.h"
+#include "compiler/enode.h"
 #if MWCC_CORE == MWCC_CORE_B52
 #pragma pack(push, 2)
 #endif
@@ -11,6 +12,9 @@
 extern "C" {
 #endif
 
+#if MWCCPSP
+extern ENodeType ComplementaryOp[IRO_MAXEXPR];
+#endif
 extern void IRO_InitializeAssignmentOpArray(void);
 extern void IRO_InitializeComplementaryOpArray(void);
 extern void IRO_InitializeComplementaryOpLogicalArray(void);

@@ -491,6 +491,19 @@ static ENode* addconst(ENode* expr, SInt32 value) {
     return expr;
 }
 
+#if MWCCPSP
+//! @matching_workaround an inline function keeps the node in a second register
+static inline ENode* CExpr_PromoteTo(ENode* expr, Type* type) {
+    if (ENODE_IS(expr, EINTCONST)) {
+        expr->data.intval = CExpr_IntConstConvert(type, expr->rtype, expr->data.intval);
+    } else {
+        expr = makemonadicnode(expr, ETYPCON);
+    }
+    expr->rtype = type;
+    return expr;
+}
+#endif
+
 static ENode* integralpointerpromote(ENode* expr) {
     Boolean uns;
     Type* type;
@@ -537,6 +550,9 @@ static ENode* integralpointerpromote(ENode* expr) {
             }
         }
 
+#if MWCCPSP
+        expr = CExpr_PromoteTo(expr, type);
+#else
         if (ENODE_IS(expr, EINTCONST)) {
             expr->data.intval = CExpr_IntConstConvert(type, expr->rtype, expr->data.intval);
         } else {
@@ -544,6 +560,7 @@ static ENode* integralpointerpromote(ENode* expr) {
         }
 
         expr->rtype = type;
+#endif
     }
 
     return expr;
@@ -1460,7 +1477,7 @@ ENode* CExpr_MakeNameLookupResultExpr(NameResult* pr) {
 #else
                 CClass_CheckEnumAccess(pr->basePath, OBJ_ENUM_CONST(pr->object));
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
                 expr = CExpr_NewENode(EINTCONST);
 #else
                 expr = lalloc(sizeof(ENode));
@@ -1721,7 +1738,7 @@ static ENode* CExpr_ParseNameResultExpr(
                         }
                     }
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
                 result = CExpr_NewENode(EINTCONST);
 #else
                 result = lalloc(sizeof(ENode));
@@ -2520,7 +2537,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
 
     switch (tk) {
         case TK_TRUE:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
             expr = CExpr_NewENode(EINTCONST);
 #else
             expr = lalloc(sizeof(ENode));
@@ -2533,7 +2550,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
             tk = lex();
             return expr;
         case TK_FALSE:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
             expr = CExpr_NewENode(EINTCONST);
 #else
             expr = lalloc(sizeof(ENode));
@@ -2751,7 +2768,7 @@ extern NameSpaceObjectList* CScope_CopyNameSpaceObjectList(
 ); // 0x4ED0D0
 static void CExpr_ObjAccessUnalias(EObjAccess* acc);
 static ENode* CExpr_MemberVarAccess301(
-    ENode* expr, TypeClass* tclass, BClassList* path, ObjMemberVar* ivar
+    ENode* expr, TypeClass* tclass, TypeClass* memberclass, ObjMemberVar* ivar
 );
 ENode* CExpr_ClassAccessNode301(
     ENode* expr,
@@ -2762,7 +2779,7 @@ ENode* CExpr_ClassAccessNode301(
     Boolean unused
 );
 extern ENode* func_004E23B0(
-    TypeClass* tclass, BClassList* path, ObjMemberVar* ivar, ENode* expr
+    TypeClass* tclass, TypeClass* memberclass, ObjMemberVar* ivar, ENode* expr
 ); // SOM member variable access
 extern void func_00500ED0(
     void* a, void* b, void* c, AccessType access, void* obj, void* unk
@@ -2776,26 +2793,26 @@ static SInt32 func_00516F40(Type* type) {
     switch (type->type) {
         case TYPEVOID:
             return 0;
+        case TYPEFUNC:
+            return 10;
+        case TYPEENUM:
+            return 3;
         case TYPEINT:
             return 1;
         case TYPEFLOAT:
             return 8;
-        case TYPEENUM:
-            return 3;
-        case TYPESTRUCT:
-            return 12;
-        case TYPECLASS:
-            return 12;
-        case TYPEFUNC:
-            return 10;
-        case TYPEMEMBERPOINTER:
         case TYPEPOINTER:
+        case TYPEMEMBERPOINTER:
             if (TPTR_TARGET(type)->type == TYPEFUNC) {
                 return 12;
             }
             return 5;
         case TYPEARRAY:
             return 14;
+        case TYPESTRUCT:
+            return 12;
+        case TYPECLASS:
+            return 12;
         case TYPEBITFIELD:
             return -1;
         case TYPETEMPLATE:
@@ -2806,7 +2823,6 @@ static SInt32 func_00516F40(Type* type) {
 }
 extern SInt32 func_00516FB0(Type* type); // __builtin_type / __builtin_ntype
 extern void func_00464B40(Type* type);
-extern ENode* func_00513730(void); // unary_expression (3.0.1)
 
 // 0x516D60: the value of a type operator: 0 sizeof, 1 __alignof__, 3
 // __builtin_align, 4 __builtin_type, 5 __builtin_vargtype, 6
@@ -2940,7 +2956,7 @@ static ENode* CExpr_ParseTypeOp(UInt8 kind) {
             type = TPTR_TARGET(type);
         }
     } else {
-        expr = func_00513730();
+        expr = unary_expression();
         if (CTemplTool_IsTemplDepExpr(expr)) {
             return CExpr_TypeOpValue(kind, NULL, expr);
         }
@@ -3024,7 +3040,7 @@ static ENode* CExpr_NameResultExpr(NameResult* pr, ENode* expr, Boolean isAddres
         memclrw(&acc, sizeof(EObjAccess));
         acc.list = CExpr_DropTypeObjects(pr->objects);
         acc.tclass = (TypeClass*)pr->basePath; // 3.0.1: the class at +0x18, the path at +0x1C
-        acc.path = pr->unk1C;
+        acc.memberclass = pr->memberclass;
         acc.templargs = NULL;
         acc.expr = expr;
         acc.name = NULL;
@@ -3267,7 +3283,7 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf) {
             }
             result = create_objectnode(obj);
             if (acc->tclass) {
-                func_00500ED0(NULL, acc->tclass, acc->path, obj->access, obj, NULL);
+                func_00500ED0(NULL, acc->tclass, acc->memberclass, obj->access, obj, NULL);
             }
             if ((expr = acc->expr)) {
                 while (ENODE_IS(expr, EINDIRECT)) {
@@ -3286,7 +3302,7 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf) {
         case OT_ENUMCONST:
             ec = OBJ_ENUM_CONST(list->object);
             if (acc->tclass) {
-                func_00500ED0(NULL, acc->tclass, acc->path, ec->access, NULL, ec->name);
+                func_00500ED0(NULL, acc->tclass, acc->memberclass, ec->access, NULL, ec->name);
             }
             if (!IS_TYPE_TEMPLATE(ec->type)) {
                 result = CExpr_NewENode(EINTCONST);
@@ -3330,9 +3346,9 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf) {
             if (acc->isambig) {
                 CError_Error(ERR_AMBIGUOUS_ACCESS_CLASS_STRUCT_UNION_MEMBER);
             }
-            CError_ASSERT(1999, acc->tclass && acc->path);
+            CError_ASSERT(1999, acc->tclass && acc->memberclass);
             result = CExpr_MemberVarAccess301(
-                acc->expr, acc->tclass, acc->path, OBJ_MEMBER_VAR(list->object)
+                acc->expr, acc->tclass, acc->memberclass, OBJ_MEMBER_VAR(list->object)
             );
             if (IS_TYPE_REFERENCE(result->rtype)) {
                 result = makemonadicnode(result, EINDIRECT);
@@ -3415,7 +3431,12 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
                 // a static member: the object expression only for its side effects
                 if (pr->basePath) {
                     func_00500ED0(
-                        NULL, pr->basePath, pr->unk1C, OBJECT(pr->object)->access, pr->object, NULL
+                        NULL,
+                        pr->basePath,
+                        pr->memberclass,
+                        OBJECT(pr->object)->access,
+                        pr->object,
+                        NULL
                     );
                 }
                 if ((scan = expr)) {
@@ -3436,7 +3457,7 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
                     func_00500ED0(
                         NULL,
                         pr->basePath,
-                        pr->unk1C,
+                        pr->memberclass,
                         OBJ_ENUM_CONST(ob)->access,
                         NULL,
                         OBJ_ENUM_CONST(ob)->name
@@ -3452,7 +3473,7 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
                 }
                 CError_ASSERT(1668, pr->basePath);
                 result = CExpr_MemberVarAccess301(
-                    expr, (TypeClass*)pr->basePath, pr->unk1C, OBJ_MEMBER_VAR(pr->object)
+                    expr, (TypeClass*)pr->basePath, pr->memberclass, OBJ_MEMBER_VAR(pr->object)
                 );
                 if (IS_TYPE_REFERENCE(result->rtype)) {
                     result = makemonadicnode(result, EINDIRECT);
@@ -3468,7 +3489,7 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
         result = CExpr_NewENode(EOBJACCESS);
         result->rtype = &stvoid;
         result->data.objaccess.tclass = (TypeClass*)pr->basePath;
-        result->data.objaccess.path = pr->unk1C;
+        result->data.objaccess.memberclass = pr->memberclass;
         result->data.objaccess.expr = expr;
         result->data.objaccess.is_qualified = pr->is_qualified;
         result->data.objaccess.isambig = pr->isambig;
@@ -3491,7 +3512,7 @@ member:
     result = CExpr_NewENode(EOBJACCESS);
     result->rtype = &stvoid;
     result->data.objaccess.tclass = (TypeClass*)pr->basePath;
-    result->data.objaccess.path = pr->unk1C;
+    result->data.objaccess.memberclass = pr->memberclass;
     result->data.objaccess.expr = expr;
     result->data.objaccess.is_qualified = pr->is_qualified;
     result->data.objaccess.isambig = pr->isambig;
@@ -3505,22 +3526,21 @@ member:
 // 0x5183E0: the list without its types (a copy when there are any)
 static NameSpaceObjectList* CExpr_DropTypeObjects(NameSpaceObjectList* list) {
     NameSpaceObjectList* scan;
-    NameSpaceObjectList* copy;
     NameSpaceObjectList** link;
 
     for (scan = list; scan; scan = scan->next) {
         if (scan->object->otype == OT_TYPE || scan->object->otype == OT_TYPETAG) {
-            copy = CScope_CopyNameSpaceObjectList(list, FALSE);
-            link = &copy;
-            for (scan = copy; scan; scan = *link) {
-                if (scan->object->otype == OT_TYPE || scan->object->otype == OT_TYPETAG) {
-                    *link = scan->next;
+            scan = CScope_CopyNameSpaceObjectList(list, FALSE);
+            link = &scan;
+            while (*link) {
+                if ((*link)->object->otype == OT_TYPE || (*link)->object->otype == OT_TYPETAG) {
+                    *link = (*link)->next;
                 } else {
-                    link = &scan->next;
+                    link = &(*link)->next;
                 }
             }
-            if (copy) {
-                return copy;
+            if (scan) {
+                return scan;
             }
             return list;
         }
@@ -3565,27 +3585,28 @@ ENode* func_00518C10(
 
 // 0x518470: a data member through `expr` (or `this`), found in `tclass`
 static ENode* CExpr_MemberVarAccess301(
-    ENode* expr, TypeClass* tclass, BClassList* path, ObjMemberVar* ivar
+    ENode* expr, TypeClass* tclass, TypeClass* memberclass, ObjMemberVar* ivar
 ) {
     TypeClass* objclass;
 
     if (expr) {
-        objclass = TYPE_CLASS(expr->rtype);
-        if (!IS_TYPE_CLASS(objclass)) {
+        if (IS_TYPE_CLASS(expr->rtype)) {
+            objclass = TYPE_CLASS(expr->rtype);
+        } else {
             CError_Error(ERR_ILLEGAL_USE_NON_STATIC_MEMBER);
             return nullnode();
         }
-    } else if (!(objclass = cscope_currentclass)) {
+    } else if ((objclass = cscope_currentclass) == NULL) {
         CError_Error(ERR_ILLEGAL_USE_NON_STATIC_MEMBER);
         return nullnode();
     }
 
-    func_00500ED0(objclass, tclass, path, ivar->access, NULL, ivar->name);
+    func_00500ED0(objclass, tclass, memberclass, ivar->access, NULL, ivar->name);
     CError_ASSERT(1447, tclass);
     if (tclass->sominfo) {
-        return func_004E23B0(objclass, path, ivar, expr);
+        return func_004E23B0(objclass, memberclass, ivar, expr);
     }
-    if (!(expr = CExpr_ClassAccessNode301(expr, tclass, TYPE_CLASS(path), NULL, ivar, TRUE))) {
+    if (!(expr = CExpr_ClassAccessNode301(expr, tclass, memberclass, NULL, ivar, TRUE))) {
         return nullnode();
     }
     return CClass_AccessMember(expr, ivar->type, ivar->qual, ivar->offset);
@@ -3701,7 +3722,7 @@ ENode* CExpr_ClassAccessNode301(
     if (obj) {
         while (obj->datatype == DALIAS) {
             obj = obj->u.alias.object;
-            CError_ASSERT(1396, obj->nspace->theclass);
+            CError_ASSERT(1396, obj->nspace->theclass != NULL);
             expr = CClass_ClassPointerCast(
                 expr, memberclass, obj->nspace->theclass, FALSE, TRUE, FALSE
             );
@@ -3883,7 +3904,6 @@ parsed:
 #if MWCCPSP
 extern ENode* func_00543CA0(void); // static_cast (CRTTI.c)
 static ENode* CExpr_Subscript301(ENode* expr, ENode* index);
-extern ENode* func_00524050(ENode* func, ENodeList* args); // f(args)
 typedef struct CExprMemberQual CExprMemberQual;
 static ENode* CExpr_MemberAccess301(ENode* expr, CExprMemberQual* mq, Boolean arrow);
 static ENode* CExpr_PostIncrement301(ENode* expr);
@@ -4065,7 +4085,7 @@ static ENode* postfix_expression(Boolean isAddressOf) {
                 if (tk != ')') {
                     CError_Error(ERR_RPAREN_EXPECTED);
                 }
-                expr = func_00524050(expr, args);
+                expr = CExpr_MakeFunctionCall(expr, args);
                 tk = lex();
                 break;
             case '.':
@@ -4122,7 +4142,6 @@ typedef struct TypeList301 {
 
 extern CExprMemberQual* func_00515410(Boolean flag); // the member name after . or ->
 extern ENode* func_005157E0(ENode* expr, CExprMemberQual* mq); // member access with a parsed name
-extern Boolean func_00464EE0(Type* type);
 
 // 0x514E00: x.m and x->m (operator-> chains, a class rvalue goes through
 // a temporary)
@@ -4181,7 +4200,7 @@ static ENode* CExpr_MemberAccess301(ENode* expr, CExprMemberQual* mq, Boolean ar
 
     if (ENODE_IS(expr, EFUNCCALL) &&
         (IS_TYPE_STRUCT(expr->rtype) || IS_TYPE_CLASS(expr->rtype)) &&
-        !func_00464EE0(expr->rtype)) {
+        !Type_RequiresMemoryReturn(expr->rtype)) {
         temp = CExpr_NewETEMPNode(expr->rtype, TRUE);
         copy = CExpr_CopyENode(temp);
         temp = makemonadicnode(temp, EINDIRECT);
@@ -4915,7 +4934,7 @@ ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, 
         func_00500ED0(
             expr->data.objaccess.tclass,
             expr->data.objaccess.tclass,
-            expr->data.objaccess.path,
+            expr->data.objaccess.memberclass,
             ivar->access,
             NULL,
             ivar->name
@@ -4926,7 +4945,7 @@ ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, 
         memclrw(tmptr, sizeof(TypeMemberPointer));
         tmptr->type = TYPEMEMBERPOINTER;
         tmptr->size = 4;
-        tmptr->ty2 = TYPE(expr->data.objaccess.path);
+        tmptr->ty2 = TYPE(expr->data.objaccess.memberclass);
         tmptr->ty1 = ivartype;
         result->rtype = TYPE(tmptr);
         result->flags = ivar->qual & ENODE_FLAG_QUALS;
@@ -4940,7 +4959,7 @@ ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, 
     }
     return CExpr_MemberFuncPointer(
         expr->data.objaccess.tclass,
-        TYPE_CLASS(expr->data.objaccess.path),
+        expr->data.objaccess.memberclass,
         expr->data.objaccess.list,
         expr->data.objaccess.templargs,
         type,
@@ -5403,7 +5422,6 @@ static ENode* CExpr_UnaryMinus301(ENode* expr);
 static ENode* CExpr_BinNot301(ENode* expr);
 static ENode* CExpr_LogNot301(ENode* expr);
 ENode* func_0051F4D0(Boolean global); // delete
-extern ENode* func_0051FEE0(Boolean global); // new (CExpr2.c)
 
 extern ENode* func_0051F530(
     ENode* expr, Boolean isGlobal, Boolean isArray
@@ -5749,11 +5767,11 @@ ENode* unary_expression(void) {
                     return func_0051F4D0(TRUE);
                 case TK_NEW:
                     tk = lex();
-                    return func_0051FEE0(TRUE);
+                    return scannew(TRUE);
             }
             return postfix_expression(FALSE);
         case TK_NEW:
-            return func_0051FEE0(FALSE);
+            return scannew(FALSE);
         case TK_DELETE:
             return func_0051F4D0(FALSE);
         case TK_INCREMENT:
@@ -5993,7 +6011,7 @@ ENode* unary_expression(void) {
                 return nullnode();
             }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
             expr = CExpr_NewENode(ELABEL);
 #else
             expr = lalloc(sizeof(ENode));
@@ -6546,7 +6564,7 @@ ENode* cast_expression(void) {
         }
 
         if (CodeGen_CollapseVectorExpression(expr, &vec, di.thetype)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
             result = CExpr_NewENode(EVECTOR128CONST);
 #else
             result = lalloc(sizeof(ENode));
@@ -6619,7 +6637,7 @@ static ENode* pm_expression(void) {
         tk = lex();
     }
 
-    if (di.name) {
+    if (di.name != NULL) {
         CError_Error(ERR_ILLEGAL_TYPE_CAST);
     }
 
@@ -6759,7 +6777,7 @@ common_part:
                 goto restart;
             } else {
                 CError_ASSERT(4542, ENODE_IS(right, EINDIRECT));
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
                 result = CExpr_NewENode(EMFPOINTER);
 #else
                 result = lalloc(sizeof(ENode));
@@ -7045,7 +7063,7 @@ ENode* CExpr_New_ESUB_Node(ENode* left, ENode* right) {
 #endif
 #if MWCCPSP
 // 3.0.1 (inlined into the shift operators)
-static Boolean CExpr_IsIntOrEnumOperand(ENode* expr) {
+static Boolean CExpr_IsIntOrEnumOperand(const ENode* expr) {
     return expr->rtype->type == TYPEINT || expr->rtype->type == TYPEENUM;
 }
 #endif
@@ -7701,7 +7719,7 @@ ENode* memberpointercompare(ENodeType nt, ENode* left, ENode* right) {
         arg->next->next = NULL;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
     left = CExpr_NewENode(EFUNCCALL);
 #else
     left = lalloc(sizeof(ENode));
@@ -7709,6 +7727,8 @@ ENode* memberpointercompare(ENodeType nt, ENode* left, ENode* right) {
 #endif
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
     left->rtype = TYPE(&stofsulong);
+#elif MWCCPSP
+    left->rtype = TYPE(&stunsignedint);
 #else
     left->rtype = TYPE(&stsignedlong);
 #endif
@@ -8680,6 +8700,10 @@ ENode* CExpr_NewDyadicNode(ENode* left, ENodeType nt, ENode* right) {
         default:
 #if MWCCPSP
             CError_FATAL(7035);
+        case EPOINTERSTAR:
+            return func_005127B0(left, right, TRUE);
+        case EDOTSTAR:
+            return func_005127B0(left, right, FALSE);
 #else
 #if MWCC_CORE == MWCC_CORE_B233
             CError_FATAL(5126);
@@ -8730,10 +8754,6 @@ ENode* CExpr_NewDyadicNode(ENode* left, ENodeType nt, ENode* right) {
             return CExpr_New_EMIN_Node(left, right);
         case EMAX:
             return CExpr_New_EMAX_Node(left, right);
-        case EPOINTERSTAR:
-            return func_005127B0(left, right, TRUE);
-        case EDOTSTAR:
-            return func_005127B0(left, right, FALSE);
 #endif
         case ELAND:
             return CExpr_New_ELAND_Node(left, right);
@@ -9076,7 +9096,6 @@ static Boolean CExpr_IsBlockMoveType(Type* type) {
 #if MWCCPSP
 extern Boolean func_00501850(Type* type, Type* exprtype); // 3.0.1: class conversion is possible
 extern ENode* func_005390C0(ENode* expr, Type* type, UInt32 qual, Boolean a, Boolean b, Boolean c);
-extern Boolean func_00536560(ENode* left, ENode* right, Conversion* conv); // ?: operand match
 
 // 3.0.1: convert a class operand of ?: to the other operand's class type
 inline ENode* CExpr_CondClassConvert(ENode* expr, Type* type, UInt32 qual) {
@@ -9217,7 +9236,7 @@ ENode* CExpr_New_ECOND_Node(ENode* cond, ENode* expr1, ENode* expr2) {
                 expr1 = CExpr_Convert(expr1, expr2->rtype, ENODE_QUALS(expr2), FALSE, TRUE);
             } else if (CExpr_CanImplicitlyConvert(expr2, expr1->rtype, ENODE_QUALS(expr1))) {
                 expr2 = CExpr_Convert(expr2, expr1->rtype, ENODE_QUALS(expr1), FALSE, TRUE);
-            } else if (func_00536560(expr1, expr2, &conv)) {
+            } else if (CExpr_CondOperatorMatch(expr1, expr2, &conv)) {
                 CError_ASSERT(7437, !conv.expression);
                 expr1 = conv.left;
                 expr2 = conv.right;
@@ -10528,6 +10547,12 @@ ENode* assignment_expression(void) {
         case '=':
             nt = EASS;
             break;
+        case TK_ADD_ASSIGN:
+            nt = EADDASS;
+            break;
+        case TK_SUB_ASSIGN:
+            nt = ESUBASS;
+            break;
         case TK_MULT_ASSIGN:
             nt = EMULASS;
             break;
@@ -10536,12 +10561,6 @@ ENode* assignment_expression(void) {
             break;
         case TK_MOD_ASSIGN:
             nt = EMODASS;
-            break;
-        case TK_ADD_ASSIGN:
-            nt = EADDASS;
-            break;
-        case TK_SUB_ASSIGN:
-            nt = ESUBASS;
             break;
         case TK_SHL_ASSIGN:
             nt = ESHLASS;

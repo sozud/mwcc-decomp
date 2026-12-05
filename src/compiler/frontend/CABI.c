@@ -646,7 +646,7 @@ void CABI_MakeDefaultArgConstructor(TypeClass* tclass, Object* func) {
 
     memclrw(&returnStmt, sizeof(Statement));
     returnStmt.type = ST_RETURN;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
     returnStmt.expr = CExpr_NewENode(EFUNCCALL);
 #else
     returnStmt.expr = lalloc(sizeof(ENode));
@@ -724,7 +724,7 @@ ENode* CABI_MakeThisExpr(TypeClass* tclass, SInt32 offset) {
     ENode* expr;
 
     if (tclass) {
-        if (!tclass->sominfo) {
+        if (tclass->sominfo == NULL) {
             expr = create_objectnode(CABI_ThisArg());
             if (tclass->flags & CLASS_HANDLEOBJECT) {
                 expr = makemonadicnode(expr, EINDIRECT);
@@ -756,6 +756,8 @@ ENode* CABI_MakeThisExpr(TypeClass* tclass, SInt32 offset) {
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 179
 static Object* CABI_VArg(void) {
 #if MWCC_CORE == MWCC_CORE_B233
     CError_ASSERT(970, arguments && arguments->next && IS_TYPE_INT(arguments->next->object->type));
@@ -764,6 +766,8 @@ static Object* CABI_VArg(void) {
 #endif
     return arguments->next->object;
 }
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
 #if MWCC_CORE == MWCC_CORE_B52
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
@@ -777,6 +781,8 @@ static ENode* CABI_MakeVArgExpr(void) {
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 179
 static ENode* CABI_MakeCopyConArgExpr(TypeClass* tclass, Boolean isCopyCtor) {
     ObjectList* args;
 
@@ -802,6 +808,8 @@ static ENode* CABI_MakeCopyConArgExpr(TypeClass* tclass, Boolean isCopyCtor) {
 
     return create_objectnode(args->object);
 }
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
 #if MWCC_CORE == MWCC_CORE_B52
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
@@ -1214,7 +1222,7 @@ Object* CABI_ConstructorCallsNew(TypeClass* tclass) {
     NameSpaceObjectList* nsol;
     NameResult pr;
 
-    if (!tclass->sominfo && (tclass->flags & CLASS_HANDLEOBJECT)) {
+    if (tclass->sominfo == NULL && (tclass->flags & CLASS_HANDLEOBJECT)) {
         if (CScope_FindClassMemberObject(tclass, &pr, CMangler_OperatorName(TK_NEW))) {
             if (pr.object) {
                 if (CABI_IsOperatorNew(OBJECT(pr.object))) {
@@ -2508,7 +2516,7 @@ ENode* CABI_DestroyObject(
     expr->cost = 200;
     expr->rtype = &stvoid;
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_CORE == MWCC_CORE_B52 || MWCCPSP
     expr = CExpr_NewENode(EFUNCCALL);
 #else
     expr = lalloc(sizeof(ENode));

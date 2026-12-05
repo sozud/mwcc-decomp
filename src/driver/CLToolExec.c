@@ -55,7 +55,9 @@ static int SetupLinkerCommandLine(SInt32 dropinflags, File* file, CWCommandLineA
     CWCommandLineArgs* baseargs;
     int x;
     SInt32 idx;
+#if !MWCCPSP
     OSSpec spec;
+#endif
 
     for (x = 0; x < numPlugins; x++) {
         if (pluginInfo[x].plugintype == CWDROPINLINKERTYPE &&
@@ -125,13 +127,17 @@ static int SetupLinkerCommandLine(SInt32 dropinflags, File* file, CWCommandLineA
         }
     } else if (dropinflags & isPostLinker) {
 #if MWCCPSP
-        spec = gTarg->targetinfo->outfile;
+        AppendArgumentList(
+            &args->argc,
+            &args->argv,
+            OS_SpecToString(&gTarg->targetinfo->outfile, STSbuf, sizeof(STSbuf))
+        );
 #else
         OS_FSSpec_To_OSSpec(&gTarg->targetinfo->outfile, &spec);
-#endif
         AppendArgumentList(
             &args->argc, &args->argv, OS_SpecToString(&spec, STSbuf, sizeof(STSbuf))
         );
+#endif
     }
 
     args->argv[args->argc] = NULL;

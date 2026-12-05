@@ -23,6 +23,7 @@ extern char* __stdcall OS_SpecToStringRelative(
 extern int __stdcall OS_FindProgram(const char* filename, OSSpec* spec);
 extern int __stdcall OS_CopyHandle(OSHandle* hand, OSHandle* copy);
 extern int __stdcall OS_AppendHandle(OSHandle* hand, const void* data, UInt32 len);
+extern char* __stdcall OS_GetDirName(const OSPathSpec* spec, char* buf, int size);
 
 #ifdef __cplusplus
 }

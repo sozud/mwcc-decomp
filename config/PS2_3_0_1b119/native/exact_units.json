@@ -598,6 +598,8 @@
    "-O4,p",
    "-inline",
    "auto",
+   "-opt",
+   "noschedule",
    "-sym",
    "on",
    "-Cpp_exceptions",
@@ -1510,7 +1512,6 @@
    "-DMWCCPS2_BUILD=119",
    "-DVERSION=4",
    "-DMWCCPSP=1",
-   "-Isrc/compiler/optimizer",
    "-Iinclude",
    "-i-",
    "-Iinclude/libc"
@@ -3847,7 +3848,7 @@
   ]
  },
  {
-  "path": "src/psp/optimizer/IroLoopInvariants.c",
+  "path": "src/psp/optimizer/IroLoopVector.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -3870,7 +3871,53 @@
   ]
  },
  {
+  "path": "src/psp/optimizer/IroLoopInvariants.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "noauto,deferred",
+   "-sym",
+   "on",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=119",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/optimizer",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
   "path": "src/psp/optimizer/IroLoopReversal.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "auto,deferred",
+   "-sym",
+   "on",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=119",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/optimizer",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/optimizer/IroLoopRotation.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -4054,29 +4101,6 @@
   ]
  },
  {
-  "path": "src/psp/empty.c",
-  "host": "cw92",
-  "args": [
-   "-O4,p",
-   "-inline",
-   "auto",
-   "-sym",
-   "off",
-   "-Cpp_exceptions",
-   "off",
-   "-enum",
-   "min",
-   "-DMWCCPS2=1",
-   "-DMWCCPS2_BUILD=119",
-   "-DVERSION=4",
-   "-DMWCCPSP=1",
-   "-Isrc/psp",
-   "-Iinclude",
-   "-i-",
-   "-Iinclude/libc"
-  ]
- },
- {
   "path": "src/psp/frontend/FEInterface.c",
   "host": "cw92",
   "args": [
@@ -4094,6 +4118,29 @@
    "-DVERSION=4",
    "-DMWCCPSP=1",
    "-Isrc/psp/frontend",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/backend/RegListQueries.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "auto",
+   "-sym",
+   "off",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=119",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/backend",
    "-Iinclude",
    "-i-",
    "-Iinclude/libc"
@@ -4376,7 +4423,7 @@
   ]
  },
  {
-  "path": "src/psp/driver/PluginSpecs.c",
+  "path": "src/psp/driver/CLPluginAPI.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -4584,6 +4631,29 @@
  },
  {
   "path": "src/psp/backend/CopyPropagation301.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "auto",
+   "-sym",
+   "off",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=119",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/backend",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/backend/DeadCodeElimination.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -4841,7 +4911,7 @@
   "args": [
    "-O4,p",
    "-inline",
-   "auto",
+   "noauto",
    "-sym",
    "off",
    "-Cpp_exceptions",
@@ -5181,29 +5251,6 @@
   ]
  },
  {
-  "path": "src/psp/backend/OperandsB.c",
-  "host": "cw92",
-  "args": [
-   "-O4,p",
-   "-inline",
-   "auto",
-   "-sym",
-   "off",
-   "-Cpp_exceptions",
-   "off",
-   "-enum",
-   "min",
-   "-DMWCCPS2=1",
-   "-DMWCCPS2_BUILD=119",
-   "-DVERSION=4",
-   "-DMWCCPSP=1",
-   "-Isrc/psp/backend",
-   "-Iinclude",
-   "-i-",
-   "-Iinclude/libc"
-  ]
- },
- {
   "path": "src/psp/backend/PCode.c",
   "host": "cw92",
   "args": [
@@ -5232,7 +5279,7 @@
   "args": [
    "-O4,p",
    "-inline",
-   "auto",
+   "auto,deferred",
    "-sym",
    "off",
    "-Cpp_exceptions",
@@ -5251,6 +5298,29 @@
  },
  {
   "path": "src/psp/backend/PCodeUtilities.c",
+  "host": "cw92",
+  "args": [
+   "-O4,p",
+   "-inline",
+   "auto",
+   "-sym",
+   "off",
+   "-Cpp_exceptions",
+   "off",
+   "-enum",
+   "min",
+   "-DMWCCPS2=1",
+   "-DMWCCPS2_BUILD=119",
+   "-DVERSION=4",
+   "-DMWCCPSP=1",
+   "-Isrc/psp/backend",
+   "-Iinclude",
+   "-i-",
+   "-Iinclude/libc"
+  ]
+ },
+ {
+  "path": "src/psp/backend/PCodeListing.c",
   "host": "cw92",
   "args": [
    "-O4,p",
@@ -5531,7 +5601,7 @@
   "args": [
    "-O4,p",
    "-inline",
-   "auto",
+   "noauto",
    "-sym",
    "off",
    "-Cpp_exceptions",

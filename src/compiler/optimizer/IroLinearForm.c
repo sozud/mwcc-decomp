@@ -20,6 +20,7 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/CParser.h"
 #include "compiler/enode.h"
+#include "compiler/InlineAsm.h"
 #include "compiler/InlineAsmPPC.h"
 #include "compiler/types.h"
 #include <string.h>
@@ -1796,7 +1797,11 @@ static void GenerateNullcheckCondExpr(ENode* enode, Object** objptr) {
     } else {
         ind = IRO_NewENode(EINDIRECT);
         ind->data.monadic = create_objectrefnode(*objptr);
-        ind->rtype = NULLCHECK_TYPE(enode);
+        if (!IS_TYPE_VOID(enode->rtype)) {
+            ind->rtype = IRO_UnqualifiedType(enode->rtype);
+        } else {
+            ind->rtype = IRO_UnqualifiedType(enode->data.nullcheck.nullcheckexpr->rtype);
+        }
         stmt = IRO_NewStatement(ST_EXPRESSION, IRO_NewENode(EASS));
         stmt->expr->data.diadic.left = ind;
         stmt->expr->data.diadic.right = enode->data.nullcheck.condexpr;
@@ -1815,7 +1820,11 @@ static void GenerateNullcheckCondExpr(ENode* enode, Object** objptr) {
             conv->rtype = IRO_UnqualifiedType(stmt->expr->data.diadic.left->rtype);
             stmt->expr->data.diadic.right = conv;
         }
-        stmt->expr->rtype = NULLCHECK_TYPE(enode);
+        if (!IS_TYPE_VOID(enode->rtype)) {
+            stmt->expr->rtype = IRO_UnqualifiedType(enode->rtype);
+        } else {
+            stmt->expr->rtype = IRO_UnqualifiedType(enode->data.nullcheck.nullcheckexpr->rtype);
+        }
     }
     LinkStatement(stmt);
 }
@@ -2370,8 +2379,9 @@ Boolean IRO_AllOptimizationsOff(void) {
         !copts.opt_foldconstants &&
         !copts.opt_optimizecontrolflow &&
         !copts.opt_markcounterloops &&
+        !copts.opt_marknonregtemps;
 #else
-                return !copts.multiplepasses &&
+                if (!copts.multiplepasses &&
                     !copts.opt_rotateloops &&
                     !copts.opt_optimizenonregaccess &&
                     !copts.opt_removeemptyloops &&
@@ -2394,8 +2404,13 @@ Boolean IRO_AllOptimizationsOff(void) {
                     !copts.opt_foldconstants &&
                     !copts.opt_optimizecontrolflow &&
                     !copts.opt_markcounterloops &&
+                    !copts.opt_marknonregtemps &&
+                    !copts.opt_rebuildconditionals &&
+                    !copts.opt_rebuildlogicals) {
+                    return TRUE;
+                }
+                return FALSE;
 #endif
-        !copts.opt_marknonregtemps;
 }
 extern Boolean IRO_IsSinCall(IROLinear* linear, IROLinear** arg);
 extern Boolean IRO_IsCosCall(IROLinear* linear, IROLinear** arg);
@@ -4373,6 +4388,350 @@ void IRO_RestoreLinearIR(IROLinearIRSave* save) {
     CurrStmt = save->currStmt;
     PrevStmt = save->prevStmt;
 }
+
+#if MWCCPSP && MWCC_CORE != MWCC_CORE_B52
+static char* nodenames[IRO_MAXEXPR];
+
+void IRO_InitializeNodeNamesArray(void) {
+    int i;
+    for (i = 0; i < IRO_MAXEXPR; i++) {
+        nodenames[i] = "";
+    }
+
+    nodenames[EPOSTINC] = "EPOSTINC";
+    nodenames[EPOSTDEC] = "EPOSTDEC";
+    nodenames[EPREINC] = "EPREINC";
+    nodenames[EPREDEC] = "EPREDEC";
+    nodenames[EINDIRECT] = "EINDIRECT";
+    nodenames[EMONMIN] = "EMONMIN";
+    nodenames[EBINNOT] = "EBINNOT";
+    nodenames[ELOGNOT] = "ELOGNOT";
+    nodenames[EFORCELOAD] = "EFORCELOAD";
+    nodenames[EMUL] = "EMUL";
+    nodenames[EMULV] = "EMULV";
+    nodenames[EDIV] = "EDIV";
+    nodenames[EMODULO] = "EMODULO";
+    nodenames[EADDV] = "EADDV";
+    nodenames[ESUBV] = "ESUBV";
+    nodenames[EADD] = "EADD";
+    nodenames[ESUB] = "ESUB";
+    nodenames[ESHL] = "ESHL";
+    nodenames[ESHR] = "ESHR";
+    nodenames[ELESS] = "ELESS";
+    nodenames[EGREATER] = "EGREATER";
+    nodenames[ELESSEQU] = "ELESSEQU";
+    nodenames[EGREATEREQU] = "EGREATEREQU";
+    nodenames[EEQU] = "EEQU";
+    nodenames[ENOTEQU] = "ENOTEQU";
+    nodenames[EAND] = "EAND";
+    nodenames[EXOR] = "EXOR";
+    nodenames[EOR] = "EOR";
+    nodenames[ELAND] = "ELAND";
+    nodenames[ELOR] = "ELOR";
+    nodenames[EASS] = "EASS";
+    nodenames[EMULASS] = "EMULASS";
+    nodenames[EDIVASS] = "EDIVASS";
+    nodenames[EMODASS] = "EMODASS";
+    nodenames[EADDASS] = "EADDASS";
+    nodenames[ESUBASS] = "ESUBASS";
+    nodenames[ESHLASS] = "ESHLASS";
+    nodenames[ESHRASS] = "ESHRASS";
+    nodenames[EANDASS] = "EANDASS";
+    nodenames[EXORASS] = "EXORASS";
+    nodenames[EORASS] = "EORASS";
+    nodenames[ECOMMA] = "ECOMMA";
+    nodenames[EMIN] = "EMIN";
+    nodenames[EMAX] = "EMAX";
+    nodenames[EPMODULO] = "EPMODULO";
+    nodenames[EROTL] = "EROTL";
+    nodenames[EROTR] = "EROTR";
+    nodenames[EBCLR] = "EBCLR";
+    nodenames[EBTST] = "EBTST";
+    nodenames[EBSET] = "EBSET";
+    nodenames[ETYPCON] = "ETYPCON";
+    nodenames[EBITFIELD] = "EBITFIELD";
+    nodenames[EINTCONST] = "EINTCONST";
+    nodenames[EFLOATCONST] = "EFLOATCONST";
+    nodenames[ESTRINGCONST] = "ESTRINGCONST";
+    nodenames[ECOND] = "ECOND";
+    nodenames[EFUNCCALL] = "EFUNCCALL";
+    nodenames[EFUNCCALLP] = "EFUNCCALLP";
+    nodenames[EOBJREF] = "EOBJREF";
+    nodenames[ENULLCHECK] = "ENULLCHECK";
+    nodenames[EPRECOMP] = "EPRECOMP";
+    nodenames[ELABEL] = "ELABEL";
+    nodenames[ESCOPEBEGIN] = "ESCOPEBEGIN";
+    nodenames[ESCOPEEND] = "ESCOPEEND";
+    nodenames[EMFPOINTER] = "EMFPOINTER";
+    nodenames[ETEMP] = "ETEMP";
+    nodenames[ELOCOBJ] = "ELOCOBJ";
+    nodenames[EARGOBJ] = "EARGOBJ";
+    nodenames[ESETCONST] = "ESETCONST";
+    nodenames[ENEWEXCEPTION] = "ENEWEXCEPTION";
+    nodenames[ENEWEXCEPTIONARRAY] = "ENEWEXCEPTIONARRAY";
+    nodenames[EINITTRYCATCH] = "EINITTRYCATCH";
+    nodenames[EOBJACCESS] = "EOBJACCESS";
+    nodenames[ETEMPLDEP] = "ETEMPLDEP";
+    nodenames[EPOINTERSTAR] = "EPOINTERSTAR";
+    nodenames[EDOTSTAR] = "EDOTSTAR";
+    nodenames[ECTORINIT] = "ECTORINIT";
+    nodenames[ESTMT] = "ESTMT";
+    nodenames[EINSTRUCTION] = "EINSTRUCTION";
+    nodenames[EDEFINE] = "EDEFINE";
+    nodenames[EREUSE] = "EREUSE";
+    nodenames[EASSBLK] = "EASSBLK";
+    nodenames[ECONDASS] = "ECONDASS";
+}
+
+static void DumpString(const char* str, UInt32 len) {
+    while (len--) {
+        switch (*str) {
+            case 0:
+                IRO_Dump("\\x00");
+                break;
+            case 7:
+                IRO_Dump("\\a");
+                break;
+            case 8:
+                IRO_Dump("\\b");
+                break;
+            case 12:
+                IRO_Dump("\\f");
+                break;
+            case 10:
+                IRO_Dump("\\n");
+                break;
+            case 13:
+                IRO_Dump("\\r");
+                break;
+            case 9:
+                IRO_Dump("\\t");
+                break;
+            case 11:
+                IRO_Dump("\\v");
+                break;
+            case '\'':
+            case '"':
+            case '\\':
+            case '?':
+                IRO_Dump("%c", '\\');
+            default:
+                IRO_Dump("%c", *str);
+                break;
+        }
+        str++;
+    }
+}
+
+static void DumpENode(ENode* enode) {
+    char buf[64];
+
+    if (!IRO_Log) {
+        return;
+    }
+    switch (enode->type) {
+        case EOBJREF:
+        case ESCOPEBEGIN:
+        case ESCOPEEND:
+            IRO_Dump("%s", enode->data.objref->name->name);
+            break;
+        case EINTCONST:
+            CInt64_PrintDec(buf, enode->data.intval);
+            IRO_Dump("%s", buf);
+            break;
+        case EFLOATCONST:
+            IRO_Dump("%g", enode->data.floatval.data.value);
+            break;
+        case ESTRINGCONST:
+            if (enode->data.string.ispascal) {
+                IRO_Dump("\"\\p");
+                DumpString(enode->data.string.data, enode->data.string.size);
+                IRO_Dump("\"");
+            } else {
+                IRO_Dump("\"");
+                DumpString(enode->data.string.data, strlen(enode->data.string.data));
+                IRO_Dump("\"");
+            }
+            break;
+        case ELABEL:
+            IRO_Dump("%s", enode->data.label->uniquename->name);
+            break;
+    }
+}
+
+void DumpLinearNode(IROLinear* linear) {
+    int i;
+
+    if (!IRO_Log) {
+        return;
+    }
+
+    IRO_Dump("%4d: ", linear->index);
+    switch (linear->type) {
+        case IROLinearNop:
+            IRO_Dump("Nop");
+            break;
+        case IROLinearOperand:
+            IRO_Dump("Operand ");
+            DumpENode(linear->u.node);
+            break;
+        case IROLinearOp1Arg:
+            IRO_Dump("%s %d", nodenames[linear->nodetype], linear->u.monadic->index);
+            break;
+        case IROLinearOp2Arg:
+            IRO_Dump(
+                "%s %d %d",
+                nodenames[linear->nodetype],
+                linear->u.diadic.left->index,
+                linear->u.diadic.right->index
+            );
+            break;
+        case IROLinearGoto:
+            IRO_Dump("Goto %s", linear->u.label.label->name->name);
+            break;
+        case IROLinearGotoExpr:
+            IRO_Dump("GotoExpr %d", linear->u.monadic->index);
+            break;
+        case IROLinearIf:
+            IRO_Dump("If %d %s", linear->u.label.cond->index, linear->u.label.label->name->name);
+            break;
+        case IROLinearIfNot:
+            IRO_Dump("IfNot %d %s", linear->u.label.cond->index, linear->u.label.label->name->name);
+            break;
+        case IROLinearReturn:
+            IRO_Dump("Return ");
+            if (linear->u.monadic) {
+                IRO_Dump("%d", linear->u.monadic->index);
+            }
+            break;
+        case IROLinearLabel:
+            IRO_Dump("Label %s", linear->u.label.label->name->name);
+            break;
+        case IROLinearSwitch:
+            IRO_Dump("Switch %d", linear->u.swtch.cond->index);
+            break;
+        case IROLinearOp3Arg:
+            IRO_Dump(
+                "%s %d %d %d",
+                nodenames[linear->nodetype],
+                linear->u.args3.a->index,
+                linear->u.args3.b->index,
+                linear->u.args3.c->index
+            );
+            break;
+        case IROLinearScope:
+            IRO_Dump("%s ", nodenames[linear->nodetype]);
+            DumpENode(linear->u.node);
+            break;
+        case IROLinearFunccall:
+            IRO_Dump("Funccall %d(", linear->u.funccall.callee->index);
+            for (i = 0; i < linear->u.funccall.argCount; i++) {
+                IRO_Dump("%d", linear->u.funccall.args[i]->index);
+                if (i < (linear->u.funccall.argCount - 1)) {
+                    IRO_Dump(",");
+                }
+            }
+            IRO_Dump(")");
+            break;
+        case IROLinearBeginCatch:
+            IRO_Dump("BeginCatch %d", linear->u.ctch.linear->index);
+            break;
+        case IROLinearEndCatch:
+            IRO_Dump("EndCatch %d", linear->u.monadic->index);
+            break;
+        case IROLinearEndCatchDtor:
+            IRO_Dump("EndCatchDtor %d", linear->u.monadic->index);
+            break;
+        case IROLinearEnd:
+            IRO_Dump("End");
+            break;
+        case IROLinearAsm:
+            if (linear->u.asm_stmt) {
+                IRO_Dump("Asm [%s]", InlineAsm_DumpStatement(linear->u.asm_stmt));
+            } else {
+                IRO_Dump("Asm");
+            }
+            break;
+        default:
+            CError_FATAL(3556);
+    }
+
+    if (copts.opt_dumptypes && linear->rtype) {
+        IRO_DumpType(linear->rtype);
+    }
+    if (linear->flags & IROLF_Assigned) {
+        IRO_Dump(" <assigned>");
+    }
+    if (linear->flags & IROLF_Used) {
+        IRO_Dump(" <used>");
+    }
+    if (linear->flags & IROLF_Ind) {
+        IRO_Dump(" <ind>");
+    }
+    if (linear->flags & IROLF_Subs) {
+        IRO_Dump(" <subs>");
+    }
+    if (linear->flags & IROLF_LoopInvariant) {
+        IRO_Dump(" <loop invariant>");
+    }
+    if (linear->flags & IROLF_BeginLoop) {
+        IRO_Dump(" <begin loop>");
+    }
+    if (linear->flags & IROLF_EndLoop) {
+        IRO_Dump(" <end loop>");
+    }
+    if (linear->flags & IROLF_Ris) {
+        IRO_Dump(" <ris>");
+    }
+    if (linear->flags & IROLF_Immind) {
+        IRO_Dump(" <immind>");
+    }
+    if (linear->flags & IROLF_Reffed) {
+        IRO_Dump(" <reffed>");
+    }
+    if (linear->flags & IROLF_VecOp) {
+        IRO_Dump(" <vec op>");
+    }
+    if (linear->flags & IROLF_VecOpBase) {
+        IRO_Dump(" <vec op_base>");
+    }
+    if (linear->flags & IROLF_CounterLoop) {
+        IRO_Dump(" <counter loop>");
+    }
+    if (linear->flags & IROLF_BitfieldIndirect) {
+        IRO_Dump(" <bitfield_indirect>");
+    }
+    if (linear->flags & IROLF_CouldError) {
+        IRO_Dump(" <could_error>");
+    }
+    if (linear->flags & IROLF_Unk200000) {
+        IRO_Dump(" <inv_ass_cand>");
+    }
+
+    if (linear->rtype && CParser_IsVolatile(linear->rtype, linear->nodeflags & ENODE_FLAG_QUALS)) {
+        IRO_Dump(" <volatile>");
+    }
+
+    if (IS_LINEAR_ENODE(linear, EOBJREF)) {
+        if (is_volatile_object(linear->u.node->data.objref)) {
+            IRO_Dump(" <volatile obj>");
+        }
+    }
+
+    IRO_Dump("\n");
+}
+
+static void DumpAct(IROLinear* linear, Boolean isFirst) {
+    if (!isFirst) {
+        DumpLinearNode(linear);
+    }
+}
+
+void IRO_DumpIntTree(IROLinear* linear) {
+    IRO_WalkTree(linear, DumpAct);
+}
+#endif
+
 #if MWCCPSP
 
 #endif

@@ -49,26 +49,27 @@ static int follows(MPCode* first, MPCode* pc) {
 MPCodeBlock* func_00546600(MPCodeBlock* a, MPCodeBlock* b) {
     MPCodeBlock* other = NULL;
     MPBlockLink* link;
+    MPCodeBlock* block;
 
-    for (link = b->predecessors; link; link = link->nextpred) {
-        if (link->from == a->prev) {
-            other = link->from;
-        } else if (link->from != a) {
+    for (link = b->predecessors; link && (block = link->from, 1); link = link->nextpred) {
+        if (block == a->prev) {
+            other = block;
+        } else if (block != a) {
             return NULL;
         }
     }
-    for (link = a->successors; link; link = link->next) {
-        if (link->block != b) {
+    for (link = a->successors; link && (block = link->block, 1); link = link->next) {
+        if (block != b) {
             return NULL;
         }
     }
-    for (link = a->predecessors; link; link = link->nextpred) {
-        if (link->from != other) {
+    for (link = a->predecessors; link && (block = link->from, 1); link = link->nextpred) {
+        if (block != other) {
             return NULL;
         }
     }
-    for (link = other->successors; link; link = link->next) {
-        if (link->block != a && link->block != b) {
+    for (link = other->successors; link && (block = link->block, 1); link = link->next) {
+        if (block != a && block != b) {
             return NULL;
         }
     }
@@ -79,7 +80,7 @@ MPCodeBlock* func_00546600(MPCodeBlock* a, MPCodeBlock* b) {
 // definition is earlier in the store's block with no memory access between
 // that may alias the store.
 #if MWCCPS2
-// b210 keeps func_005466A0 and the reaches() wrappers out of line
+// b210 keeps func_005466A0, func_00546800 and func_005468E0 out of line
 #define SL_NOINLINE __declspec(noinline)
 #else
 #define SL_NOINLINE
@@ -91,8 +92,8 @@ SL_NOINLINE int func_005466A0(MPCode* store, short reg) {
     RegUseOrDef301* uses;
     MPCode* defpc;
     MPCode* pc;
-    int rclass;
-    int r;
+    char rclass;
+    SInt16 r;
 
     op = &store->args[0];
     rclass = op->rclass;
@@ -103,44 +104,37 @@ SL_NOINLINE int func_005466A0(MPCode* store, short reg) {
     if (op->kind == 0 && r >= data_00624728[rclass]) {
         return 0;
     }
-    defs = data_00624BFC[rclass][r];
-    uses = data_006247F4[rclass][r];
+    defs = data_00624BFC[op->rclass][op->reg];
+    uses = data_006247F4[op->rclass][op->reg];
     if (!defs) {
         return 0;
     }
     defpc = Defs[defs->id].pcode;
-    if (defs->next ||
-        !defpc ||
-        !defpc->block ||
-        !uses ||
-        uses->next ||
-        Uses[uses->id].pcode != store) {
-        return 0;
-    }
-    if (defpc->block != store->block) {
-        return 0;
-    }
-    if (!follows(defpc, store)) {
-        return 0;
-    }
-    for (pc = defpc->next; pc && pc != store; pc = pc->next) {
-        if ((pc->flags & 0x60006) && may_alias((PCode*)pc, (PCode*)store)) {
+    if (defs &&
+        !defs->next &&
+        defpc &&
+        defpc->block &&
+        uses &&
+        !uses->next &&
+        store == Uses[uses->id].pcode) {
+        if (defpc->block != store->block || !follows(defpc, store)) {
             return 0;
         }
+        for (pc = defpc->next; pc && pc != store; pc = pc->next) {
+            if ((pc->flags & 0x60006) && may_alias((PCode*)pc, (PCode*)store)) {
+                return 0;
+            }
+        }
+        RESULT(defpc).reg = reg;
+        op->reg = reg;
+        return 1;
     }
-    RESULT(defpc).reg = reg;
-    op->reg = reg;
-    return 1;
+    return 0;
 }
 
 // 0x546800 (may_alias) and 0x5468E0 (uniquely_aliases): def reaches use and
 // no store between them aliases def.
-#if MWCCPS2
-// b210 expands it into both wrappers (direct calls to kills)
-inline int reaches(MPCode* def, int defid, MPCode* use, Boolean (*kills)(PCode*, PCode*)) {
-#else
-static int reaches(MPCode* def, int defid, MPCode* use, Boolean (*kills)(PCode*, PCode*)) {
-#endif
+SL_NOINLINE int func_00546800(MPCode* def, int defid, MPCode* use) {
     MPCodeBlock* block;
     MPCode* pc;
 
@@ -150,29 +144,54 @@ static int reaches(MPCode* def, int defid, MPCode* use, Boolean (*kills)(PCode*,
     }
     if (def->block == block && follows(def, use)) {
         for (pc = def->next; pc && pc != use; pc = pc->next) {
-            if ((pc->flags & 4) && kills((PCode*)pc, (PCode*)def)) {
+            if ((pc->flags & 4) && may_alias((PCode*)pc, (PCode*)def)) {
                 return 0;
             }
         }
-        return 1;
-    }
-    if (!GETBIT(data_00625988[block->number].defin, defid)) {
-        return 0;
-    }
-    for (pc = block->first; pc && pc != use; pc = pc->next) {
-        if ((pc->flags & 4) && kills((PCode*)pc, (PCode*)def)) {
+    } else {
+        if (!GETBIT(data_00625988[block->number].defin, defid)) {
             return 0;
+        }
+        for (pc = block->first; pc; pc = pc->next) {
+            if (pc == use) {
+                break;
+            }
+            if ((pc->flags & 4) && may_alias((PCode*)pc, (PCode*)def)) {
+                return 0;
+            }
         }
     }
     return 1;
 }
 
-SL_NOINLINE int func_00546800(MPCode* def, int defid, MPCode* use) {
-    return reaches(def, defid, use, may_alias);
-}
-
 SL_NOINLINE int func_005468E0(MPCode* def, int defid, MPCode* use) {
-    return reaches(def, defid, use, uniquely_aliases);
+    MPCodeBlock* block;
+    MPCode* pc;
+
+    block = use->block;
+    if (!block) {
+        return 0;
+    }
+    if (def->block == block && follows(def, use)) {
+        for (pc = def->next; pc && pc != use; pc = pc->next) {
+            if ((pc->flags & 4) && uniquely_aliases((PCode*)pc, (PCode*)def)) {
+                return 0;
+            }
+        }
+    } else {
+        if (!GETBIT(data_00625988[block->number].defin, defid)) {
+            return 0;
+        }
+        for (pc = block->first; pc; pc = pc->next) {
+            if (pc == use) {
+                break;
+            }
+            if ((pc->flags & 4) && uniquely_aliases((PCode*)pc, (PCode*)def)) {
+                return 0;
+            }
+        }
+    }
+    return 1;
 }
 
 int func_00545DA0(void) {

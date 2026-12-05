@@ -5,12 +5,9 @@
 #include "compiler/objects.h"
 #include "compiler/types.h"
 
+//! @matching_workaround each flag test's result is converted, as in the original
 Boolean func_004AF320(void) {
-    Boolean result = TRUE;
-
-    if ((!cscope_currentfunc || !(TYPE_FUNC(cscope_currentfunc->type)->flags & FUNC_IS_TEMPL)) &&
-        (!cscope_currentclass || !(cscope_currentclass->flags & CLASS_IS_TEMPL))) {
-        result = FALSE;
-    }
-    return result;
+    return (cscope_currentfunc &&
+            (SInt32)(TYPE_FUNC(cscope_currentfunc->type)->flags & FUNC_IS_TEMPL)) ||
+        (cscope_currentclass && (SInt32)(cscope_currentclass->flags & CLASS_IS_TEMPL));
 }

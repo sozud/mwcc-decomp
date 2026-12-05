@@ -802,8 +802,7 @@ Statement* CFunc_AppendStatement(StatementType sttype) {
     stmt->dobjstack = cexcept_dobjstack;
 
     curstmt->next = stmt;
-    curstmt = stmt;
-    return stmt;
+    return curstmt = stmt;
 }
 
 Statement* CFunc_InsertStatement(StatementType sttype, Statement* after) {
@@ -4110,9 +4109,6 @@ static void CFunc_AutoResultCheck(ENode* expr) {
     }
 }
 
-extern Boolean func_00528AD0(
-    ENode* expr, Type* type, ENode** resultexpr
-); // CExpr_IsTempConstruction (3.0.1)
 extern ENode* func_00518C10(
     ENode* objexpr, ENode* arg, TypeClass* tclass, UInt32 qual, Boolean flag1, Boolean flag2
 );
@@ -4135,7 +4131,7 @@ static ENode* returnstatementadjust(ENode* expr, Type* type, UInt32 qual) {
     CError_ASSERT(2555, list);
 
     object = list->object;
-    if (func_00528AD0(expr, type, &objexpr) && ENODE_IS(objexpr, ETEMP)) {
+    if (CExpr_IsTempConstruction(expr, type, &objexpr) && ENODE_IS(objexpr, ETEMP)) {
         *objexpr = *create_objectnode(object);
         return expr;
     }
@@ -5238,20 +5234,22 @@ static void CFunc_CopyHiddenArgument(Statement* stmt, Object* arg) {
     Object* local;
     ObjectList* list;
     ObjectList* scan;
-    Statement* copy;
     ENode* ind;
 
     local = func_004AF320() ? galloc(sizeof(Object)) : lalloc(sizeof(Object));
     *local = *arg;
     CFunc_SetupLocalVarInfo(local);
 
-    if (!locals) {
-        list = lalloc(sizeof(ObjectList));
-        locals = list;
-    } else {
-        for (scan = locals; scan->next; scan = scan->next) {}
+    if (locals != NULL) {
+        scan = locals;
+        while (scan->next) {
+            scan = scan->next;
+        }
         list = lalloc(sizeof(ObjectList));
         scan->next = list;
+    } else {
+        list = lalloc(sizeof(ObjectList));
+        locals = list;
     }
     list->next = NULL;
     list->object = local;
@@ -5262,16 +5260,17 @@ static void CFunc_CopyHiddenArgument(Statement* stmt, Object* arg) {
     if (!stmt) {
         local->u.var.uid = CParser_GetUniqueID();
         CScope_InsertName(cscope_current, local->name)->object = OBJ_BASE(local);
-        copy = CFunc_AppendStatement(ST_EXPRESSION);
+        stmt = CFunc_AppendStatement(ST_EXPRESSION);
     } else {
         local->u.var.uid = arg->u.var.uid;
         arg->u.var.uid = CParser_GetUniqueID();
-        copy = CFunc_InsertStatement(ST_EXPRESSION, stmt);
+        stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt);
     }
 
-    ind = makemonadicnode(create_objectnode(arg), EINDIRECT);
+    ind = create_objectnode(arg);
+    ind = makemonadicnode(ind, EINDIRECT);
     ind->rtype = local->type;
-    copy->expr = makediadicnode(create_objectnode(local), ind, EASS);
+    stmt->expr = makediadicnode(create_objectnode(local), ind, EASS);
 }
 
 #endif
@@ -5613,8 +5612,6 @@ static void SetupFunctionArguments(Object* func, DeclInfo* di, Statement* firstS
 #endif
 #if MWCCPSP
 // 3.0.1 per-function state reset in CFunc_FuncGenSetup (roles not settled)
-extern SInt32 data_006258B8;
-extern void* data_00624D78;
 extern SInt32 data_006247B8; // numbers strings in inline functions
 extern Boolean data_005EDCB8;
 #endif
@@ -5628,8 +5625,8 @@ NameSpace* CFunc_FuncGenSetup(Statement* stmt, Object* func) {
     cscope_current = nspace;
 
 #if MWCCPSP
-    data_006258B8 = 0;
-    data_00624D78 = NULL;
+    functionbodyoffset = 0;
+    functionbodypath = NULL;
 #endif
     arguments = NULL;
     locals = NULL;
@@ -6337,7 +6334,6 @@ static void CFunc_DeclareFuncNames(FuncNames* names, Object* func) {
 
 extern void func_00467D10(void); // constructor initializers (3.0.1)
 extern void func_0046AE40(Object* func, Statement* first); // #pragma opt_classresults
-extern void func_004F8630(Object* func); // an asm function's body
 
 #if MWCCPS2
 #undef CError_PS2_SHIFT
@@ -6602,7 +6598,7 @@ void CFunc_ParseFuncDef(
             CFunc_ParseLocalDeclaration(TRUE);
             tk = lex();
         }
-        func_004F8630(func);
+        Assembler(func);
     }
 
     if (tk != '}') {

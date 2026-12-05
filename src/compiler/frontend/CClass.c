@@ -35,7 +35,9 @@
 #define ST_OFFS_S stsignedint
 
 #endif
+#if !MWCCPSP
 #pragma pack(2)
+#endif
 typedef struct OVClassBase {
     struct OVClassBase* next;
     struct OVClass* ovclass;
@@ -228,8 +230,8 @@ static Boolean CClass_IsCurrentFriend(TypeClass* tclass) {
 // paths, with the current class and function in a context
 
 typedef struct AccessContext {
-    TypeClass* cls;
-    Object* func;
+    const TypeClass* cls;
+    const Object* func;
 } AccessContext;
 
 // every base class, depth first
@@ -238,7 +240,7 @@ typedef struct BaseIterator {
     int sp;
 } BaseIterator;
 
-Boolean func_00501850(TypeClass* base, TypeClass* derived);
+Boolean func_00501850(const TypeClass* base, const TypeClass* derived);
 static UInt8 func_00501750(TypeClass* cls, TypeClass* target, UInt8 access);
 static TypeClass* func_005013E0(BaseIterator* it);
 static Boolean func_00501480(AccessContext* ctx, TypeClass* tclass);
@@ -263,34 +265,27 @@ void func_00500ED0(
     CError_ASSERT(3432, cls && target);
     ctx.cls = cscope_currentclass;
     ctx.func = cscope_currentfunc;
-    if (func_00500FF0(&ctx, objclass, cls, target, access)) {
-        return;
-    }
-    if (copts.access_errors) {
-        if (obj) {
-            CError_Error(ERR_ILLEGAL_ACCESS_FROM_TO_PROTECTED_PRIVATE_MEMBER, cls, 0, obj);
+    if (!func_00500FF0(&ctx, objclass, cls, target, access)) {
+        if (copts.access_errors) {
+            if (obj) {
+                CError_Error(ERR_ILLEGAL_ACCESS_FROM_TO_PROTECTED_PRIVATE_MEMBER, cls, 0, obj);
+            } else if (name) {
+                CError_Error(
+                    ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER, cls, 0, target, 0, name->name
+                );
+            } else {
+                CError_Error(ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER, cls, 0, target, 0, "");
+            }
         } else {
-            CError_Error(
-                ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER,
-                cls,
-                0,
-                target,
-                0,
-                name ? name->name : ""
-            );
-        }
-    } else {
-        if (obj) {
-            CError_Warning(ERR_ILLEGAL_ACCESS_FROM_TO_PROTECTED_PRIVATE_MEMBER, cls, 0, obj);
-        } else {
-            CError_Warning(
-                ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER,
-                cls,
-                0,
-                target,
-                0,
-                name ? name->name : ""
-            );
+            if (obj) {
+                CError_Warning(ERR_ILLEGAL_ACCESS_FROM_TO_PROTECTED_PRIVATE_MEMBER, cls, 0, obj);
+            } else if (name) {
+                CError_Warning(
+                    ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER, cls, 0, target, 0, name->name
+                );
+            } else {
+                CError_Warning(ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER, cls, 0, target, 0, "");
+            }
         }
     }
 }
@@ -299,18 +294,13 @@ void func_00500ED0(
 static Boolean func_00500FF0(
     AccessContext* ctx, TypeClass* objclass, TypeClass* cls, TypeClass* target, UInt8 access
 ) {
-    CClassFriends* f;
-    BaseIterator it;
     TypeClass* base;
+    BaseIterator it;
+    CClassFriends* f;
 
     switch (func_00501750(cls, target, access)) {
         case ACCESSPUBLIC:
             return TRUE;
-        case ACCESSPRIVATE:
-            if (func_00501480(ctx, cls)) {
-                return TRUE;
-            }
-            break;
         case ACCESSPROTECTED:
             if (func_00501480(ctx, cls)) {
                 return TRUE;
@@ -347,6 +337,11 @@ static Boolean func_00500FF0(
                 }
             }
             break;
+        case ACCESSPRIVATE:
+            if (func_00501480(ctx, cls)) {
+                return TRUE;
+            }
+            break;
         case ACCESSNONE:
             break;
         default:
@@ -354,7 +349,7 @@ static Boolean func_00500FF0(
     }
     it.stack[0] = cls->bases;
     it.sp = 0;
-    while ((base = func_005013E0(&it))) {
+    while ((base = func_005013E0(&it)) != NULL) {
         if (func_00501240(ctx, cls, base) && func_00500FF0(ctx, objclass, base, target, access)) {
             return TRUE;
         }
@@ -364,41 +359,41 @@ static Boolean func_00500FF0(
 
 // 0x501240: can the current code see base, a base class of tclass?
 static Boolean func_00501240(AccessContext* ctx, TypeClass* tclass, TypeClass* base) {
+    UInt8 access;
     AccessContext ctx2;
     CClassFriends* f;
     BaseIterator it;
     TypeClass* scan;
 
-    switch (func_00501750(tclass, base, ACCESSPUBLIC)) {
-        case ACCESSPUBLIC:
+    access = func_00501750(tclass, base, ACCESSPUBLIC);
+    if (access == ACCESSPUBLIC) {
+        return TRUE;
+    }
+    if (access == ACCESSPRIVATE || access == ACCESSPROTECTED) {
+        if (func_00501480(ctx, tclass)) {
             return TRUE;
-        case ACCESSPRIVATE:
-        case ACCESSPROTECTED:
-            if (func_00501480(ctx, tclass)) {
-                return TRUE;
-            }
-            if (ctx->func) {
-                ctx2.cls = NULL;
-                ctx2.func = ctx->func;
-                for (f = cclass_friends; f; f = f->next) {
-                    if (func_00501850(tclass, f->tclass) && func_00501480(&ctx2, f->tclass)) {
-                        switch (func_00501750(f->tclass, base, ACCESSPUBLIC)) {
-                            case ACCESSPRIVATE:
-                            case ACCESSPROTECTED:
-                                return TRUE;
-                            case ACCESSNONE:
-                                break;
-                            default:
-                                CError_FATAL(3294);
-                        }
+        }
+        if (ctx->func) {
+            ctx2.func = ctx->func;
+            ctx2.cls = NULL;
+            for (f = cclass_friends; f; f = f->next) {
+                if (func_00501850(tclass, f->tclass) && func_00501480(&ctx2, f->tclass)) {
+                    switch (func_00501750(f->tclass, base, ACCESSPUBLIC)) {
+                        case ACCESSPRIVATE:
+                        case ACCESSPROTECTED:
+                            return TRUE;
+                        case ACCESSNONE:
+                            break;
+                        default:
+                            CError_FATAL(3294);
                     }
                 }
             }
-            break;
+        }
     }
     it.stack[0] = tclass->bases;
     it.sp = 0;
-    while ((scan = func_005013E0(&it))) {
+    while ((scan = func_005013E0(&it)) != NULL) {
         if (func_00501850(base, scan) &&
             func_00501240(ctx, scan, base) &&
             func_00501240(ctx, tclass, scan)) {
@@ -421,7 +416,7 @@ static TypeClass* func_005013E0(BaseIterator* it) {
         }
         it->sp--;
     }
-    if ((it->stack[it->sp] = cur->next)) {
+    if ((it->stack[it->sp] = cur->next) != NULL) {
         if (cur->base->bases) {
             it->sp++;
             CError_ASSERT(3231, it->sp < 64);
@@ -438,7 +433,7 @@ static TypeClass* func_005013E0(BaseIterator* it) {
 // 0x501480: is the current code (an enclosing class, a friend function or
 // class, or an instance of one) allowed into tclass's private members?
 static Boolean func_00501480(AccessContext* ctx, TypeClass* tclass) {
-    TypeClass* scan;
+    const TypeClass* scan;
     NameSpace* parent;
     CClassFriends* entry;
     CClassFriendFunc* ff;
@@ -449,92 +444,98 @@ static Boolean func_00501480(AccessContext* ctx, TypeClass* tclass) {
     TemplPartialSpec* pspec;
     TemplClassInst* inst;
 
-    for (scan = ctx->cls; scan; scan = parent->theclass) {
+    for (scan = ctx->cls; scan; scan = scan->nspace->parent->theclass) {
         if (scan == tclass) {
             return TRUE;
         }
-        if (!(parent = scan->nspace->parent)) {
+        if (scan->nspace->parent == NULL) {
             break;
         }
     }
-    for (entry = cclass_friends; entry; entry = entry->next) {
+    entry = cclass_friends;
+    while (TRUE) {
+        if (!entry) {
+            break;
+        }
         if (entry->tclass == tclass) {
-            break;
-        }
-    }
-    if (entry) {
-        if (ctx->func) {
-            for (ff = entry->funcs; ff; ff = ff->next) {
-                if (ff->obj == ctx->func) {
-                    return TRUE;
-                }
-                CError_ASSERT(3077, IS_TYPE_FUNC(ff->obj->type));
-                if (TYPE_FUNC(ff->obj->type)->flags & FUNC_IS_TEMPL) {
-                    for (finst = CTemplTool_GetFuncTempl(ff->obj)->instances; finst;
-                         finst = finst->next) {
-                        if (finst->object == ctx->func) {
-                            return TRUE;
+            if (ctx->func != NULL) {
+                for (ff = entry->funcs; ff; ff = ff->next) {
+                    if (ff->obj == ctx->func) {
+                        return TRUE;
+                    }
+                    CError_ASSERT(3077, IS_TYPE_FUNC(ff->obj->type));
+                    if (TYPE_FUNC(ff->obj->type)->flags & FUNC_IS_TEMPL) {
+                        for (finst = CTemplTool_GetFuncTempl(ff->obj)->instances; finst;
+                             finst = finst->next) {
+                            if (finst->object == ctx->func) {
+                                return TRUE;
+                            }
                         }
                     }
-                }
-                if ((ctx->func->qual & Q_IS_TEMPLATED) &&
-                    OBJECT_TEMPL(ctx->func)->parent == ff->obj) {
-                    return TRUE;
-                }
-                CError_ASSERT(3092, IS_TYPE_FUNC(ctx->func->type));
-                if (TYPE_FUNC(ctx->func->type)->flags & FUNC_IS_TEMPL) {
-                    for (finst = CTemplTool_GetFuncTempl(ctx->func)->instances; finst;
-                         finst = finst->next) {
-                        if (finst->object == ff->obj) {
-                            return TRUE;
+                    if ((ctx->func->qual & Q_IS_TEMPLATED) &&
+                        OBJECT_TEMPL(ctx->func)->parent == ff->obj) {
+                        return TRUE;
+                    }
+                    CError_ASSERT(3092, IS_TYPE_FUNC(ctx->func->type));
+                    if (TYPE_FUNC(ctx->func->type)->flags & FUNC_IS_TEMPL) {
+                        for (finst = CTemplTool_GetFuncTempl(ctx->func)->instances; finst;
+                             finst = finst->next) {
+                            if (finst->object == ff->obj) {
+                                return TRUE;
+                            }
                         }
                     }
-                }
-                if ((ff->obj->qual & Q_IS_TEMPLATED) &&
-                    OBJECT_TEMPL(ff->obj)->parent == ctx->func) {
-                    return TRUE;
+                    if ((ff->obj->qual & Q_IS_TEMPLATED) &&
+                        OBJECT_TEMPL(ff->obj)->parent == ctx->func) {
+                        return TRUE;
+                    }
                 }
             }
-        }
-        if (ctx->cls) {
-            for (fc = entry->classes; fc; fc = fc->next) {
-                if (fc->tclass == ctx->cls) {
-                    return TRUE;
-                }
-                if (fc->tclass->flags & CLASS_IS_TEMPL) {
-                    templ = CTemplTool_GetTemplClass(fc->tclass);
-                    for (inst = templ->instances; inst; inst = inst->next) {
-                        if (TYPE_CLASS(inst) == ctx->cls) {
-                            return TRUE;
+            if (ctx->cls != NULL) {
+                for (fc = entry->classes; fc; fc = fc->next) {
+                    if (fc->tclass == ctx->cls) {
+                        return TRUE;
+                    }
+                    if (fc->tclass->flags & CLASS_IS_TEMPL) {
+                        templ = CTemplTool_GetTemplClass(fc->tclass);
+                        for (inst = templ->instances; inst; inst = inst->next) {
+                            if (TYPE_CLASS(inst) == ctx->cls) {
+                                return TRUE;
+                            }
+                        }
+                        for (pspec = templ->pspecs; pspec; pspec = pspec->next) {
+                            if (TYPE_CLASS(pspec->templ) == ctx->cls) {
+                                return TRUE;
+                            }
+                            for (inst = pspec->templ->instances; inst; inst = inst->next) {
+                                if (TYPE_CLASS(inst) == ctx->cls) {
+                                    return TRUE;
+                                }
+                            }
                         }
                     }
-                    for (pspec = templ->pspecs; pspec; pspec = pspec->next) {
-                        if (TYPE_CLASS(pspec->templ) == ctx->cls) {
-                            return TRUE;
-                        }
-                        for (inst = pspec->templ->instances; inst; inst = inst->next) {
-                            if (TYPE_CLASS(inst) == ctx->cls) {
+                    if (ctx->cls->flags & CLASS_IS_TEMPL) {
+                        templ = CTemplTool_GetTemplClass(ctx->cls);
+                        for (inst = templ->instances; inst; inst = inst->next) {
+                            if (TYPE_CLASS(inst) == fc->tclass) {
                                 return TRUE;
                             }
                         }
                     }
                 }
-                if (ctx->cls->flags & CLASS_IS_TEMPL) {
-                    templ = CTemplTool_GetTemplClass(ctx->cls);
-                    for (inst = templ->instances; inst; inst = inst->next) {
-                        if (TYPE_CLASS(inst) == fc->tclass) {
-                            return TRUE;
-                        }
-                    }
-                }
             }
+            break;
         }
+        entry = entry->next;
     }
     if (tclass->flags & CLASS_IS_TEMPL_INST) {
         cinst = CTemplTool_GetTemplClassInst(tclass);
-        // an instance has its template's friends (3.0.1 reaches the template
-        // through a link at +0x30 of the instance, via func_004AF6A0)
+#if MWCCPS2_TEMPL_HEADERS
+        if (!cinst->is_specialized &&
+            func_00501480(ctx, TYPE_CLASS(CTemplTool_TemplClassFromHeader(cinst->parent)))) {
+#else
         if (!cinst->is_specialized && func_00501480(ctx, TYPE_CLASS(cinst->templ))) {
+#endif
             return TRUE;
         }
     }
@@ -551,25 +552,24 @@ static UInt8 func_00501750(TypeClass* cls, TypeClass* target, UInt8 access) {
     if (cls == target) {
         return access;
     }
-    result = ACCESSNONE;
-    for (base = cls->bases; base; base = base->next) {
+    for (base = cls->bases, result = ACCESSNONE; base; base = base->next) {
         a = func_00501750(base->base, target, access);
         if (a == ACCESSNONE || a == ACCESSPRIVATE) {
             continue;
         }
         switch (base->access) {
-            case ACCESSPUBLIC:
-                break;
-            case ACCESSPRIVATE:
-                a = ACCESSPRIVATE;
+            case ACCESSNONE:
+                a = ACCESSNONE;
                 break;
             case ACCESSPROTECTED:
                 if (a == ACCESSPUBLIC) {
                     a = ACCESSPROTECTED;
                 }
                 break;
-            case ACCESSNONE:
-                a = ACCESSNONE;
+            case ACCESSPRIVATE:
+                a = ACCESSPRIVATE;
+                break;
+            case ACCESSPUBLIC:
                 break;
             default:
                 CError_FATAL(3018);
@@ -577,14 +577,14 @@ static UInt8 func_00501750(TypeClass* cls, TypeClass* target, UInt8 access) {
         switch (a) {
             case ACCESSPUBLIC:
                 return ACCESSPUBLIC;
-            case ACCESSPRIVATE:
-                if (result == ACCESSNONE) {
-                    result = ACCESSPRIVATE;
-                }
-                break;
             case ACCESSPROTECTED:
                 if (result == ACCESSNONE || result == ACCESSPRIVATE) {
                     result = ACCESSPROTECTED;
+                }
+                break;
+            case ACCESSPRIVATE:
+                if (result == ACCESSNONE) {
+                    result = ACCESSPRIVATE;
                 }
                 break;
             case ACCESSNONE:
@@ -597,7 +597,7 @@ static UInt8 func_00501750(TypeClass* cls, TypeClass* target, UInt8 access) {
 }
 
 // 0x501850: is base a (direct or indirect) base class of derived?
-Boolean func_00501850(TypeClass* base, TypeClass* derived) {
+Boolean func_00501850(const TypeClass* base, const TypeClass* derived) {
     ClassList* scan;
 
     for (scan = derived->bases; scan; scan = scan->next) {
@@ -785,13 +785,11 @@ static UInt8 CClass_IsCovariantResult(
 #define CError_B52_SHIFT (42)
 #endif
 #if MWCCPS2
-UInt8 CClass_GetOverrideKind(Object* oa, Object* ob, Boolean errorflag) {
+UInt8 CClass_GetOverrideKind(const Object* oa, const Object* ob, Boolean errorflag) {
     TypeFunc* a = TYPE_FUNC(oa->type);
     TypeFunc* b = TYPE_FUNC(ob->type);
 
-    if (!IS_TYPE_FUNC(a) || !IS_TYPE_FUNC(b)) {
-        return 0;
-    }
+    CError_ASSERT(267, IS_TYPE_FUNC(a) && IS_TYPE_FUNC(b));
 #else
 UInt8 CClass_GetOverrideKind(TypeFunc* a, TypeFunc* b, Boolean errorflag) {
 #endif
@@ -809,7 +807,11 @@ UInt8 CClass_GetOverrideKind(TypeFunc* a, TypeFunc* b, Boolean errorflag) {
         switch (CClass_IsCovariantResult(a->functype, a->qual, b->functype, b->qual, errorflag)) {
             case 0:
                 if (errorflag) {
+#if MWCCPS2
+                    CError_Error(ERR_DERIVED_FUNCTION_DIFFERS_FROM_VIRTUAL_BASE, ob, oa);
+#else
                     CError_Error(ERR_DERIVED_FUNCTION_DIFFERS_FROM_VIRTUAL_BASE);
+#endif
                 }
                 return 0;
             case 1:
@@ -817,10 +819,12 @@ UInt8 CClass_GetOverrideKind(TypeFunc* a, TypeFunc* b, Boolean errorflag) {
             case 2:
                 return 2;
             default:
-#if MWCCPSP
+#if MWCCPS2
+                CError_FATAL(299);
+#elif MWCCPSP
                 CError_FATAL(267);
 #else
-                CError_FATAL(225);
+            CError_FATAL(225);
 #endif
         }
     }
@@ -835,7 +839,11 @@ UInt8 CClass_GetOverrideKind(TypeFunc* a, TypeFunc* b, Boolean errorflag) {
 Boolean CClass_IsEmpty(TypeClass* tclass) {
     ClassList* base;
 
+#if MWCCPSP
+    if (tclass->ivars != NULL) {
+#else
     if (tclass->ivars) {
+#endif
         return FALSE;
     }
 
@@ -857,8 +865,14 @@ Object* CClass_DefaultConstructor(TypeClass* tclass) {
     Object* object;
 
     for (nsol = CScope_FindName(tclass->nspace, constructor_name_node); nsol; nsol = nsol->next) {
+#if MWCCPSP
+        if ((object = OBJECT(nsol->object))->otype == OT_OBJECT &&
+            IS_TYPE_FUNC(object->type) &&
+            !(TYPE_FUNC(object->type)->flags & FUNC_IS_TEMPL)) {
+#else
         object = OBJECT(nsol->object);
         if (object->otype == OT_OBJECT && IS_TYPE_FUNC(object->type)) {
+#endif
             if ((tclass->flags & CLASS_HAS_VBASES) && !tclass->sominfo) {
                 if (TYPE_FUNC(object->type)->args->next &&
                     !TYPE_FUNC(object->type)->args->next->next) {
@@ -887,10 +901,9 @@ Object* CClass_DummyDefaultConstructor(TypeClass* tclass) {
     ctor = NULL;
 
     for (nsol = CScope_FindName(tclass->nspace, constructor_name_node); nsol; nsol = nsol->next) {
-        object = OBJECT(nsol->object);
 #if MWCCPSP
         // 3.0.1 skips constructor templates
-        if (object->otype == OT_OBJECT &&
+        if ((object = OBJECT(nsol->object))->otype == OT_OBJECT &&
             IS_TYPE_FUNC(object->type) &&
             !(TYPE_FUNC(object->type)->flags & FUNC_IS_TEMPL)) {
             CError_ASSERT(392, args = TYPE_FUNC(object->type)->args);
@@ -901,6 +914,7 @@ Object* CClass_DummyDefaultConstructor(TypeClass* tclass) {
             }
             CError_ASSERT(399, args);
 #else
+        object = OBJECT(nsol->object);
         if (object->otype == OT_OBJECT && IS_TYPE_FUNC(object->type)) {
             CError_ASSERT(305, args = TYPE_FUNC(object->type)->args);
             args = args->next;
@@ -911,7 +925,11 @@ Object* CClass_DummyDefaultConstructor(TypeClass* tclass) {
             CError_ASSERT(312, args);
 #endif
 
+#if MWCCPSP
+            if (!args || args->dexpr || args->is_deferred) {
+#else
             if (args->dexpr) {
+#endif
                 if (ctor) {
                     list.next = NULL;
                     list.object = object;
@@ -930,9 +948,15 @@ Object* CClass_DummyDefaultConstructor(TypeClass* tclass) {
 
     name = GetHashNameNodeExport("__defctor");
     if ((nsol = CScope_FindName(tclass->nspace, name))) {
+#if MWCCPSP
+        CError_ASSERT(
+            426, nsol->object->otype == OT_OBJECT && IS_TYPE_FUNC(OBJECT(nsol->object)->type)
+        );
+#else
         CError_ASSERT(
             339, nsol->object->otype == OT_OBJECT && IS_TYPE_FUNC(OBJECT(nsol->object)->type)
         );
+#endif
         return OBJECT(nsol->object);
     }
 
@@ -962,6 +986,91 @@ Object* CClass_DummyDefaultConstructor(TypeClass* tclass) {
     return object;
 }
 
+#if MWCCPS2
+ENode* CClass_DefaultConstructorCall(
+    TypeClass* tclass,
+    TypeClass* derived,
+    ENode* objexpr,
+    SInt32 varg,
+    Boolean checkAccess,
+    Boolean isVirtualBase,
+    Boolean* errorflag
+) {
+    NameSpaceObjectList* nsol;
+    Object* ctor;
+    Object* object;
+    FuncArg* args;
+    ENodeList* argexprs;
+    ENode* expr;
+    ObjectList objlist;
+
+    *errorflag = FALSE;
+
+    if (!(nsol = CScope_FindName(tclass->nspace, constructor_name_node))) {
+        return NULL;
+    }
+
+    ctor = NULL;
+    do {
+        if ((object = OBJECT(nsol->object))->otype == OT_OBJECT &&
+            IS_TYPE_FUNC(object->type) &&
+            !(TYPE_FUNC(object->type)->flags & FUNC_IS_TEMPL)) {
+            CError_ASSERT(485, args = TYPE_FUNC(object->type)->args);
+
+            args = args->next;
+
+            if ((tclass->flags & CLASS_HAS_VBASES) && !tclass->sominfo) {
+                CError_ASSERT(489, args);
+                args = args->next;
+            }
+
+            if (!args || args->dexpr || args->is_deferred) {
+                if (ctor) {
+                    objlist.next = NULL;
+                    objlist.object = object;
+                    CError_OverloadedFunctionError(ctor, &objlist);
+                    break;
+                }
+                ctor = object;
+            }
+        }
+    } while ((nsol = nsol->next));
+
+    if (!ctor) {
+        *errorflag = TRUE;
+        return NULL;
+    }
+
+    if (checkAccess) {
+        if (derived) {
+            func_00500ED0(NULL, derived, tclass, ctor->access, ctor, NULL);
+        } else {
+            func_00500ED0(NULL, tclass, tclass, ctor->access, ctor, NULL);
+        }
+    }
+
+    if ((tclass->flags & CLASS_HAS_VBASES) && !tclass->sominfo) {
+        argexprs = lalloc(sizeof(ENodeList));
+        argexprs->next = NULL;
+        argexprs->node = intconstnode(TYPE(&stsignedshort), varg);
+    } else {
+        argexprs = NULL;
+    }
+
+    CError_ASSERT(569, IS_TYPE_POINTER_ONLY(objexpr->rtype));
+
+    objexpr = makemonadicnode(objexpr, EINDIRECT);
+    objexpr->rtype = TYPE(tclass);
+
+    expr = ps2_CExpr_FuncCall_533660(tclass, objexpr, ctor, NULL, argexprs, FALSE);
+
+    if (ENODE_IS2(expr, EFUNCCALL, EFUNCCALLP)) {
+        expr->rtype = CDecl_NewPointerType(TYPE(tclass));
+    }
+
+    return expr;
+}
+#else
 ENode* CClass_DefaultConstructorCall(
     TypeClass* tclass,
     TypeClass* derived,
@@ -1068,6 +1177,7 @@ skipCheck:
 
     return expr;
 }
+#endif
 
 Object* CClass_AssignmentOperator(TypeClass* tclass) {
     NameSpaceObjectList* nsol;
@@ -1075,8 +1185,12 @@ Object* CClass_AssignmentOperator(TypeClass* tclass) {
     FuncArg* args;
 
     for (nsol = CScope_FindName(tclass->nspace, asop_name_node); nsol; nsol = nsol->next) {
+#if MWCCPSP
+        if ((object = OBJECT(nsol->object))->otype == OT_OBJECT &&
+#else
         object = OBJECT(nsol->object);
         if (object->otype == OT_OBJECT &&
+#endif
             IS_TYPE_FUNC(object->type) &&
 #if MWCCPSP
             // 3.0.1 (0x503F10): a function template is not the assignment operator
@@ -1123,8 +1237,14 @@ Object* CClass_CopyConstructor(TypeClass* tclass) {
     }
 
     for (nsol = CScope_FindName(tclass->nspace, constructor_name_node); nsol; nsol = nsol->next) {
+#if MWCCPSP
+        if ((object = OBJECT(nsol->object))->otype == OT_OBJECT &&
+            IS_TYPE_FUNC(object->type) &&
+            !(TYPE_FUNC(object->type)->flags & FUNC_IS_TEMPL)) {
+#else
         object = OBJECT(nsol->object);
         if (object->otype == OT_OBJECT && IS_TYPE_FUNC(object->type)) {
+#endif
 #if MWCCPSP
             CError_ASSERT(628, args = TYPE_FUNC(object->type)->args);
 #else
@@ -1144,7 +1264,11 @@ Object* CClass_CopyConstructor(TypeClass* tclass) {
 
             if (args &&
                 args != &elipsis &&
+#if MWCCPSP
+                (!args->next || args->next->dexpr || args->next->is_deferred) &&
+#else
                 (!args->next || args->next->dexpr) &&
+#endif
                 IS_TYPE_REFERENCE(args->type) &&
                 TPTR_TARGET(args->type) == TYPE(tclass)) {
                 return object;
@@ -1172,7 +1296,8 @@ NameSpaceObjectList* CClass_MemberObject(TypeClass* tclass, HashNameNode* name) 
 NameSpaceObjectList* CClass_Constructor(TypeClass* tclass) {
     NameSpaceObjectList* nsol;
 
-    if ((nsol = CScope_FindName(tclass->nspace, constructor_name_node)) &&
+    nsol = CScope_FindName(tclass->nspace, constructor_name_node);
+    if (nsol != NULL &&
         nsol->object->otype == OT_OBJECT &&
         IS_TYPE_FUNC(OBJECT(nsol->object)->type)) {
         return nsol;
@@ -1183,11 +1308,20 @@ NameSpaceObjectList* CClass_Constructor(TypeClass* tclass) {
 
 Object* CClass_Destructor(TypeClass* tclass) {
     NameSpaceObjectList* nsol;
+#if MWCCPSP
+    Object* object;
+#endif
 
     for (nsol = CScope_FindName(tclass->nspace, destructor_name_node); nsol; nsol = nsol->next) {
+#if MWCCPSP
+        if ((object = OBJECT(nsol->object))->otype == OT_OBJECT && IS_TYPE_FUNC(object->type)) {
+            return object;
+        }
+#else
         if (nsol->object->otype == OT_OBJECT && IS_TYPE_FUNC(OBJECT(nsol->object)->type)) {
             return OBJECT(nsol->object);
         }
+#endif
     }
 
     return NULL;
@@ -1208,7 +1342,7 @@ Boolean func_00503C90(TypeClass* tclass) {
     NameSpaceObjectList* nsol;
     ObjMemberVar* ivar;
 
-    if (tclass->vtable || tclass->bases) {
+    if (tclass->vtable != NULL || tclass->bases != NULL) {
         return FALSE;
     }
     for (nsol = CClass_Constructor(tclass); nsol; nsol = nsol->next) {
@@ -1322,10 +1456,12 @@ Boolean CClass_IsTrivialCopyClass(TypeClass* tclass) {
 
 Boolean CClass_IsTrivialCopyAssignClass(TypeClass* tclass) {
     Object* object;
+#if MWCCPSP
+    ClassList* base;
+#endif
     ObjMemberVar* ivar;
     Type* type;
 #if MWCCPSP
-    ClassList* base;
 
     // 3.0.1: virtual bases rule it out; ordinary bases need only be
     // trivial themselves
@@ -1649,17 +1785,31 @@ BClassList* CClass_GetBasePath(
 Boolean CClass_IsBaseClass(
     TypeClass* a, TypeClass* b, short* founddepth, Boolean pathcheckflag, Boolean ambigerrorflag
 ) {
+#if !MWCCPSP
     BClassList* path;
+#endif
     short depth;
     Boolean isambigbase;
 
+#if MWCCPSP
+    if (CClass_GetBasePath(a, b, &depth, &isambigbase) != NULL) {
+#else
     if ((path = CClass_GetBasePath(a, b, &depth, &isambigbase))) {
+#endif
         if (isambigbase && ambigerrorflag) {
+#if MWCCPSP
+            CError_Error(322, a, 0, b, 0);
+#else
             CError_Error(ERR_AMBIGUOUS_ACCESS_CLASS_STRUCT_UNION_MEMBER);
+#endif
         }
 
         if (pathcheckflag) {
+#if MWCCPSP
+            func_00500ED0(NULL, a, b, ACCESSPUBLIC, NULL, NULL);
+#else
             CClass_CheckPathAccess(path, NULL, ACCESSPUBLIC);
+#endif
         }
 
         if (founddepth) {
@@ -1938,6 +2088,85 @@ SInt32 CClass_GetPathOffset(BClassList* path) {
     return offset;
 }
 
+#if MWCCPSP
+typedef struct BaseOffsetList {
+    struct BaseOffsetList* next;
+    SInt32 offset;
+    Boolean dominated;
+} BaseOffsetList;
+
+static BaseOffsetList* CClass_CollectBaseOffsets(
+    BaseOffsetList* list,
+    TypeClass* mostderived,
+    const TypeClass* tclass,
+    SInt32 offset,
+    const TypeClass* dominator,
+    const TypeClass* baseclass,
+    Boolean dominated
+) {
+    ClassList* base;
+    BaseOffsetList* scan;
+    SInt32 baseoffset;
+
+    for (base = tclass->bases; base; base = base->next) {
+        if (!base->is_virtual) {
+            baseoffset = offset + base->offset;
+        } else {
+            baseoffset = CClass_VirtualBaseOffset(mostderived, base->base);
+        }
+
+        if (base->base == baseclass) {
+            scan = list;
+            while (1) {
+                if (!scan) {
+                    scan = lalloc(sizeof(BaseOffsetList));
+                    scan->offset = baseoffset;
+                    scan->dominated = dominated;
+                    scan->next = list;
+                    list = scan;
+                    break;
+                }
+                if (scan->offset == baseoffset) {
+                    if (dominated) {
+                        scan->dominated = TRUE;
+                    }
+                    break;
+                }
+                scan = scan->next;
+            }
+        } else {
+            list = CClass_CollectBaseOffsets(
+                list,
+                mostderived,
+                base->base,
+                baseoffset,
+                dominator,
+                baseclass,
+                dominated || base->base == dominator
+            );
+        }
+    }
+
+    return list;
+}
+
+Boolean CClass_ClassDominates(
+    TypeClass* tclass, const TypeClass* dominator, const TypeClass* baseclass
+) {
+    BaseOffsetList* list;
+
+    list = CClass_CollectBaseOffsets(NULL, tclass, tclass, 0, dominator, baseclass, FALSE);
+    CError_ASSERT(1523, list);
+
+    do {
+        if (!list->dominated) {
+            return FALSE;
+        }
+    } while ((list = list->next));
+
+    return TRUE;
+}
+#else
 Boolean CClass_ClassDominates(TypeClass* tclass, TypeClass* baseclass) {
     ClassList* base;
 
@@ -1949,12 +2178,13 @@ Boolean CClass_ClassDominates(TypeClass* tclass, TypeClass* baseclass) {
 
     return FALSE;
 }
+#endif
 
 #if MWCC_CORE == MWCC_CORE_B52
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (93)
 #endif
-SInt32 CClass_VirtualBaseOffset(TypeClass* tclass, TypeClass* baseclass) {
+SInt32 CClass_VirtualBaseOffset(TypeClass* tclass, const TypeClass* baseclass) {
     VClassList* vbase;
 
     for (vbase = tclass->vbases; vbase; vbase = vbase->next) {
@@ -2092,7 +2322,7 @@ static OVClass* CClass_FindOVClass(OVClass* ovclass, TypeClass* tclass, SInt32 o
         return ovclass;
     }
 
-    for (ovbase = ovclass->bases; ovbase; ovbase = ovbase->next) {
+    for (ovbase = ovclass->bases; ovbase != NULL; ovbase = ovbase->next) {
         if ((ovclass = CClass_FindOVClass(ovbase->ovclass, tclass, offset))) {
             return ovclass;
         }
@@ -2146,7 +2376,12 @@ static OVClass* CClass_BuildOVClassTree(
 
             if (base->is_virtual) {
                 vboffset = CClass_VirtualBaseOffset(main_class, base->base);
+#if MWCCPSP
+                ovbase->ovclass = CClass_FindOVClass(root, base->base, vboffset);
+                if (ovbase->ovclass == NULL) {
+#else
                 if (!(ovbase->ovclass = CClass_FindOVClass(root, base->base, vboffset))) {
+#endif
                     vbvoffset = CClass_VirtualBaseVTableOffset(main_class, base->base);
                     ovbase->ovclass =
                         CClass_BuildOVClassTree(root, base->base, vboffset, vbvoffset);
@@ -2173,7 +2408,11 @@ static Boolean CClass_IsBaseOf(OVClass* a, OVClass* b) {
     for (ovbase = b->bases; ovbase; ovbase = ovbase->next) {
         if ((ovbase->ovclass->tclass == a->tclass && ovbase->ovclass->offset == a->offset) ||
             CClass_IsBaseOf(a, ovbase->ovclass)) {
+#if MWCCPSP
+            if (cclass_ovbase == NULL && ovbase->is_virtual) {
+#else
             if (!cclass_ovbase && ovbase->is_virtual) {
+#endif
                 cclass_ovbase = ovbase->ovclass;
             }
             return TRUE;
@@ -2199,11 +2438,23 @@ static void CClass_FindOVFunc(OVClass* a, OVClass* b, OVFunc* func) {
                  ))) {
 #endif
                 if (func->overriderclass) {
+#if MWCCPSP
+                    if (func->overriderclass->tclass == a->tclass ||
+                        CClass_ClassDominates(
+                            cclass_root->tclass, func->overriderclass->tclass, a->tclass
+                        )) {
+                        return;
+                    }
+                    if (!CClass_ClassDominates(
+                            cclass_root->tclass, a->tclass, func->overriderclass->tclass
+                        )) {
+#else
                     if (func->overriderclass->tclass == a->tclass ||
                         CClass_ClassDominates(func->overriderclass->tclass, a->tclass)) {
                         return;
                     }
                     if (!CClass_ClassDominates(a->tclass, func->overriderclass->tclass)) {
+#endif
                         func->overrider2 = scan;
                         return;
                     }
@@ -2317,7 +2568,11 @@ static TypeMemberFunc* CClass_GetCovariantType(TypeMemberFunc* tmethod, Type* ty
     TypePointer* tptr;
     TypeMemberFunc* result;
 
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 181
     CError_ASSERT(1724, IS_TYPE_METHOD(tmethod) && IS_TYPE_POINTER_ONLY(tmethod->functype));
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
 
     tptr = galloc(sizeof(TypePointer));
     *tptr = *TYPE_POINTER(tmethod->functype);
@@ -2622,25 +2877,38 @@ static void CClass_CheckVirtualBaseOverrides(OVClass* a, OVClass* b, Boolean isV
 
     if (isVirtualBase) {
         for (ovfunc = b->vfuncs; ovfunc; ovfunc = ovfunc->next) {
+#if MWCCPSP
+            if (ovfunc->overrider != NULL) {
+#else
             if (ovfunc->overrider) {
+#endif
                 cclass_ovbase = NULL;
-#if MWCC_CORE == MWCC_CORE_B233
+
+#if MWCCPSP
+                CError_ASSERT(2221, CClass_IsBaseOf(b, ovfunc->overriderclass));
+#elif MWCC_CORE == MWCC_CORE_B233
                 CError_ASSERT(1880, CClass_IsBaseOf(b, ovfunc->overriderclass));
 #else
-                CError_ASSERT(2040, CClass_IsBaseOf(b, ovfunc->overriderclass));
+            CError_ASSERT(2040, CClass_IsBaseOf(b, ovfunc->overriderclass));
 #endif
 
+#if MWCCPSP
+                if (cclass_ovbase != NULL) {
+#else
                 if (cclass_ovbase) {
+#endif
                     for (vbase = a->tclass->vbases; vbase; vbase = vbase->next) {
                         if (vbase->base == cclass_ovbase->tclass) {
                             break;
                         }
                     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP
+                    CError_ASSERT(2228, vbase);
+#elif MWCC_CORE == MWCC_CORE_B233
                     CError_ASSERT(1887, vbase);
 #else
-                    CError_ASSERT(2047, vbase);
+            CError_ASSERT(2047, vbase);
 #endif
                     vbase->has_override = TRUE;
                 }
@@ -2729,7 +2997,7 @@ void CClass_CheckOverrides(TypeClass* tclass) {
     cclass_root = tree;
 
     CClass_OverrideOVClassTree(tree);
-    if (CClass_CheckClass(tree, FALSE)) {
+    if (CClass_CheckClass(tree, FALSE) != NULL) {
         tclass->flags |= CLASS_ABSTRACT;
     }
 
@@ -2749,7 +3017,11 @@ void CClass_CheckOverrides(TypeClass* tclass) {
         }
 
         if (object->datatype == DVFUNC) {
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 181
             CError_ASSERT(2175, IS_TYPE_FUNC(object->type));
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
             if (TYPE_FUNC(object->type)->flags & FUNC_COVARIANT) {
                 objlist = CClass_DeclareCovariantFuncs(objlist, object, tclass);
             }
@@ -2801,10 +3073,17 @@ static void CClass_FindDominator(
             if (object == cclass_dominator_vobject && offset1 == cclass_dominator_voffset) {
                 if (object1) {
                     if (cclass_dominator_oobject && cclass_dominator_ooffset != offset2) {
+#if MWCCPSP
+                        if (CClass_ClassDominates(main_class, cclass_dominator_oclass, tclass2)) {
+                            return;
+                        }
+                        if (!CClass_ClassDominates(main_class, tclass2, cclass_dominator_oclass)) {
+#else
                         if (CClass_ClassDominates(cclass_dominator_oclass, tclass2)) {
                             return;
                         }
                         if (!CClass_ClassDominates(tclass2, cclass_dominator_oclass)) {
+#endif
                             cclass_dominator_eobject = object1;
                             cclass_vbase = tclass3;
                             return;
@@ -3056,14 +3335,11 @@ Object* CClass_ThisSelfObject(void) {
     ObjectList* list;
 
     if (cscope_currentfunc && cscope_currentclass) {
-#if MWCCPSP
-        if (CLASS_OBJCINFO(cscope_currentclass)) {
-#else
+#if !MWCCPSP
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         if (B69_OBJCINFO(cscope_currentclass)) {
 #else
         if (cscope_currentclass->objcinfo) {
-#endif
 #endif
             for (list = arguments; list; list = list->next) {
                 if (list->object->name == self_name_node) {
@@ -3072,6 +3348,7 @@ Object* CClass_ThisSelfObject(void) {
             }
             CError_Error(ERR_ILLEGAL_USE_SELF);
         } else {
+#endif
             if (cscope_is_member_func) {
                 for (list = arguments; list; list = list->next) {
                     if (list->object->name == this_name_node) {
@@ -3080,7 +3357,9 @@ Object* CClass_ThisSelfObject(void) {
                 }
             }
             CError_Error(ERR_ILLEGAL_USE_THIS);
+#if !MWCCPSP
         }
+#endif
     }
 
     CError_Error(copts.cplusplus ? ERR_ILLEGAL_USE_THIS : ERR_ILLEGAL_USE_SELF);
@@ -3099,10 +3378,21 @@ ENode* CClass_CreateThisSelfExpr(void) {
         return NULL;
     }
 
-    expr = create_objectrefnode(object);
-    expr->rtype = CDecl_NewPointerType(TYPE(cscope_currentclass));
-    expr = makemonadicnode(expr, EINDIRECT);
-    expr->data.monadic->rtype = CDecl_NewPointerType(expr->rtype);
+#if MWCCPSP
+    if (CTemplTool_IsTemplateArgumentDependentType(TYPE(cscope_currentclass))) {
+        CError_ASSERT(2951, object->datatype == DLOCAL);
+        expr = CExpr_NewTemplDepENode(TDE_LOCAL);
+        expr->data.templdep.u.obj = object;
+        object->flags |= OBJECT_USED;
+    } else {
+#endif
+        expr = create_objectrefnode(object);
+        expr->rtype = CDecl_NewPointerType(TYPE(cscope_currentclass));
+        expr = makemonadicnode(expr, EINDIRECT);
+        expr->data.monadic->rtype = CDecl_NewPointerType(expr->rtype);
+#if MWCCPSP
+    }
+#endif
 
     return expr;
 }
@@ -3405,12 +3695,7 @@ static Type* CClass_PointerTypeCopy(Type* type) {
     TypeMemberPointer* mcopy;
 
     switch (type->type) {
-        case TYPEPOINTER:
 #if MWCCPSP
-            copy = galloc(sizeof(TypePointer));
-            *copy = *TYPE_POINTER(type);
-            copy->target = CClass_PointerTypeCopy(copy->target);
-            return TYPE(copy);
         case TYPEARRAY: {
             // 3.0.1 array types are bigger (the element count)
             TypeArray301* acopy = galloc(sizeof(TypeArray301));
@@ -3418,7 +3703,13 @@ static Type* CClass_PointerTypeCopy(Type* type) {
             acopy->target = CClass_PointerTypeCopy(acopy->target);
             return TYPE(acopy);
         }
+        case TYPEPOINTER:
+            copy = galloc(sizeof(TypePointer));
+            *copy = *TYPE_POINTER(type);
+            copy->target = CClass_PointerTypeCopy(copy->target);
+            return TYPE(copy);
 #else
+            case TYPEPOINTER:
             case TYPEARRAY:
                 copy = galloc(sizeof(TypePointer));
                 *copy = *TYPE_POINTER(type);

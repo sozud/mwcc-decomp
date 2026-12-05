@@ -7,6 +7,7 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/objects.h"
 #include "psp/BE.h"
+#include "psp/DeadCodeElimination.h"
 
 extern void gather_alias_info(void); // 0x481370
 extern void BE_DumpPCode(char* name, char* title); // pcode listing (empty in release)
@@ -27,7 +28,6 @@ extern void func_00545080(Object* func, int unk); // propagatecopyinstructions
 extern void func_0053C140(int unk);
 extern int func_00545DA0(void); // memory store/load optimization
 extern void func_0053BF00(int unk);
-extern void func_004B35D0(Object* func);
 extern void func_004B3650(void);
 #if MWCCPS2
 extern void pipeline1(Object* func); // b210: R5900 pipeline pass (pipeline1.c, 0x556230)
@@ -57,6 +57,42 @@ extern SInt32 data_00624BA0;
         } \
     } while (0)
 #endif
+
+static void GlobalOptimize4(Object* func);
+static void GlobalOptimize3(Object* func);
+static void GlobalOptimize2(Object* func);
+
+// 0x4AF700
+void func_004AF700(Object* func) {
+#if MWCCPS2
+    char* name;
+
+    if (copts.optimizationlevel == 1) {
+        name = CMangler_GetLinkName(func)->name;
+        if (copts.peephole) {
+            gather_alias_info();
+            func_004AFBE0(func);
+            LISTING(name, "After peephole");
+        }
+#else
+    HashNameNode* name;
+
+    if (copts.optimizationlevel == 1) {
+        name = CMangler_GetLinkName(func);
+        if (copts.peephole) {
+            gather_alias_info();
+            func_004AFBE0(func);
+            LISTING(name->name, "After peephole");
+        }
+#endif
+    } else if (copts.optimizationlevel == 2 || (data_00624BA0 && copts.optimizationlevel > 2)) {
+        GlobalOptimize2(func);
+    } else if (copts.optimizationlevel == 3) {
+        GlobalOptimize3(func);
+    } else if (copts.optimizationlevel == 4) {
+        GlobalOptimize4(func);
+    }
+}
 
 // 0x4AF7A0 (level 4)
 static void GlobalOptimize4(Object* func) {
@@ -158,44 +194,13 @@ static void GlobalOptimize2(Object* func) {
     PIPELINE1(func, name);
 }
 
-// 0x4AF700
-void func_004AF700(Object* func) {
-#if MWCCPS2
-    char* name;
-
-    if (copts.optimizationlevel == 1) {
-        name = CMangler_GetLinkName(func)->name;
-        if (copts.peephole) {
-            gather_alias_info();
-            func_004AFBE0(func);
-            LISTING(name, "After peephole");
-        }
-#else
-    HashNameNode* name;
-
-    if (copts.optimizationlevel == 1) {
-        name = CMangler_GetLinkName(func);
-        if (copts.peephole) {
-            gather_alias_info();
-            func_004AFBE0(func);
-            LISTING(name->name, "After peephole");
-        }
-#endif
-    } else if (copts.optimizationlevel == 2 || (data_00624BA0 && copts.optimizationlevel > 2)) {
-        GlobalOptimize2(func);
-    } else if (copts.optimizationlevel == 3) {
-        GlobalOptimize3(func);
-    } else if (copts.optimizationlevel == 4) {
-        GlobalOptimize4(func);
-    }
-}
-
 extern MPCodeBlock* data_00624C18; // the function's first labelled block (stays)
 
 // 0x4AFA00: a block that control can only reach by falling through from
 // the one before it (and that leaves it only that way) is appended to it,
 // as long as the result stays within 100 instructions. Unless `all`, loop
 // headers and blocks marked 1 are left alone.
+#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 void func_004AFA00(Object* func, Boolean all) {
     MPCodeBlock* block;
     MPCodeBlock* next;
@@ -222,37 +227,24 @@ void func_004AFA00(Object* func, Boolean all) {
         if (block->pcodecount <= 0) {
             continue;
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         for (pc = block->first; pc && !(pc->flags & 0x108); pc = pc->next) {}
-#else
-        for (pc = block->first; pc && !(pc->flags & 0x108); pc = pc->next) {}
-#endif
         if (pc) {
             continue;
         }
         pc = block->last;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         if (pc && pc->op == OPC(0x39)) {
-#else
-        if (pc && pc->op == 0x39) {
-#endif
             if (pc->args[0].kind != 6 || ((MPCodeLabel*)pc->args[0].ptr)->block != next) {
                 continue;
             }
             deletepcode(pc);
         }
         pc = block->last;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         if (pc && (pc->flags & 1) && pc->op != OPC(0x39)) {
-#else
-        if (pc && (pc->flags & 1) && pc->op != 0x39) {
-#endif
             continue;
         }
 
 merge:
         link = block->successors;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         if (link->block != next ||
             !link ||
             link->next ||
@@ -261,16 +253,6 @@ merge:
             next->predecessors->from != block ||
             !next->predecessors ||
             next->predecessors->nextpred ||
-#else
-        if (link->block != next ||
-            !link ||
-            link->next ||
-            !next ||
-            !next->predecessors ||
-            next->predecessors->from != block ||
-            !next->predecessors ||
-            next->predecessors->nextpred ||
-#endif
             nextIsLoop) {
             continue;
         }
@@ -281,11 +263,7 @@ merge:
             for (pc = next->first; pc && !(pc->flags & 0x108); pc = pnext) {
                 pnext = pc->next;
                 deletepcode(pc);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
                 if (pc->op == OPC(0x39)) {
-#else
-                if (pc->op == 0x39) {
-#endif
                     if (pc->args[0].kind == 6) {
                         if (((MPCodeLabel*)pc->args[0].ptr)->block != next->next) {
                             appendpcode(block, pc);
@@ -317,3 +295,105 @@ merge:
         goto merge;
     }
 }
+#else
+void func_004AFA00(Object* func, Boolean all) {
+    SInt16 count;
+    MPBlockLink* pred;
+    MPBlockLink* succlink;
+    MPBlockLink* link;
+    MPCodeBlock* block;
+    MPCode* pc;
+    MPCodeBlock* next;
+    MPCode* moved;
+    Boolean nextIsLoop;
+    MPCodeBlock* succ;
+    MPCode* pnext;
+
+    for (block = data_00624FD0; block; block = block->next) {
+        nextIsLoop = FALSE;
+        next = block->next;
+        if (!next) {
+            break;
+        }
+        if (!all) {
+            nextIsLoop = next && !!(next->flags2E & 2);
+            if (block->flags2E & 1) {
+                continue;
+            }
+        }
+        if (block->pcodecount <= 0) {
+            continue;
+        }
+        for (pc = block->first; pc; pc = pc->next) {
+            if (pc->flags & 0x108) {
+                break;
+            }
+        }
+        if (pc) {
+            continue;
+        }
+        pc = block->last;
+        if (pc && pc->op == 0x39) {
+            if (pc->args[0].kind != 6 || ((MPCodeLabel*)pc->args[0].ptr)->block != next) {
+                continue;
+            }
+            deletepcode(pc);
+        }
+        pc = block->last;
+        if (pc && (pc->flags & 1) && pc->op != 0x39) {
+            continue;
+        }
+        for (;;) {
+            link = block->successors;
+            if (!(link->block == next &&
+                  link &&
+                  !link->next &&
+                  next &&
+                  (pred = next->predecessors) &&
+                  pred->from == block &&
+                  pred &&
+                  !pred->nextpred &&
+                  !nextIsLoop)) {
+                break;
+            }
+            count = next->pcodecount;
+            if (block->pcodecount + count > 100) {
+                break;
+            }
+            if (count > 0) {
+                for (moved = next->first; moved; moved = pnext) {
+                    pnext = moved->next;
+                    if (moved->flags & 0x108) {
+                        break;
+                    }
+                    deletepcode(moved);
+                    if (moved->op != 0x39) {
+                        appendpcode(block, moved);
+                    } else if (moved->args[0].kind != 6) {
+                        appendpcode(block, moved);
+                    } else if (((MPCodeLabel*)moved->args[0].ptr)->block != next->next) {
+                        appendpcode(block, moved);
+                    }
+                }
+            }
+            if (next->pcodecount != 0 || next == data_00624C18) {
+                break;
+            }
+            for (succlink = next->successors;; succlink = succlink->next) {
+                if (!succlink) {
+                    break;
+                }
+                succ = succlink->block;
+                linkblocks(block, succ);
+                unlinkblocks(next, succ);
+            }
+            unlinkblocks(block, next);
+            deleteblock(next);
+            next = block->next;
+            if (!all) {
+                nextIsLoop = next && !!(next->flags2E & 2);
+            }
+        }
+    }
+}
+#endif

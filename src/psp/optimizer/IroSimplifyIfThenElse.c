@@ -304,6 +304,10 @@ Boolean func_0058B9D0(IRONode* a, IRONode* b) {
 }
 
 // 0x58B8C0
+static inline Boolean IsIf(IROLinear* nd) {
+    return nd->type == IROLinearIf || nd->type == IROLinearIfNot;
+}
+
 void IRO_SimplifyIfThenElse(void) {
     IRONode* node;
     IRONode* a;
@@ -313,7 +317,7 @@ void IRO_SimplifyIfThenElse(void) {
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
         if (node->numsucc == 2 &&
-            (node->last->type == IROLinearIf || node->last->type == IROLinearIfNot) &&
+            IsIf(node->last) &&
             (a = IRO_NodeTable[node->succ[0]]) &&
             (b = IRO_NodeTable[node->succ[1]]) &&
             a->numsucc == b->numsucc &&

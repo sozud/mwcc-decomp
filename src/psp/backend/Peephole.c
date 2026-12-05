@@ -6,6 +6,7 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/objects.h"
 #include "psp/BE.h"
+#include "psp/Liveness.h"
 
 typedef struct PeepholeFunc {
     struct PeepholeFunc* next;
@@ -18,11 +19,39 @@ extern MPCode** data_005F0EF4[7]; // defining instruction, per class and registe
 extern MPCode* data_005F0EF0; // stands for "defined before the block"
 
 extern SInt16 func_004903F0(void); // the nop opcode
-extern void func_004C3460(MPCodeBlock* block);
-extern SInt32 func_004C3310(MPCode* pc);
-extern void func_004C33C0(MPCode* pc);
-extern void func_004C34A0(void);
 void func_005469C0(void); // registers the patterns (MIPS_Peephole.c)
+
+static int func_004AFD50(MPCodeBlock* block);
+#if MWCCPS2
+void func_004AFEB0(MPCodeBlock* block);
+#else
+static void func_004AFEB0(MPCodeBlock* block);
+#endif
+
+// 0x4AFBE0: the peephole pass
+void func_004AFBE0(Object* func) {
+    RegClass301 rclass;
+    int i;
+    MPCodeBlock* block;
+
+    for (rclass = 0; rclass < 7; rclass++) {
+        data_005F0EF4[rclass] = oalloc(data_00625A98[rclass] * sizeof(MPCode*));
+    }
+    data_005F0EF0 = makepcode(func_004903F0());
+    for (i = 0; i < BE_NUM_OPDEFS; i++) {
+        data_005F0F10[i] = NULL;
+    }
+    func_005469C0();
+    func_004C34A0();
+    for (block = data_00624FD0; block; block = block->next) {
+        if (!(block->flags2E & 0x180) && block->pcodecount) {
+            do {
+                func_004AFEB0(block);
+            } while (func_004AFD50(block));
+        }
+    }
+    freeoheap();
+}
 
 // 0x4AFD20
 void func_004AFD20(UInt16 op, int (*func)(MPCode* pc)) {
@@ -170,7 +199,7 @@ static void func_004AFEB0(MPCodeBlock* block) {
     for (pc = block->first; pc; pc = pc->next) {
         for (i = 0, op = pc->args; i < pc->argcount; i++, op++) {
             if (op->kind == 0 && (op->flags & 1)) {
-                MOP_SETOBJ(*op, data_005F0EF4[op->rclass][op->reg]);
+                MOP_SETOBJ(pc->args[i], data_005F0EF4[op->rclass][op->reg]);
             }
         }
         for (i = 0, op = pc->args; i < pc->argcount; i++, op++) {
@@ -193,35 +222,9 @@ void ps2_peepinit_4BBC10(void) {
 }
 #endif
 
-// 0x4AFBE0: the peephole pass
-void func_004AFBE0(Object* func) {
-    RegClass301 rclass;
-    int i;
-    MPCodeBlock* block;
-
-    for (rclass = 0; rclass < 7; rclass++) {
-        data_005F0EF4[rclass] = oalloc(data_00625A98[rclass] * sizeof(MPCode*));
-    }
-    data_005F0EF0 = makepcode(func_004903F0());
-    for (i = 0; i < BE_NUM_OPDEFS; i++) {
-        data_005F0F10[i] = NULL;
-    }
-    func_005469C0();
-    func_004C34A0();
-    for (block = data_00624FD0; block; block = block->next) {
-        if (!(block->flags2E & 0x180) && block->pcodecount) {
-            do {
-                func_004AFEB0(block);
-            } while (func_004AFD50(block));
-        }
-    }
-    freeoheap();
-}
-
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 extern void gather_alias_info(void);
 #endif
-// 0x4AFF90..0x4AFFE0: listing hooks, empty in the release build.
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 // b69 0x4A8250: the peephole pass. b69 has no global optimizer in the back
 // end, so the pass gathers the alias information itself, and it runs every
@@ -250,37 +253,4 @@ void BE_Peephole69(Object* func) {
     }
     freeoheap();
 }
-
-// 0x4AFF90..0x4AFFE0: listing hooks, empty in the release build.
-#endif
-int func_004AFF90() {
-    return 0;
-}
-
-int func_004AFFA0() {
-    return 0;
-}
-
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-void func_004AFFB0() {}
-#else
-void func_004AFFB0() {}
-#endif
-
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-void func_004AFFC0() {}
-#else
-void func_004AFFC0() {}
-#endif
-
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-void func_004AFFD0() {}
-#else
-void func_004AFFD0() {}
-#endif
-
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-void func_004AFFE0() {}
-#else
-void func_004AFFE0() {}
 #endif

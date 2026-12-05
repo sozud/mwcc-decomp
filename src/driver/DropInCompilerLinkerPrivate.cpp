@@ -3,6 +3,7 @@
 #include "driver/DropInCompilerLinker.h"
 #include "driver/Files.h"
 #if MWCCPSP
+#include "driver/PluginSpecs.h"
 #include <stdlib.h>
 #endif
 #include <string.h>
@@ -22,9 +23,6 @@ static CWCompilerLinkerContext* GetContext(CWPluginContext context) {
 }
 
 #if MWCCPSP
-SInt32 func_00424690(CWPluginContext context);
-int func_00415710(CWPluginContext context, const OSSpec* spec, void* pluginspec);
-int func_00415730(CWPluginContext context, const void* pluginspec, OSSpec* spec);
 // CWObjectData.dependencies entries: the plugin's (API 2 path) and the
 // shell's (OSSpec)
 typedef struct PluginDependencyInfo {
@@ -317,12 +315,15 @@ CW_CALLBACK CWStoreObjectData(CWPluginContext context, SInt32 whichfile, CWObjec
             shellobject.dependencies = (struct CWDependencyInfo*)deps;
             for (i = 0; i < object->dependencyCount; i++) {
                 deps[i].fileIndex = plugindeps[i].fileIndex;
-                func_00415730(cl, plugindeps[i].fileSpec, &deps[i].fileSpec);
+                func_00415730(
+                    cl,
+                    reinterpret_cast<const CWFileSpec*>(plugindeps[i].fileSpec),
+                    &deps[i].fileSpec
+                );
                 deps[i].dependencyType = plugindeps[i].dependencyType;
                 deps[i].dependencyTag = plugindeps[i].dependencyTag;
             }
         }
-        // the original reloads object->objectfile for the call
         if (context->apiVersion >= 10 && object->objectfile) {
             func_00415730(cl, object->objectfile, &objectfile);
             shellobject.objectfile = (CWFileSpec*)&objectfile;

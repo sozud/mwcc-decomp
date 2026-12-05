@@ -1368,7 +1368,7 @@ Object* CParser_FindDeallocationObject(
 #endif
 
 #if MWCCPS2
-Boolean oldstylecompatible(FuncArg* arg) {
+Boolean oldstylecompatible(const FuncArg* arg) {
     if (arg != &oldstyle && !copts.ignore_oldstyle) {
         while (arg) {
             if (arg == &elipsis) {
@@ -1395,8 +1395,9 @@ Boolean oldstylecompatible(FuncArg* arg) {
     return TRUE;
 }
 #else
-#if MWCCPSP
-Boolean oldstylecompatible(FuncArg* arg) { // 3.0.1: also used by CDecl.c
+// b52 (0x42FED0) tests for oldstyle first too: its is_arglistequal/is_arglistsame pass it oldstyle
+#if MWCCPSP || MWCC_CORE == MWCC_CORE_B52
+Boolean oldstylecompatible(const FuncArg* arg) { // 3.0.1: also used by CDecl.c
     if (arg != &oldstyle && !copts.ignore_oldstyle) {
         while (arg) {
             if (arg == &elipsis) {
@@ -1422,7 +1423,7 @@ Boolean oldstylecompatible(FuncArg* arg) { // 3.0.1: also used by CDecl.c
     return TRUE;
 }
 #else
-static Boolean oldstylecompatible(FuncArg* arg) {
+static Boolean oldstylecompatible(const FuncArg* arg) {
     if (copts.ignore_oldstyle) {
         return TRUE;
     }
@@ -1454,6 +1455,14 @@ static Boolean oldstylecompatible(FuncArg* arg) {
 #endif
 
 static Boolean is_arglistequal(FuncArg* a, FuncArg* b) {
+#if MWCCPSP || MWCC_CORE == MWCC_CORE_B52
+    if (a == &oldstyle) {
+        return oldstylecompatible(b);
+    }
+    if (b == &oldstyle) {
+        return oldstylecompatible(a);
+    }
+#else
     if (a == &oldstyle) {
         if (b == &oldstyle) {
             return TRUE;
@@ -1465,18 +1474,25 @@ static Boolean is_arglistequal(FuncArg* a, FuncArg* b) {
             return oldstylecompatible(a);
         }
     }
+#endif
 
     while (1) {
         if (a == &elipsis || b == &elipsis) {
             return TRUE;
         }
 
+#if MWCCPSP || MWCC_CORE == MWCC_CORE_B52
+        if (a == NULL) {
+            return b == NULL;
+        }
+#else
         if (!a) {
             if (!b) {
                 return TRUE;
             }
             return FALSE;
         }
+#endif
         if (!b) {
             return FALSE;
         }
@@ -1565,7 +1581,7 @@ short is_memberpointerequal(Type* a, Type* b) {
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (101)
 #endif
-short is_typeequal(Type* a, Type* b) {
+short is_typeequal(const Type* a, const Type* b) {
 restart:
     if (a->type != b->type) {
         return FALSE;
@@ -1639,7 +1655,7 @@ restart:
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (102)
 #endif
-short iscpp_typeequal(Type* a, Type* b) {
+short iscpp_typeequal(const Type* a, const Type* b) {
 restart:
     if (a->type != b->type) {
         return 0;
@@ -1845,10 +1861,18 @@ short CParser_CompareArgLists(FuncArg* a, FuncArg* b) {
     return 1;
 }
 
-Boolean is_arglistsame(FuncArg* a, FuncArg* b) {
+Boolean is_arglistsame(const FuncArg* a, const FuncArg* b) {
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-    FuncArg* b69_dead;
+    const FuncArg* b69_dead;
 #endif
+#if MWCCPSP || MWCC_CORE == MWCC_CORE_B52
+    if (a == &oldstyle) {
+        return oldstylecompatible(b);
+    }
+    if (b == &oldstyle) {
+        return oldstylecompatible(a);
+    }
+#else
     if (a == &oldstyle) {
         if (b == &oldstyle) {
             return TRUE;
@@ -1860,6 +1884,7 @@ Boolean is_arglistsame(FuncArg* a, FuncArg* b) {
             return oldstylecompatible(a);
         }
     }
+#endif
 
     while (1) {
         if (!a || !b || a == &elipsis || b == &elipsis) {
@@ -1889,7 +1914,7 @@ Boolean is_arglistsame(FuncArg* a, FuncArg* b) {
     }
 }
 
-short is_typesame(Type* a, Type* b) {
+short is_typesame(const Type* a, const Type* b) {
 restart:
     if (a->type != b->type) {
 #if MWCCPSP
@@ -2833,7 +2858,7 @@ Boolean CParser_IsConst(Type* type, UInt32 qual) {
     return (qual & Q_CONST) != 0;
 }
 
-Boolean CParser_IsVolatile(Type* type, UInt32 qual) {
+Boolean CParser_IsVolatile(const Type* type, UInt32 qual) {
     while (IS_TYPE_ARRAY(type)) {
         type = TYPE_POINTER(type)->target;
     }
@@ -2910,7 +2935,7 @@ Boolean CParser_HasInternalLinkage2(const Object* obj) {
     return FALSE;
 }
 
-Boolean CParser_IsVirtualFunction(Object* obj, TypeClass** tclass, SInt32* index) {
+Boolean CParser_IsVirtualFunction(const Object* obj, TypeClass** tclass, SInt32* index) {
     if (obj->datatype == DVFUNC) {
         *tclass = TYPE_METHOD(obj->type)->theclass;
         *index = TYPE_METHOD(obj->type)->vtbl_index;
@@ -3909,7 +3934,7 @@ static void CParser_ParseTypeOf(DeclInfo* declinfo) {
         memclrw(&subdi, sizeof(DeclInfo));
         CParser_GetDeclSpecs(&subdi, FALSE);
         scandeclarator(&subdi);
-        if (subdi.name) {
+        if (subdi.name != NULL) {
             CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
         }
 
@@ -3930,10 +3955,12 @@ static void CParser_ParseTypeOf(DeclInfo* declinfo) {
             TypeTemplDep* ttempl = CDecl_NewTemplDepType((TypeTemplDepType)TEMPLDEP_TYPEOF);
             ttempl->u.typeofexpr = CInline_CopyExpression(expr, CopyModeGlobal);
             TypedefDeclInfo(declinfo, TYPE(ttempl), 0);
-            return;
+        } else {
+            TypedefDeclInfo(declinfo, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
         }
+#else
+            TypedefDeclInfo(declinfo, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
 #endif
-        TypedefDeclInfo(declinfo, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
     }
 }
 
@@ -4821,7 +4848,7 @@ some_shared_label:
                             DeclAccessCheck* check = lalloc(sizeof(DeclAccessCheck));
                             check->next = di->unk44list;
                             check->path = pr.basePath;
-                            check->unk08 = pr.unk1C;
+                            check->unk08 = pr.memberclass;
                             check->name = pr.name;
                             check->access = pr.access;
                             di->unk44list = check;
@@ -6154,14 +6181,20 @@ void cparser(void) {
     }
 
     if ((tk = lex())) {
-        do {
+        while (TRUE) {
             CPrep_NewFileOffsetInfo(&cparser_fileoffset, NULL);
             symdecloffset = cparser_fileoffset.tokenline;
             symdecltoken = *CPrep_CurStreamElement();
 
             memclrw(&di, sizeof(DeclInfo));
             CParser_ParseDeclaration(&di);
-        } while (tk && (tk = lex()));
+            if (!tk) {
+                break;
+            }
+            if (!(tk = lex())) {
+                break;
+            }
+        }
     } else {
         if (!copts.cplusplus && copts.ANSIstrict) {
             CError_Error(ERR_UNEXPECTED_END_FILE);

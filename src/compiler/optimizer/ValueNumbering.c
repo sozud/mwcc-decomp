@@ -913,7 +913,7 @@ static void removecsesfromextendedbasicblock(MPCodeBlock* block) {
 // 0x4B2F70
 static void initializecsedatastructures(void) {
     RegValue301* rv;
-    char rclass;
+    RegClass301 rclass;
     int i;
 
     nextvaluenumber = 0;
@@ -943,7 +943,7 @@ void func_004B11D0(void) {
 #else
 void func_004B11D0(int moreAggressive) {
     MPCodeBlock* block;
-    int rclass;
+    RegClass301 rclass;
 
     moreaggressiveoptimization = moreAggressive;
 #endif

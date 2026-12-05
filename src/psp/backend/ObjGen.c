@@ -45,7 +45,6 @@ extern UInt8 data_00625E9B;
 extern GList data_005EAF88; // the finished object file
 extern ObjSymCache* data_005EAF98[0x800]; // ELF symbol per link name, by hashval
 
-extern void func_004A16E0(void);
 extern void func_00439E20(void);
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
 #if MWCC_CORE != MWCC_CORE_B52
@@ -53,17 +52,13 @@ extern void IRO_Setup(void);
 #endif
 #endif
 extern void func_00461EE0(void);
-extern void func_00463B40(void);
 extern void func_00531A60(void);
-extern HashNameNode* func_0049F6E0(Object* obj); // link name of an object
 extern void func_00530360(void);
-extern void func_004A16D0(void);
 extern void func_004B0000(void);
 extern void func_005317D0(void);
 extern void func_005303A0(GList* gl);
 extern CWMemHandle COS_DetachHandle(Handle* handle);
 extern void func_005302D0(SInt32* codesize, SInt32* idatasize, SInt32* udatasize);
-extern void func_00462860(Object* obj, void* data, SInt32 unk, SInt32 size);
 
 typedef struct ObjSectionPart {
     char* name;
@@ -172,7 +167,7 @@ void ObjGen_Setup(void) {
     data_00625E9B = 0;
     func_00461EE0();
     data_005EAF88.data = NULL;
-    func_00463B40();
+    ObjGen_InitSections();
 #if MWCCPS2 // b210/b198: cleared eight at a time
     for (i = 0; i < 0x800;) {
         SInt32 base = i;
@@ -234,7 +229,7 @@ ELFSymbol* ObjGen_GetELFSymbol(Object* obj) {
     HashNameNode* name;
     ObjSymCache* entry;
 
-    name = func_0049F6E0(obj);
+    name = CMangler_GetLinkName(obj);
     for (entry = data_005EAF98[name->hashval]; entry; entry = entry->next) {
         if (entry->name == name) {
             return entry->sym;
@@ -312,18 +307,18 @@ void ObjGen_Finish(void) {
 #endif
 #if MWCCPS2 // b210/b198: a float and a double local
             single = value->data.value;
-            func_00462860(obj, &single, 0, 4);
+            ObjGen_EmitData(obj, &single, 0, 4);
         } else {
             wide = value->data.value;
-            func_00462860(obj, &wide, 0, 8);
+            ObjGen_EmitData(obj, &wide, 0, 8);
         }
 #else
             f = value->data.value;
             buf.w[1] = *(SInt32*)&f;
-            func_00462860(obj, &buf.w[1], 0, 4);
+            ObjGen_EmitData(obj, &buf.w[1], 0, 4);
         } else {
             buf.d = value->data.value;
-            func_00462860(obj, &buf, 0, 8);
+            ObjGen_EmitData(obj, &buf, 0, 8);
         }
 #endif
     }
@@ -500,9 +495,22 @@ SInt32 ObjGen_GetObjectSection(Object* obj) {
 #define CError_B52_SHIFT (-19)
 #endif
 void ObjGen_GetObjectAddress(Object* obj, ObjAddress* addr) {
+#if MWCCPS2 && !MWCC_CORE
+    VarInfo* vi;
+#endif
     SInt32 sec;
 
     addr->gpreg = 0;
+#if MWCCPS2 && !MWCC_CORE
+    if (!obj ||
+        (obj->datatype == DDATA &&
+         (vi = obj->u.data.info) != NULL &&
+         (vi->reg || vi->unk24[2] == 5 || (vi->unk24[3] && !vi->unk24[2])))) {
+        addr->basereg = -1;
+        addr->near = 0;
+        return;
+    }
+#else
     if (!obj) {
         addr->basereg = -1;
         addr->near = 0;
@@ -535,22 +543,22 @@ void ObjGen_GetObjectAddress(Object* obj, ObjAddress* addr) {
         }
     }
 #endif
+#endif
     if (obj->datatype == DLOCAL) {
         addr->basereg = data_00625E3E;
         addr->near = 0;
         return;
     }
 
-    sec = ObjGen_GetObjectSection(obj);
-    switch (data_005ECF98[sec].mode) {
+    switch (data_005ECF98[sec = ObjGen_GetObjectSection(obj)].mode) {
+        case 1:
+            addr->basereg = 0;
+            addr->near = 1;
+            break;
         case 0:
         case 2:
             addr->basereg = 0;
             addr->near = 0;
-            break;
-        case 1:
-            addr->basereg = 0;
-            addr->near = 1;
             break;
         case 3:
             if (copts.mips_option08) {
@@ -760,7 +768,7 @@ void ObjGen_GenerateMWCats(Object* obj, SInt32 codesize) {
     SInt32 addroffset;
     char* name;
 
-    linkname = func_0049F6E0(obj)->name;
+    linkname = CMangler_GetLinkName(obj)->name;
     funcsym = ObjGen_GetELFSymbol(obj);
     section = ELF_NewSection(".mwcats", 0xCA2A82C2, 0);
     section->shdr.sh_link = funcsym->sym.st_shndx;
@@ -938,7 +946,7 @@ void ObjGen_EmitData(Object* obj, void* data, ObjDataReloc* relocs, SInt32 size)
         }
     }
 
-    if (obj->datatype == DLOCAL || !strchr(func_0049F6E0(obj)->name, '$')) {
+    if (obj->datatype == DLOCAL || !strchr(CMangler_GetLinkName(obj)->name, '$')) {
 #if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         if (COPTS_X.mips_option132 == 1) {
 #else
@@ -948,7 +956,7 @@ void ObjGen_EmitData(Object* obj, void* data, ObjDataReloc* relocs, SInt32 size)
         }
     }
 
-    linkname = func_0049F6E0(obj)->name;
+    linkname = CMangler_GetLinkName(obj)->name;
     ObjGen_GetObjectAddress(obj, &objaddr);
     if (objaddr.basereg == 23) {
         kind = 2;
@@ -1126,7 +1134,7 @@ void ObjGen_EmitCode(Object* obj, void* code, SInt32 size, ObjCodeReloc* relocs)
         func_00531D90(obj, bind != 0, elfsym, savedsize);
     }
 
-    linkname = func_0049F6E0(obj)->name;
+    linkname = CMangler_GetLinkName(obj)->name;
     ObjGen_GetObjectAddress(obj, &objaddr);
     if (objaddr.basereg == 23) {
         kind = 2;

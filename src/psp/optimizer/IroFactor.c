@@ -106,7 +106,7 @@ static inline void* FindItem(FactorCons* list, void* x) {
     return NULL;
 }
 
-static IROLinear* NewDiadic(ENodeType op, IROLinear* left, IROLinear* right) {
+static inline IROLinear* NewDiadic(ENodeType op, IROLinear* left, IROLinear* right) {
     IROLinear* nd = IRO_NewLinear(IROLinearOp2Arg);
     nd->index = ++IRO_NumLinear;
     nd->nodetype = op;
@@ -228,12 +228,13 @@ Boolean func_0056C090(FactorTerm* term, IROLinear* expr, IROList* list) {
             a = list->tail;
             IRO_DuplicateExpr(right, list);
             b = list->tail;
-        } else {
-            IRO_DuplicateExpr(left, list);
-            a = list->tail;
-            func_0056C090(term, right, list);
-            b = list->tail;
+            IRO_AddToList(NewDiadic(EMUL, a, b), list);
+            return 1;
         }
+        IRO_DuplicateExpr(left, list);
+        a = list->tail;
+        func_0056C090(term, right, list);
+        b = list->tail;
         IRO_AddToList(NewDiadic(EMUL, a, b), list);
         return 1;
     }

@@ -410,7 +410,11 @@ static void CError_BufferAppendFuncArgs(CErrorBuffer* eb, TypeFunc* tfunc, Boole
 
     qual = 0;
     CError_BufferAppendChar(eb, '(');
+#if MWCCPSP
+    if ((arg = tfunc->args) != NULL) {
+#else
     if ((arg = tfunc->args)) {
+#endif
         if (isMethod) {
             qual = arg->qual;
             arg = arg->next;
@@ -1602,10 +1606,12 @@ void CError_QualifierCheck(UInt32 qual) {
             CError_Error(ERR_ILLEGAL_USE, "virtual");
             anything = TRUE;
         }
+#if !MWCCPSP
         if (qual & Q_FRIEND) {
             CError_Error(ERR_ILLEGAL_USE, "friend");
             anything = TRUE;
         }
+#endif
         if (qual & Q_IN) {
             CError_Error(ERR_ILLEGAL_USE, "in");
             anything = TRUE;

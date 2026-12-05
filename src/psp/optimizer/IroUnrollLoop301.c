@@ -23,6 +23,7 @@
 #include "compiler/CParser.h"
 #include "compiler/enode.h"
 #include "compiler/IroDump.h"
+#include "compiler/IroEval.h"
 #include "compiler/IroFlowgraph.h"
 #include "compiler/IroLinearForm.h"
 #include "compiler/IroLoop301.h"
@@ -37,23 +38,13 @@
 #define UNROLL_FILE "IroUnrollLoop.c"
 
 // IroLoop.c (3.0.1)
-extern IRONaturalLoop* IRO_FindLoopHeaders301(void); // FindLoopHeaders, 0x589B20
-extern void IRO_AddLoopPreds(IRONode* fnode, BitVector* bv);
-extern IROLinear* func_00588A10(
-    IRONaturalLoop* loop, IROLoopInd301* ind
-); // the induction's start value
-extern void func_00589A80(IRONaturalLoop* loops); // free the loop records
 extern Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds); // trip count
 extern void func_00588880(IROLinear* nd, Boolean isFirst, void* arg);
 // IroUtil.c / IroType.c / others (3.0.1)
 extern void func_005530D0(IROLinear* linear, IROWalkTreeArgFunc func, void* arg);
-extern Boolean func_00555C60(IROLinear* nd); // an int or float constant
 extern Boolean func_00555B60(IROLinear* linear, int* powvalue); // 2^n constant
-extern Type* func_0055A650(Type* type); // the integer type for a pointer type
 extern Type* func_0055A660(void); // the pointer-difference type
 extern IROLinear* func_00552790(Object* obj); // *&obj
-extern void func_0058C530(IROLinear* nd); // IroEval.c
-extern IROLinear* func_00554440(CLabel* label, IROLinear* start);
 extern Statement* IRO_PreLinearize301(Statement* stmt);
 extern CInt64 cint64_negone;
 
@@ -174,33 +165,6 @@ inline
     return ass->u.diadic.left;
 }
 
-// IroLoop.c's ComputeLoopBody (0x589940, static there): the nodes of the loop
-static void ComputeLoopBody(IRONaturalLoop* loop) {
-    IRONode* header;
-    IRONode* pred;
-    BitVector* bv;
-    UInt16 i;
-
-    if (loop->nodes) {
-        IRO_free(loop->nodes);
-        loop->nodes = NULL;
-    }
-    header = loop->header;
-    Bv_AllocVector(&bv, IRO_NumNodes + 1);
-    Bv_Clear(bv);
-    Bv_SetBit(header->index, bv);
-    for (i = 0; i < header->numpred; i++) {
-        pred = IRO_NodeTable[header->pred[i]];
-        if (Bv_IsBitSet(header->index, pred->dom)) {
-            Bv_SetBit(pred->index, bv);
-            if (pred != header) {
-                IRO_AddLoopPreds(pred, bv);
-            }
-        }
-    }
-    loop->nodes = bv;
-}
-
 // 0x561280
 void IRO_LoopUnroller(void) {
     IRONaturalLoop* loops;
@@ -294,15 +258,20 @@ __declspec(noinline) // b210 calls it (func_0055D090)
 #define CError_B119_SHIFT -6 // b119 asserts
 IROLinear* func_005888B0(IRONaturalLoop* loop) {
     IROLinear* cond = loop->cond;
+    IROLinear* nd;
 
     if (cond->type == IROLinearOp2Arg) {
-        return (loop->flags & LP301_INDUCTION_AT_LEFT) ? cond->u.diadic.left : cond->u.diadic.right;
+        if (loop->flags & LP301_INDUCTION_AT_LEFT) {
+            nd = cond->u.diadic.left;
+        } else {
+            nd = cond->u.diadic.right;
+        }
+    } else if (cond->type == IROLinearOp1Arg) {
+        nd = cond->u.monadic;
+    } else {
+        CError_Internal("IroLoop.c", CError_B145_LINE(0x870));
     }
-    if (cond->type == IROLinearOp1Arg) {
-        return cond->u.monadic;
-    }
-    CError_Internal("IroLoop.c", CError_B145_LINE(0x870));
-    return NULL;
+    return nd;
 }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
@@ -1728,7 +1697,7 @@ void func_0055F1B0(IRONaturalLoop* loop, CInt64 factor, UnrollWhilePattern* pat)
     pre = loop->preheader;
     ind = loop->induction;
     preLbl = pre->last->u.label.label;
-    target = func_00554440(preLbl, pre->last);
+    target = IRO_FindLabelNode(preLbl, pre->last);
 
     // the test, copied before the loop: exit when it fails
     IRO_InitList(&list);
@@ -2397,7 +2366,7 @@ Boolean func_00560840(IRONaturalLoop* loop, CInt64* factor, UnrollWhilePattern* 
     }
     upd = ind->nd;
     if (upd->type == IROLinearOp2Arg) {
-        if (!(upd->nodetype == EADDASS && func_00555C60(upd->u.diadic.right))) {
+        if (!(upd->nodetype == EADDASS && IRO_IsConstant(upd->u.diadic.right))) {
             if (ind->nd->nodetype != EASS) {
                 IRO_Dump(
                     "IsWhileLoopUnrollable: No because induction assignment doesn't match pattern\n"
@@ -2407,7 +2376,7 @@ Boolean func_00560840(IRONaturalLoop* loop, CInt64* factor, UnrollWhilePattern* 
             right = ind->nd->u.diadic.right;
             if (!(right->type == IROLinearOp2Arg &&
                   right->nodetype == EADD &&
-                  func_00555C60(right->u.diadic.right))) {
+                  IRO_IsConstant(right->u.diadic.right))) {
                 IRO_Dump(
                     "IsWhileLoopUnrollable: No because induction EASS doesn't match pattern\n"
                 );
@@ -2507,7 +2476,7 @@ Boolean func_00560C50(
             pat->index = add->u.diadic.right;
             if (pat->index->type == IROLinearOp2Arg &&
                 pat->index->nodetype == ESHL &&
-                func_00555C60(pat->index->u.diadic.right)) {
+                IRO_IsConstant(pat->index->u.diadic.right)) {
                 pat->indexShift = pat->index->u.diadic.right->u.node->data.intval;
                 idx = pat->index->u.diadic.left;
             } else {
@@ -2529,7 +2498,7 @@ Boolean func_00560C50(
                 }
                 if (!(pat->bit->type == IROLinearOp2Arg &&
                       pat->bit->nodetype == ESHL &&
-                      func_00555C60(pat->bit->u.diadic.left))) {
+                      IRO_IsConstant(pat->bit->u.diadic.left))) {
                     return FALSE;
                 }
             } else if (value->type == IROLinearOp2Arg &&
@@ -2537,7 +2506,7 @@ Boolean func_00560C50(
                        nd->type == IROLinearOp2Arg &&
                        (nd->nodetype == EXORASS || nd->nodetype == EORASS)) {
                 pat->bit = value;
-                if (!func_00555C60(pat->bit->u.diadic.left)) {
+                if (!IRO_IsConstant(pat->bit->u.diadic.left)) {
                     return FALSE;
                 }
             } else if (value->type == IROLinearOp1Arg &&
@@ -2547,7 +2516,7 @@ Boolean func_00560C50(
                 pat->bit = value->u.monadic;
                 if (!(pat->bit->type == IROLinearOp2Arg &&
                       pat->bit->nodetype == ESHL &&
-                      func_00555C60(pat->bit->u.diadic.left))) {
+                      IRO_IsConstant(pat->bit->u.diadic.left))) {
                     return FALSE;
                 }
             } else {
@@ -2571,7 +2540,7 @@ Boolean func_00560C50(
             }
             shift = idx->u.diadic.right;
             maskNd = amount->u.diadic.right;
-            if (!func_00555C60(shift) || !func_00555C60(maskNd)) {
+            if (!IRO_IsConstant(shift) || !IRO_IsConstant(maskNd)) {
                 return FALSE;
             }
             wordBits = CInt64_Shl(cint64_one, shift->u.node->data.intval);

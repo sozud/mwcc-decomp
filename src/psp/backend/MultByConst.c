@@ -121,7 +121,7 @@ __declspec(noinline) // b210 MultiplyByConstant calls it
     MultEntry* one;
     MultEntry* neg;
 #if MWCCPS2
-    UInt32 i; // b210 compares unsigned (jb)
+    unsigned int i; // b210 compares unsigned (jb)
 #else
     int i;
 #endif

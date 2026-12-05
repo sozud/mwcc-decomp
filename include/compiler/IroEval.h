@@ -16,8 +16,15 @@ extern void IRO_TruncateValueToType(CInt64* val, Type* type);
 extern void IRO_TruncateBitfieldValueToType(CInt64* val, Type* type, TypeBitfield* bitfieldType);
 extern void IRO_ConstantFolding(void);
 extern Boolean IRO_EvaluateConditionals(void);
+#if MWCCPSP
+extern Boolean IRO_SimplifyConditionals(void);
+#else
 extern int IRO_SimplifyConditionals(void);
+#endif
 extern Boolean IRO_EvaluateDefinitePointers(Object* func);
+#if MWCCPSP
+extern void func_0058C530(IROLinear* nd);
+#endif
 
 #ifdef __cplusplus
 }

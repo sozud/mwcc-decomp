@@ -498,7 +498,6 @@ static IROLinear* IRO_AddTypeConversion(IROLinear* node, Type* type, IROList* li
 // promotions come from 0x55A620/0x55A650, the casts from
 // IRO_MakeTypeConversion, and a folded constant is truncated to its type.
 extern Type* func_0055A620(Type* type); // integral promotion
-extern Type* func_0055A650(Type* type); // the integer type for a pointer type
 extern IROLinear* IRO_MakeTypeConversion(IROLinear* linear, Type* type, IROList* list);
 
 void UpdateUse(IROLinear* linear, CInt64 val, Type* type) {

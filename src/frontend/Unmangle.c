@@ -75,6 +75,9 @@ static const char* Unmangle_TemplateParams(jmp_buf errorbuf, UnmangleBuffer* ub,
                 }
                 break;
 
+#if MWCCPSP && !MWCC_CORE
+            case '-':
+#endif
             case '0':
             case '1':
             case '2':
