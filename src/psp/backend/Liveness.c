@@ -2,6 +2,7 @@
 #include "compiler/common.h"
 #include "compiler/BitVectors.h"
 #include "psp/BE.h"
+#include "psp/Liveness.h"
 #include "compiler/CParser.h"
 
 // mwccpsp 3.0.1 register liveness (0x4C3190..; the original unit name is not
@@ -77,7 +78,7 @@ void func_004C3460(MPCodeBlock* block) {
 
 // Is pc dead? (no side effects, no live result; only when optimizing)
 SInt32 func_004C3310(MPCode* pc) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     MOperand* op;
     SInt32 k;
 #else
@@ -88,13 +89,13 @@ SInt32 func_004C3310(MPCode* pc) {
     if (pc->flags & 0x14098D) {
         return 0;
     }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (pc->block->flags2E & 3) {
         return 0;
     }
 #endif
     for (k = pc->argcount, op = pc->args; k--; op++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (op->kind == 0 &&
             (op->flags & 2) &&
             bitvectorgetbit(op->reg, data_0062541C[op->rclass].current)) {
@@ -106,20 +107,20 @@ SInt32 func_004C3310(MPCode* pc) {
             return 0;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x4BB5C8): dead at any optimization level, -O0 included
 #else
     if (copts.optimizationlevel > 0) {
 #endif
     return 1;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 }
 return 0;
 #endif
 }
 
 // Step the live sets backwards over pc: kill its results, add its operands.
-#if MWCCPS2 && !MWCC_CORE && !MWCCPSP_NATIVE
+#if MWCC_PS2_SHARED && !MWCC_OLD && !MWCCPSP_NATIVE
 // mwccps2 (b198 update_live_registers, b210): the bit operations written out, the class
 // as a signed byte (the PS2 b198 decompilation's); the set relies on x86 masking the
 // shift count, so the native keeps the bitvector helpers
@@ -202,7 +203,7 @@ void func_004C37C0(char rclass) {
             } else {
                 for (k = 0; k < data_00603F88->count; k++) {
                     if (rclass == data_00603F88->entries[k].rclass) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         bitvectorsetbit(
                             data_00603F88->entries[k].reg,
                             data_0062541C[rclass].blocks[block->number].liveout
@@ -246,8 +247,8 @@ void func_004C3650(void) {
     MPCodeBlock* block;
     MPCode* pc;
     MPBlockLink* s;
-    UInt32 i;
     SInt32 changed;
+    UInt32 i;
     SInt32 v;
     SInt32 live;
 
@@ -267,23 +268,24 @@ void func_004C3650(void) {
 
     do {
         changed = 0;
-        for (i = data_00624D40; i;) {
+        i = data_00624D40;
+        while (i) {
             i--;
             block = data_00625418[i];
-            if (!block) {
-                continue;
-            }
-            bi = &info[block->number];
-            if ((s = block->successors)) {
-                bi->out = info[s->block->number].in;
-                for (s = s->next; s; s = s->next) {
-                    bi->out |= info[s->block->number].in;
+            if (block) {
+                bi = &info[block->number];
+                s = block->successors;
+                if (s) {
+                    bi->out = info[s->block->number].in;
+                    for (s = s->next; s; s = s->next) {
+                        bi->out |= info[s->block->number].in;
+                    }
                 }
-            }
-            v = ((bi->kill == 0) & bi->out) | bi->gen;
-            if (v != bi->in) {
-                bi->in = v;
-                changed = 1;
+                v = ((bi->kill == 0) & bi->out) | bi->gen;
+                if (v != bi->in) {
+                    bi->in = v;
+                    changed = 1;
+                }
             }
         }
     } while (changed);
@@ -373,6 +375,10 @@ void func_004C3190(char rclass) {
     }
     func_004C37C0(rclass);
     func_004C3650();
+}
+
+void func_004C3B00(void* value) {
+    data_00603F88 = value;
 }
 
 // computedepthfirstordering (0x46F750) is in PCode.c.

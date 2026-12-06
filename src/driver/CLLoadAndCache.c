@@ -1,5 +1,8 @@
 #include "driver/CLLoadAndCache.h"
 #include "driver/CLIncludeFileCache.h"
+#if MWCC_ARM
+#include "driver/CLPlugins.h"
+#endif
 #include "driver/MacFileTypes.h"
 #include "driver/Memory.h"
 #include "driver/MemUtils.h"
@@ -39,7 +42,12 @@ short FixTextHandle(OSHandle* txt) {
     return 0;
 }
 
+#if MWCC_ARM
+// b137 (0x4749D0): the compiler plugin, whose drop-in flag 0x80 keeps the line ends as they are
+int LoadAndCacheFile(Plugin* plugin, OSSpec* spec, OSHandle** texthandle, Boolean* precomp) {
+#else
 int LoadAndCacheFile(OSSpec* spec, OSHandle** texthandle, Boolean* precomp) {
+#endif
     OSHandle* h;
     char* ptr;
     int err;
@@ -82,7 +90,11 @@ int LoadAndCacheFile(OSSpec* spec, OSHandle** texthandle, Boolean* precomp) {
     ptr[ltxtlen] = 0;
     OS_UnlockHandle(h);
 
+#if MWCC_ARM
+    if (!*precomp && !(Plugin_GetDropInFlags(plugin)->dropinflags & 0x80)) {
+#else
     if (!*precomp) {
+#endif
         FixTextHandle(h);
     }
 

@@ -30,7 +30,7 @@ extern void IRO_ComputeDom(void);
 // --- IroUtil.c ------------------------------------------------------------
 
 // 0x552E90: the expression a statement linear holds
-#if !MWCCPS2 // mwccps2 has it in IroUtil.c
+#if PSP_BEFORE(PSP_SHARED_FIRST) // mwccps2 has it in IroUtil.c
 IROLinear* func_00552E90(IROLinear* nd) {
     switch (nd->type) {
         case IROLinearOperand:
@@ -128,23 +128,36 @@ Boolean func_00555550(IROLinear* a, IROLinear* b, int depth) {
 
 // 0x5551B0
 Boolean func_005551B0(IROLinear* a, IROLinear* b, int depth) {
+#if MWCC_ARM
+    UInt32 mask;
+#else
     UInt16 mask;
+#endif
     ENode* na;
     ENode* nb;
     int i;
     int argc;
     Boolean same;
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 masks the same flags for casts
+#if PS2_BEFORE(198) // b145 masks the same flags for casts
     mask = 0xFDFF;
 #else
     if (a->type == IROLinearOp1Arg &&
         b->type == IROLinearOp1Arg &&
         a->nodetype == ETYPCON &&
         b->nodetype == ETYPCON) {
+#if MWCC_ARM
+        // b137 0x5198B8: flags 0x1800 never count, and a cast's conversion mark is 8
+        mask = 0xFFFFE7F7;
+#else
         mask = 0xFD7F;
+#endif
     } else {
+#if MWCC_ARM
+        mask = 0xFFFFE7FF;
+#else
         mask = 0xFDFF;
+#endif
     }
 #endif
     if (a->type != b->type ||
@@ -304,6 +317,10 @@ Boolean func_0058B9D0(IRONode* a, IRONode* b) {
 }
 
 // 0x58B8C0
+static inline Boolean IsIf(IROLinear* nd) {
+    return nd->type == IROLinearIf || nd->type == IROLinearIfNot;
+}
+
 void IRO_SimplifyIfThenElse(void) {
     IRONode* node;
     IRONode* a;
@@ -313,7 +330,7 @@ void IRO_SimplifyIfThenElse(void) {
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
         if (node->numsucc == 2 &&
-            (node->last->type == IROLinearIf || node->last->type == IROLinearIfNot) &&
+            IsIf(node->last) &&
             (a = IRO_NodeTable[node->succ[0]]) &&
             (b = IRO_NodeTable[node->succ[1]]) &&
             a->numsucc == b->numsucc &&

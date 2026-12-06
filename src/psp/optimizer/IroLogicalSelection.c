@@ -33,14 +33,19 @@ typedef Boolean (*ENodeWalkFunc)(ENode** ep, int phase, void* arg);
 
 // --- IroUtil.c ------------------------------------------------------------
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #line 38 "IroUtil.c" // b210 names these in its asserts
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroUtil.c"
+#endif
 #endif
 // 0x54F380: visit the tree at *ep; phase 1 before a node's operands (a FALSE
 // return skips them), phase 2 after, as flags asks
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -58 // b145 asserts
-#if !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST)
 #line 39 "IroUtil.c"
 #endif
 #undef CError_B119_SHIFT
@@ -130,6 +135,13 @@ void func_0054F380(ENode** ep, ENodeWalkFunc func, int flags, void* arg) {
                 func_0054F380(&list->node, func, flags, arg);
             }
             break;
+#if MWCC_ARM
+        case EINFO: // b137 (0x51E3AD)
+            if (expr->data.info.expr) {
+                func_0054F380(&expr->data.info.expr, func, flags, arg);
+            }
+            break;
+#endif
         case EINTCONST:
         case EFLOATCONST:
         case ESTRINGCONST:
@@ -151,7 +163,7 @@ void func_0054F380(ENode** ep, ENodeWalkFunc func, int flags, void* arg) {
 #define CError_B119_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
-#if !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST)
 #line 142 "IroLogicalSelection.c"
 #endif
 
@@ -159,7 +171,8 @@ void func_0054F380(ENode** ep, ENodeWalkFunc func, int flags, void* arg) {
 #include "compiler/IroLinearForm.h"
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -32 // b145 asserts
-#if MWCCPS2 // b210/b198 (0x565140): the kinds without children listed, the rest fatal
+// b210/b198 (0x565140): the kinds without children listed, the rest fatal
+#if MWCC_PS2_SHARED
 void func_00552F00(
     IROLinear* nd, void (*func)(IROLinear* linear, Boolean isEntry, void* arg), void* arg
 ) {
@@ -270,11 +283,16 @@ void func_00552F00(
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #line 194 "IroLogicalSelection.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroLogicalSelection.c"
+#endif
 #endif
 static Boolean HasSideEffectNode(ENode** ep, int phase, void* arg) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* expr = *ep;
     Boolean* result = (Boolean*)arg;
 
@@ -307,7 +325,7 @@ found:
 }
 
 // 0x54F2F0: does the tree assign, call or read a volatile
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0056D580)
 #endif
 Boolean func_0054F2F0(ENode* expr) {
@@ -322,12 +340,19 @@ Boolean func_0054F2F0(ENode* expr) {
 // 0x54F500: are two trees the same expression. As in 3.0.1, a ?: matches
 // when any of its operands does, and a floating-point zero matches nothing.
 Boolean func_0054F500(ENode* a, ENode* b) {
+#if MWCC_ARM
+    UInt32 mask;
+#else
     UInt16 mask;
+#endif
     ENodeList* la;
     ENodeList* lb;
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 masks the same flags for casts
+#if PS2_BEFORE(198) // b145 masks the same flags for casts
     mask = 0xFDFF;
+#elif MWCC_ARM
+    // b137 0x51E08A: flags 0x1800 never count, and a cast's conversion mark is 8
+    mask = (a->type == ETYPCON && b->type == ETYPCON) ? 0xFFFFE7F7 : 0xFFFFE7FF;
 #else
     mask = (a->type == ETYPCON && b->type == ETYPCON) ? 0xFD7F : 0xFDFF;
 #endif
@@ -404,6 +429,18 @@ Boolean func_0054F500(ENode* a, ENode* b) {
                        a->data.nullcheck.nullcheckexpr, b->data.nullcheck.nullcheckexpr
                    ) &&
                 func_0054F500(a->data.nullcheck.condexpr, b->data.nullcheck.condexpr);
+#if MWCC_ARM
+        case EINFO: // b137 (0x51E1AE)
+            if (a->data.info.kind != b->data.info.kind) {
+                return FALSE;
+            }
+            if (a->data.info.expr == b->data.info.expr) {
+                return TRUE;
+            }
+            return a->data.info.expr &&
+                b->data.info.expr &&
+                func_0054F500(a->data.info.expr, b->data.info.expr);
+#endif
         case EINTCONST:
             return CInt64_Equal(a->data.intval, b->data.intval);
         case EFLOATCONST:
@@ -447,7 +484,7 @@ static Boolean CopyNode(ENode** ep, int phase, void* arg) {
     ENode* copy;
     UInt8 type;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (phase & 1) {
         type = (*ep)->type;
         copy = lalloc(sizeof(ENode));
@@ -472,8 +509,11 @@ static Boolean CopyNode(ENode** ep, int phase, void* arg) {
 }
 
 // 0x552810: a copy of the tree (argument lists are shared)
+#if MWCC_PS2_SHARED
+__declspec(noinline) // b210 calls it (func_0056D720, func_0056D990)
+#endif
 ENode* func_00552810(ENode* expr) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* copy = expr;
 
     func_0054F380(&copy, CopyNode, 1, NULL);
@@ -485,7 +525,7 @@ ENode* func_00552810(ENode* expr) {
 }
 
 // 0x555B30: an integer constant of an integral type
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0056DF60)
 #endif
 Boolean func_00555B30(ENode* expr) {
@@ -502,35 +542,42 @@ Boolean func_00555B30(ENode* expr) {
 
 // --- IroType.c ------------------------------------------------------------
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #line 409 "IroType.c" // b210 names these in its asserts
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroType.c"
+#endif
 #endif
 // 0x55CA90: the unsigned type of the same size, from the type's own size up
-Type* func_0055CA90(Type* type) {
-    if (!(type->type == TYPEENUM ||
-          type->type == TYPEPOINTER ||
+Type* IRO_UnsignedType(Type* type) {
+    TypeIntegral* t = TYPE_INTEGRAL(type);
+
+    if (!(t->type == TYPEENUM ||
+          t->type == TYPEPOINTER ||
           (type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < IT_17))) {
 fail:
         CError_FATAL(245);
         return NULL;
     }
-    if (type == TYPE(&stbool) ||
-        type == TYPE(&stwchar) ||
-        type == TYPE(&stchar) ||
-        type == TYPE(&stsignedchar) ||
-        type == TYPE(&stunsignedchar)) {
+    if (t == &stbool ||
+        t == &stwchar ||
+        t == &stchar ||
+        t == &stsignedchar ||
+        t == &stunsignedchar) {
         goto from_char;
     }
-    if (type == TYPE(&stsignedshort) || type == TYPE(&stunsignedshort)) {
+    if (t == &stsignedshort || t == &stunsignedshort) {
         goto from_short;
     }
-    if (type == TYPE(&stsignedint) || type == TYPE(&stunsignedint)) {
+    if (t == &stsignedint || t == &stunsignedint) {
         goto from_int;
     }
-    if (type == TYPE(&stsignedlong) || type == TYPE(&stunsignedlong)) {
+    if (t == &stsignedlong || t == &stunsignedlong) {
         goto from_long;
     }
-    if (type == TYPE(&stsignedlonglong) || type == TYPE(&stunsignedlonglong)) {
+    if (t == &stsignedlonglong || t == &stunsignedlonglong) {
         goto from_longlong;
     }
 from_char:
@@ -557,31 +604,33 @@ from_longlong:
 }
 
 // 0x55C980: the signed type of the same size, from the type's own size up
-Type* func_0055C980(Type* type) {
-    if (!(type->type == TYPEENUM ||
-          type->type == TYPEPOINTER ||
+Type* IRO_SignedType(Type* type) {
+    TypeIntegral* t = TYPE_INTEGRAL(type);
+
+    if (!(t->type == TYPEENUM ||
+          t->type == TYPEPOINTER ||
           (type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < IT_17))) {
 fail:
         CError_FATAL(305);
         return NULL;
     }
-    if (type == TYPE(&stbool) ||
-        type == TYPE(&stwchar) ||
-        type == TYPE(&stchar) ||
-        type == TYPE(&stsignedchar) ||
-        type == TYPE(&stunsignedchar)) {
+    if (t == &stbool ||
+        t == &stwchar ||
+        t == &stchar ||
+        t == &stsignedchar ||
+        t == &stunsignedchar) {
         goto from_char;
     }
-    if (type == TYPE(&stsignedshort) || type == TYPE(&stunsignedshort)) {
+    if (t == &stsignedshort || t == &stunsignedshort) {
         goto from_short;
     }
-    if (type == TYPE(&stsignedint) || type == TYPE(&stunsignedint)) {
+    if (t == &stsignedint || t == &stunsignedint) {
         goto from_int;
     }
-    if (type == TYPE(&stsignedlong) || type == TYPE(&stunsignedlong)) {
+    if (t == &stsignedlong || t == &stunsignedlong) {
         goto from_long;
     }
-    if (type == TYPE(&stsignedlonglong) || type == TYPE(&stunsignedlonglong)) {
+    if (t == &stsignedlonglong || t == &stunsignedlonglong) {
         goto from_longlong;
     }
 from_char:
@@ -607,8 +656,13 @@ from_longlong:
     goto fail;
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #line 503 "IroLogicalSelection.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroLogicalSelection.c"
+#endif
 #endif
 // 0x55A620: the integral promotion of type (an enum by its base type)
 Type* func_0055A620(Type* type) {
@@ -625,8 +679,13 @@ Type* func_0055A620(Type* type) {
 }
 
 // --- IroTransform.c -------------------------------------------------------
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #line 624 "IroTransform.c" // b210 and b198 name it in their asserts
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroTransform.c"
+#endif
 #endif
 
 typedef struct BitTestValue {
@@ -648,7 +707,7 @@ typedef struct BitTestSet {
 // 0x56DF60: is cmp (an operand of op) "expr == value" (for ||) or
 // "expr != value" (for &&); a truth test of an indirection counts as a
 // comparison with zero
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x00582D10, b210): nested tests in place of the shared compare label (the PS2 b198
 // decompilation's IsLogicalSelectionTest)
 Boolean func_0056DF60(ENode* expr, ENode* node, ENode** var, CInt64* value) {
@@ -814,7 +873,7 @@ Boolean func_0056DE70(BitTestSet* set, ENode* expr, CInt64 value) {
 #define CError_B145_SHIFT -19 // b145 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -6 // b119 asserts
-#if MWCCPS2 // b210/b198 (0x582A40): the span in a local, the body under its test
+#if MWCC_PS2_SHARED // b210/b198 (0x582A40): the span in a local, the body under its test
 void func_0056DD80(BitTestSet* set) {
     BitTestValue* first;
     BitTestValue* last;
@@ -873,7 +932,7 @@ void func_0056DD80(BitTestSet* set) {
 #define CError_B145_SHIFT 0
 
 // 0x56DCE0: how many width-bit windows the values need
-SInt32 func_0056DCE0(BitTestSet* set, SInt32 width) {
+SInt32 func_0056DCE0(BitTestSet* set, UInt32 width) {
     BitTestValue* v;
     CInt64 start;
     CInt64 diff;
@@ -901,10 +960,10 @@ SInt32 func_0056DCE0(BitTestSet* set, SInt32 width) {
 
 // 0x56DC10: IsLogicalSelectionBitTestBeneficial; *wide is set when the
 // 64-bit form is allowed and needs fewer windows
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0056D580)
 #endif
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x00582890, b210): the long long
 // width computed first (the PS2 b198 decompilation's)
 Boolean func_0056DC10(BitTestSet* set, Boolean* wide) {
@@ -972,6 +1031,10 @@ Boolean func_0056DC10(BitTestSet* set, Boolean* wide) {
 }
 #endif
 
+#if MWCC_PS2_SHARED
+extern Type* func_0055C960(void); // IroType.c: the type of a comparison
+#endif
+
 // 0x56D990: the test for the window first..last (mask: the values present,
 // bit 0 for first)
 ENode* func_0056D990(
@@ -1035,6 +1098,72 @@ ENode* func_0056D990(
 }
 
 // 0x56D720: the tests for all the windows, joined with the chain's operator
+#if MWCC_PS2_SHARED && !MWCC_OLD
+//! @matching_workaround span is assigned inside the call to keep its stack slot
+ENode* func_0056D720(BitTestSet* set, Boolean uselonglong) {
+    Type* utype;
+    SInt32 width;
+    ENode* result;
+    ENode* test;
+    SInt32 wide;
+    BitTestValue* v;
+    CInt64 last;
+    CInt64 first;
+    CInt64 bit;
+    CInt64 mask;
+    CInt64 diff;
+    CInt64 span;
+    CInt64 limit;
+
+    utype = IRO_UnsignedType(set->expr->rtype);
+    width = uselonglong ? stunsignedlonglong.size * 8 : stunsignedint.size * 8;
+    result = NULL;
+    v = set->values;
+    while (v) {
+        last = v->value;
+        first = last;
+        mask = cint64_zero;
+        while (v) {
+            diff = CInt64_Sub(v->value, first);
+            CInt64_SetLong(&limit, width);
+            if (!CInt64_LessU(diff, limit)) {
+                break;
+            }
+            last = v->value;
+            bit = CInt64_Shl(cint64_one, diff);
+            mask = CInt64_Or(mask, bit);
+            v = v->next;
+        }
+        if (CInt64_Equal(first, last)) {
+            test = makediadicnode(
+                func_00552810(set->expr),
+                IRO_NewIntConstENode(first, set->expr->rtype),
+                set->op->type == ELOR ? EEQU : ENOTEQU
+            );
+            test->rtype = func_0055C960();
+            if (v && CInt64_IsZero(&diff)) {
+                v = v->next;
+            }
+        } else {
+            if (!uselonglong) {
+                wide = 0;
+            } else {
+                CInt64 intwidth;
+
+                CInt64_SetLong(&intwidth, stunsignedint.size * 8);
+                wide = CInt64_GreaterEqualU(span = CInt64_Sub(last, first), intwidth);
+            }
+            test = func_0056D990(result, set, utype, wide, first, last, mask);
+        }
+        if (result) {
+            result = makediadicnode(result, test, set->op->type);
+        } else {
+            result = test;
+        }
+    }
+    return result;
+}
+#else
 ENode* func_0056D720(BitTestSet* set, Boolean wide) {
     Type* utype;
     SInt32 width;
@@ -1048,7 +1177,7 @@ ENode* func_0056D720(BitTestSet* set, Boolean wide) {
     CInt64 limit;
     Boolean big;
 
-    utype = func_0055CA90(set->expr->rtype);
+    utype = IRO_UnsignedType(set->expr->rtype);
     width = (wide ? stunsignedlonglong.size : stunsignedint.size) * 8;
     result = NULL;
     v = set->values;
@@ -1088,16 +1217,13 @@ ENode* func_0056D720(BitTestSet* set, Boolean wide) {
     }
     return result;
 }
-
-#if MWCCPS2
-extern Type* func_0055C960(void); // IroType.c: the type of a comparison
 #endif
 
 // 0x56D580: from op (whose right operand compares expr with value), take in
 // the comparisons of the same expression to its left; *rest is what is left
 // of the chain (NULL when all of it was taken)
 ENode* func_0056D580(ENode* op, ENode** rest, ENode* expr, CInt64 value) {
-#if MWCCPS2 // b210/b198: the set zeroed by its initializer
+#if MWCC_PS2_SHARED // b210/b198: the set zeroed by its initializer
     BitTestSet set = {0};
 #else
     BitTestSet set;
@@ -1107,7 +1233,7 @@ ENode* func_0056D580(ENode* op, ENode** rest, ENode* expr, CInt64 value) {
     ENode* test;
     Boolean wide;
 
-#if !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST)
     memset(&set, 0, sizeof(set));
 #endif
 #if MWCCPSP_NATIVE
@@ -1116,7 +1242,7 @@ ENode* func_0056D580(ENode* op, ENode** rest, ENode* expr, CInt64 value) {
     if (func_0054F2F0(expr)) {
         return op;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     set.op = op;
     set.min = set.max = value;
     set.expr = expr;
@@ -1126,7 +1252,7 @@ ENode* func_0056D580(ENode* op, ENode** rest, ENode* expr, CInt64 value) {
     set.min = set.max = value;
 #endif
     set.values = lalloc(sizeof(BitTestValue));
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     set.values->value = set.min;
 #else
     set.values->value = value;
@@ -1160,7 +1286,7 @@ ENode* func_0056D580(ENode* op, ENode** rest, ENode* expr, CInt64 value) {
     test = func_0056D720(&set, wide);
     if (*rest == node) {
         test = makediadicnode(parent->data.diadic.left, test, set.op->type);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         test->rtype = func_0055C960(); // b210 calls IroType.c's copy
         return test;
 #else
@@ -1170,8 +1296,13 @@ ENode* func_0056D580(ENode* op, ENode** rest, ENode* expr, CInt64 value) {
     return test;
 }
 
-#if MWCCPS2 // b210 builds this from IroTransform.c (its assert names it)
+#if MWCC_PS2_SHARED // b210 builds this from IroTransform.c (its assert names it)
 #line 878 "IroTransform.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroTransform.c"
+#endif
 #endif
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -19 // b145 asserts
@@ -1184,7 +1315,7 @@ static Boolean CollapseLogicalSelection(ENode** ep, int phase, void* arg) {
     if (op->flags & 2) {
         return FALSE;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((UInt8)(op->type - ELAND) > 1 || !func_0056DF60(op, op->data.diadic.right, &expr, &value)) {
         return TRUE;
     }
@@ -1209,8 +1340,13 @@ static Boolean CollapseLogicalSelection(ENode** ep, int phase, void* arg) {
 }
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #line 909 "IroLogicalSelection.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroLogicalSelection.c"
+#endif
 #endif
 
 // 0x56D490
@@ -1218,7 +1354,7 @@ static Boolean CollapseLogicalSelection(ENode** ep, int phase, void* arg) {
 #define CError_B145_SHIFT -19 // b145 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -6 // b119 asserts
-#if MWCCPS2 // b210/b198: the list walked in a local
+#if MWCC_PS2_SHARED // b210/b198: the list walked in a local
 void IRO_CollapseLogicalSelections(Statement* statements) {
     Statement* stmt;
     Statement* next;

@@ -1,5 +1,5 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_CINLINE_H
 #define COMPILER_CINLINE_H
 
@@ -97,7 +97,7 @@ struct CI_Statement {
     UInt16 value;
     SInt32 sourceoffset;
 // 2.3.3: none either (dispmap.py: dobjstack 0xC -> 0x8, u 0x10 -> 0xC)
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     HashNameNode* sourcefilepath;
 #endif
     ExceptionAction* dobjstack;
@@ -116,7 +116,7 @@ struct CI_Statement {
     } u;
 };
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 has 3.0.1's one array, arguments then locals (statements at +0x0A:
 // CInline_AddFRefList_InlineFunc)
 #else
@@ -125,11 +125,11 @@ struct CI_Statement {
 #define CI_FUNCDATA_NUMLOCALS(fd) ((fd)->numlocals)
 #endif
 struct CI_FuncData {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     short numvars;
 #endif
     short numarguments;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     CI_Var* vars;
 #else
     CI_Var* arguments;
@@ -146,7 +146,7 @@ struct CI_FuncData {
     SInt32 symdeclend;
     UInt8 can_inline;
 };
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define CI_FUNCDATA_ARGS(fd) ((fd)->vars)
 #define CI_FUNCDATA_LOCALS(fd) ((fd)->vars + (fd)->numarguments)
 #define CI_FUNCDATA_NUMLOCALS(fd) ((fd)->numvars - (fd)->numarguments)
@@ -235,11 +235,68 @@ extern void CInline_Finish(void);
 extern "C" {
 #endif
 
-#if !MWCCPSP // 3.0.1: natural alignment (CI_Action is 0x2C)
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment (CI_Action is 0x2C)
 #pragma pack(push, 2)
 #endif
 
-#if MWCCPSP
+#if PS2_SINCE(103) && PS2_BEFORE(119)
+// b103 (CMach_GetBackEndOptions 0x4760B0, 0x38 bytes): the old field by field snapshot (b52's
+// with b103's own fields from 0x33 on; can_inline at CI_FuncData +0x68), not a copy of copts
+struct CInlineBackendOptions {
+    int unknown3D; // 0x00
+    SInt16 mips_flags02; // 0x04
+    UInt8 optimizationlevel; // 0x06
+    UInt8 force_active; // 0x07
+    UInt8 unsigned_char; // 0x08
+    UInt8 interrupt; // 0x09
+    UInt8 debuglisting; // 0x0A
+    UInt8 dumpir; // 0x0B
+    UInt8 optimizesize; // 0x0C
+    UInt8 far_call; // 0x0D
+    UInt8 inline_intrinsics; // 0x0E
+    UInt8 schedule; // 0x0F
+    UInt8 tailcall; // 0x10
+    UInt8 unknown36; // 0x11
+    UInt8 commonsubs; // 0x12
+    UInt8 loopinvariants; // 0x13
+    UInt8 propagation; // 0x14
+    UInt8 deadstore; // 0x15
+    UInt8 strengthreduction; // 0x16
+    UInt8 unused17; // 0x17
+    UInt8 lifetimes; // 0x18
+    UInt8 unrolling; // 0x19
+    UInt8 multiplepasses; // 0x1A
+    UInt8 unrollfactor; // 0x1B
+    UInt8 unrollinstrfactor; // 0x1C
+    UInt8 peephole; // 0x1D
+    UInt8 trunc; // 0x1E
+    UInt8 fast_fptosi; // 0x1F
+    UInt8 prefetch; // 0x20
+    UInt8 sqrt; // 0x21
+    UInt8 mips_option23; // 0x22
+    UInt8 asmsemicolcomment; // 0x23
+    UInt8 asmpoundcomment; // 0x24
+    UInt8 unknown66; // 0x25
+    UInt8 nofpregforblkmv; // 0x26
+    UInt8 mips_option33; // 0x27
+    UInt8 divbyzerocheck; // 0x28
+    UInt8 mips_option3A; // 0x29
+    UInt8 padloop; // 0x2A
+    UInt8 cats; // 0x2B
+    UInt8 nomacro; // 0x2C
+    UInt8 dividefix; // 0x2D
+    UInt8 usefloatacc; // 0x2E
+    UInt8 warn_inlineasm; // 0x2F
+    UInt8 irocseglobaladdresses; // 0x30
+    UInt8 unused31; // 0x31
+    UInt8 fastmath; // 0x32
+    UInt8 unused33; // 0x33
+    UInt8 mips_option43; // 0x34
+    UInt8 function_align16; // 0x35
+    UInt8 volatileasm; // 0x36
+    UInt8 memoryrewrite; // 0x37
+};
+#elif MWCCPSP
 // 3.0.1 (0x1E4 bytes, CMach_GetBackEndOptions 0x464D50): the first 0x144
 // bytes of copts and volatileasm
 struct CInlineBackendOptions {
@@ -496,11 +553,14 @@ typedef enum CInlineCopyMode {
     CopyModeLocal,
     CopyModeGlobal,
     CopyModePack,
+#if MWCC_ARM
+    CopyModePack3, // b137: copied as CopyModePack (CInline_CopyExpression); its user is not known yet
+#endif
     CopyModeUnpack,
     CopyModeExpand
 } CInlineCopyMode;
 
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 

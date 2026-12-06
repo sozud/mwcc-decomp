@@ -562,7 +562,7 @@ int vectorarraystoregs(void) {
     freeoheap();
     return converted_arrays;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
 // IRO's is_unsigned wrapper (compiler/IroUtil.h). Its unit is unknown
 // (0x480DB0 sits among unlabelled optimizer functions); its code (ecx, no

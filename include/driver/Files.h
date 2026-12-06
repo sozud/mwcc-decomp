@@ -14,8 +14,8 @@ extern "C" {
 typedef struct FSSpec {
     SInt16 vRefNum;
     SInt32 parID;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     // b52's specs are 3.0.1's OSSpec size (0x204): it copies them with rep
     // movsd ecx=0x81 (15 places, none of FSSpec's 0x46), and
     // CWPluginPrivateContext.shellSignature is at +0x418 = 0x10 + 2 * 0x204
@@ -33,7 +33,7 @@ typedef struct FSSpec CWFileSpec;
 #if MWCCPSP && MWCCPSP_DRIVER && !MWCCPSP_DRIVER_PLUGIN && !MWCCPSP_MAC_FILESPEC
 // 3.0.1's shell side names files by its own OSSpec (0x204 bytes): a
 // CWFileInfo's filespec, an access path's pathSpec (records of 0x20E). The
-// plugin API wrappers convert to the plugin's format (PluginSpecs.c).
+// plugin API wrappers convert to the plugin's format (CWPluginsPrivate.cpp).
 #define CWFileSpec OSSpec
 #define CW_SHELL_OSSPEC 1 // shell code copies specs instead of converting them
 #elif MWCCPSP && !MWCCPSP_MAC_FILESPEC

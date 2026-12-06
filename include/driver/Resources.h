@@ -3,7 +3,7 @@
 #define DRIVER_RESOURCES_H
 
 #include "compiler/common.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #include "driver/oslib.h"
 
 #ifdef __cplusplus

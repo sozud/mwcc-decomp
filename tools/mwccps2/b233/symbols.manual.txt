@@ -579,3 +579,17 @@ IroDump.c/_b69at383 = 0x0052005C; // b69 0x00540534, data delta -0x204d8 (addrma
 CPreprocess.c/ = 0x00521CD0; // b69 0x00543840, addrmap 1 votes
 CException.c/ = 0x00522808; // b69 0x00544378, data delta -0x21b70 (addrmap neighbours)
 // --- end map_b69_manual.py ---
+// 2.3.3 links two copies of some string and memory helpers: the driver's (ustrcmp 0x4177F0,
+// xrealloc 0x417710, xstrdup 0x4177B0) and the parser library's (StringExtras.c's ustrcmp 0x405260,
+// xstrdup 0x4052B0, xrealloc 0x40BC9B), which Arguments.c, Option.c, ParserFace.c, Targets.c,
+// Generic.c and CLMain.c call (their callers' slots, re/derive.py's ambiguous readings)
+ustrcmp = 0x004177F0;
+StringExtras.c/ustrcmp = 0x00405260;
+CLMain.c/ustrcmp = 0x00405260;
+Generic.c/ustrcmp = 0x00405260;
+ParserFace.c/ustrcmp = 0x00405260;
+Targets.c/ustrcmp = 0x00405260;
+Arguments.c/xstrdup = 0x004052B0;
+Option.c/xstrdup = 0x004052B0;
+Arguments.c/xrealloc = 0x0040BC9B;
+Option.c/xrealloc = 0x0040BC9B;

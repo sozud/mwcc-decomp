@@ -63,6 +63,13 @@ BitVector* data_00608B50; // the definitions reaching the current point
 #define VAR_USES(var) (*(IROUse301**)&(var)->uses)
 
 // 0x57B300: free the records of the last run
+static inline void FreeVector(BitVector** bv) {
+    if (*bv != NULL) {
+        IRO_free(*bv);
+        *bv = NULL;
+    }
+}
+
 void func_0057B300(void) {
     IRODef301* def;
     IRODef301* nextdef;
@@ -72,24 +79,20 @@ void func_0057B300(void) {
     for (def = FirstDef; def; def = nextdef) {
         nextdef = def->globalnext;
         if (def->hasVectors && def->x28) {
-            IRO_free(def->x28);
-            def->x28 = NULL;
+            FreeVector(&def->x28);
         }
         IRO_free(def);
     }
     for (use = FirstUse; use; use = nextuse) {
         nextuse = use->globalnext;
         if (use->reachingDefs) {
-            IRO_free(use->reachingDefs);
-            use->reachingDefs = NULL;
+            FreeVector(&use->reachingDefs);
         }
         if (use->hasVectors && use->x24) {
-            IRO_free(use->x24);
-            use->x24 = NULL;
+            FreeVector(&use->x24);
         }
         if (use->hasVectors && use->x28) {
-            IRO_free(use->x28);
-            use->x28 = NULL;
+            FreeVector(&use->x28);
         }
         IRO_free(use);
     }
@@ -533,23 +536,23 @@ static Boolean AllLoopDefUsesAreInSimpleLoopDefs301(IRODef301* def) {
     IRODef301* scan;
     IROUse301* use;
 
-    if (!(var = def->var)) {
-        return FALSE;
-    }
-    for (scan = VAR_DEFS(var); scan; scan = scan->varnext) {
-        if (scan->node && scan->node->loopdepth) {
-            for (use = VAR_USES(var); use; use = use->varnext) {
-                if (Bv_IsBitSet(scan->index, use->reachingDefs)) {
-                    if (!use->node ||
-                        !use->node->loopdepth ||
-                        !UseOfVarIsInsideASimpleDefOfVar301(use)) {
-                        return FALSE;
+    if ((var = def->var)) {
+        for (scan = VAR_DEFS(var); scan; scan = scan->varnext) {
+            if (scan->node && scan->node->loopdepth) {
+                for (use = VAR_USES(var); use; use = use->varnext) {
+                    if (Bv_IsBitSet(scan->index, use->reachingDefs)) {
+                        if (!use->node ||
+                            !use->node->loopdepth ||
+                            !UseOfVarIsInsideASimpleDefOfVar301(use)) {
+                            return FALSE;
+                        }
                     }
                 }
             }
         }
+        return TRUE;
     }
-    return TRUE;
+    return FALSE;
 }
 
 // 0x577DC0: a local's definitions in loops whose every use is in such a
@@ -679,7 +682,9 @@ static inline Boolean IsIncOrDec301(IROLinear* nd) {
 static inline Boolean IsOtherSelfAssignment301(IROLinear* nd) {
     return nd->type == IROLinearOp2Arg &&
         IRO_IsIntConstant(nd->u.diadic.right) &&
+#if V301_SINCE(95) // b87 (0x56DFD0) propagates a bitfield's self-assignment too
         !(nd->u.diadic.left->flags & IROLF_BitfieldIndirect) &&
+#endif
         ((nd->nodetype >= ESHLASS && nd->nodetype <= EORASS) ||
          (copts.opt_propagatemultiplydivideassignments &&
           (nd->nodetype == EMULASS || nd->nodetype == EDIVASS)));
@@ -705,6 +710,102 @@ static inline void TakeOverReachingDefs(IRODef301* def, IROUse301* use) {
     }
 }
 
+#if MWCC_ARM
+extern Type* func_0055A620(Type* type); // integral promotion (IroLogicalSelection.c)
+extern ENodeType IRO_NonAssignmentOp[IRO_MAXEXPR]; // IROUseDef.c
+extern ENode* create_objectrefnode(Object* obj); // CExpr.c
+
+// 0x569E40 (IroPropagate.c): the "x op c" a self-assignment's uses would read is not worth a
+// common subexpression (the back end's hook says so of a model built here), so it may be copied
+// into more than one use, and into a deeper loop
+static Boolean IsCheapSelfAssignment(IRODef301* def) {
+    IROLinear cst;
+    IROLinear conv;
+    IROLinear objref;
+    IROLinear op;
+    IROLinear ind;
+    Type* type;
+    Type* promoted;
+    ENodeType nt;
+    CInt64 val;
+
+    memset(&cst, 0, sizeof(IROLinear));
+    memset(&objref, 0, sizeof(IROLinear));
+    memset(&ind, 0, sizeof(IROLinear));
+    memset(&conv, 0, sizeof(IROLinear));
+    memset(&op, 0, sizeof(IROLinear));
+    type = IRO_UnqualifiedType(def->linear->rtype);
+    nt = def->linear->nodetype;
+    val = IRO_GetSelfAssignmentVal(def->linear);
+    if (def->linear->nodetype == ESUBASS) {
+        val = CInt64_Neg(val);
+    }
+    switch (nt) {
+        case EPOSTINC:
+        case EPREINC:
+            nt = EADD;
+            break;
+        case EPOSTDEC:
+        case EPREDEC:
+            nt = ESUB;
+            break;
+        case EMULASS:
+        case EDIVASS:
+        case EADDASS:
+        case ESUBASS:
+        case ESHLASS:
+        case ESHRASS:
+        case EANDASS:
+        case EXORASS:
+        case EORASS:
+            nt = IRO_NonAssignmentOp[nt];
+            break;
+        default:
+            CError_FATAL(2878);
+    }
+    promoted = type;
+    if (type->type == TYPEENUM || type->type == TYPEINT) {
+        promoted = func_0055A620(type);
+    }
+
+    cst.type = IROLinearOperand;
+    cst.nodetype = EINTCONST;
+    cst.rtype = promoted;
+    cst.u.node = IRO_NewIntConstENode(val, promoted);
+    cst.flags = IROLF_LoopInvariant;
+    cst.next = &objref;
+    objref.type = IROLinearOperand;
+    objref.nodetype = EOBJREF;
+    objref.u.node = create_objectrefnode(def->var->object);
+    objref.rtype = IRO_UnqualifiedType(objref.u.node->rtype);
+    objref.flags = IROLF_Reffed | IROLF_Assigned | IROLF_Ind;
+    objref.next = &ind;
+    ind.type = IROLinearOp1Arg;
+    ind.nodetype = EINDIRECT;
+    ind.flags = IROLF_Reffed | IROLF_Assigned;
+    ind.rtype = type;
+    ind.u.monadic = &objref;
+    ind.next = &op;
+    op.type = IROLinearOp2Arg;
+    op.nodetype = nt;
+    op.rtype = promoted;
+    op.u.diadic.left = &ind;
+    op.u.diadic.right = &cst;
+    op.next = NULL;
+    if (promoted != type) {
+        conv.type = IROLinearOp1Arg;
+        conv.nodetype = ETYPCON;
+        conv.flags = IROLF_Reffed | IROLF_Assigned;
+        conv.rtype = promoted;
+        conv.u.monadic = &ind;
+        conv.next = &op;
+        ind.next = &conv;
+        op.u.diadic.left = &conv;
+    }
+    return !((Boolean (*)(IROLinear*))IRO_Hook0)(&op);
+}
+
+#endif
 static inline void RemoveDef(IRODef301* def) {
     def->useCount = 0;
     IRO_NopNonSideEffects(def->linear, -1);
@@ -721,6 +822,9 @@ static Boolean PropagateIncsAndDecs301(void) {
     CInt64 val;
     SInt32 i;
     Boolean result = FALSE;
+#if MWCC_ARM
+    Boolean cheap;
+#endif
 
     for (def = FirstDef; def; def = def->globalnext) {
         if (!(def->linear &&
@@ -732,10 +836,17 @@ static Boolean PropagateIncsAndDecs301(void) {
               !is_volatile_object(def->var->object))) {
             continue;
         }
+#if MWCC_ARM
+        cheap = IsCheapSelfAssignment(def); // b137
+#endif
         for (use = VAR_USES(def->var), i = 0; use; use = use->varnext) {
             if (Bv_IsBitSet(def->index, use->reachingDefs)) {
                 if (use->reachingDefCount == 1 &&
                     use->linear->type == IROLinearOperand &&
+#if MWCC_ARM
+                    // b137: an expensive one does not go into a deeper loop
+                    (cheap || use->node->loopdepth <= def->node->loopdepth) &&
+#endif
                     (father = IRO_LocateFather(use->linear)) &&
                     IRO_IsVariable(father) &&
                     IRO_TypesEqual(def->linear->rtype, father->rtype)) {
@@ -752,7 +863,12 @@ static Boolean PropagateIncsAndDecs301(void) {
                 }
             }
         }
+#if MWCC_ARM
+        // b137: an expensive one only into a single use
+        if (i == def->useCount && (i == 1 || cheap)) {
+#else
         if (i == def->useCount) {
+#endif
             for (use = VAR_USES(def->var); use; use = use->varnext) {
                 if (Bv_IsBitSet(def->index, use->reachingDefs)) {
                     IRO_Dump(
@@ -781,6 +897,9 @@ static Boolean PropagateOtherSelfAssignments301(void) {
     IROLinear* father;
     SInt32 i;
     Boolean result = FALSE;
+#if MWCC_ARM
+    Boolean cheap;
+#endif
 
     for (def = FirstDef; def; def = def->globalnext) {
         if (!(def->linear &&
@@ -794,10 +913,17 @@ static Boolean PropagateOtherSelfAssignments301(void) {
               !is_volatile_object(def->var->object))) {
             continue;
         }
+#if MWCC_ARM
+        cheap = IsCheapSelfAssignment(def); // b137
+#endif
         for (use = VAR_USES(def->var), i = 0; use; use = use->varnext) {
             if (Bv_IsBitSet(def->index, use->reachingDefs)) {
                 if (use->reachingDefCount == 1 &&
                     use->linear->type == IROLinearOperand &&
+#if MWCC_ARM
+                    // b137: an expensive one does not go into a deeper loop
+                    (cheap || use->node->loopdepth <= def->node->loopdepth) &&
+#endif
                     (father = IRO_LocateFather(use->linear)) &&
                     IRO_IsVariable(father) &&
                     IRO_TypesEqual(def->linear->rtype, father->rtype)) {
@@ -815,7 +941,12 @@ static Boolean PropagateOtherSelfAssignments301(void) {
                 }
             }
         }
+#if MWCC_ARM
+        // b137: an expensive one only into a single use
+        if (i == def->useCount && (i == 1 || cheap)) {
+#else
         if (i == def->useCount) {
+#endif
             for (use = VAR_USES(def->var); use; use = use->varnext) {
                 if (Bv_IsBitSet(def->index, use->reachingDefs)) {
                     IRO_Dump(
@@ -841,7 +972,7 @@ Boolean IRO_PropagateSelfAssignments(void) {
     Boolean result = FALSE;
 
     if (copts.propagation) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         for (;;) {
             if (!PropagateIncsAndDecs301() && !PropagateOtherSelfAssignments301()) {
                 break;
@@ -861,7 +992,6 @@ Boolean IRO_PropagateSelfAssignments(void) {
 // --- IroLifetime.c (3.0.1): splitting a variable's independent live ranges ---
 
 extern IROLinear* IRO_FindAssignedObjRef(IROLinear* linear, Boolean* isBitfield); // IroVars.c
-extern int Bv_IsBitSet301(UInt32 bit, BitVector* bv); // IroBitVect.c
 
 BitVector* data_00608CCC; // the definitions not yet in a range
 BitVector* data_00608CC8; // the uses not yet in a range
@@ -881,7 +1011,7 @@ IROLinear* func_00558810(IROLinear* nd, Boolean* isBitfield) {
     if (!nd) {
         return NULL;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     target = nd->u.monadic;
     nd = target;
     if (target->type == IROLinearOp1Arg && target->nodetype == EINDIRECT) {
@@ -916,8 +1046,8 @@ void func_00594AF0(IRODef301* def, int depth) {
             Bv_SetBit(use->index, data_00608CC0);
             Bv_ClearBit(use->index, data_00608CC8);
             for (other = (IRODef301*)use->var->defs; other; other = other->varnext) {
-                if (Bv_IsBitSet301(other->index, data_00608CCC) &&
-                    (Bv_IsBitSet301(other->index, use->reachingDefs) ||
+                if (Bv_IsBitSet(other->index, data_00608CCC) &&
+                    (Bv_IsBitSet(other->index, use->reachingDefs) ||
                      func_00558810(other->linear, NULL) == use->linear)) {
                     func_00594AF0(other, depth + 2);
                 }

@@ -17,14 +17,23 @@
 #define CloseHandle ShiftJIS_CloseHandle
 #define IsDBCSLeadByte ShiftJIS_IsDBCSLeadByte
 #endif
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 static char unused_zeroes[0x8000] = {0};
 
 int __stdcall OS_EqualNameSpec(const OSNameSpec* a, const OSNameSpec* b);
 
 static char errtext[256];
+#if !OLD_IS(OLD_233)
 static char* cygdrive_prefix;
+#endif
 static char intbuf[260];
+#if OLD_IS(OLD_233)
+//! @matching_workaround 2.3.3 has no cygdrive prefix (never set here): after the .bss it lays out
+static char* cygdrive_prefix;
+#endif
 
 const char* __stdcall OS_GetErrText(int err) {
     char* eol;
@@ -48,7 +57,7 @@ static char* cygwin_root; // 3.0.1: MW_CYGWIN_ROOT (read here; users not found y
 #endif
 
 int __stdcall OS_InitProgram(int* pArgc, char*** pArgv) {
-#if MWCC_CORE != MWCC_CORE_B233 /* 2.3.3 (0x411F80): xor eax,eax; ret 8 */
+#if !OLD_IS(OLD_233) /* 2.3.3 (0x411F80): xor eax,eax; ret 8 */
     cygdrive_prefix = getenv("MW_CYGDRIVE_PREFIX");
 #endif
 #if MWCCPSP
@@ -182,7 +191,7 @@ int __stdcall OS_Open(const OSSpec* spec, OSOpenMode mode, int* ref) {
     return 0;
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198/b210 0x004093F0): unsigned positions, the handle cast at each use (the PS2 b198
 // decompilation's)
 int __stdcall OS_Write(int ref, const void* buffer, UInt32* length) {
@@ -426,7 +435,7 @@ int __stdcall OS_Execute(
         return ERROR_NOT_ENOUGH_MEMORY;
     }
     for (arg = argv, pos = 0; *arg != NULL; arg++) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         if (**arg == '\0' ||
             strchr(*arg, ' ') != NULL) { // mwccps2 (b198, b210): empty arguments quoted too
 #else
@@ -441,7 +450,7 @@ int __stdcall OS_Execute(
         } else if (strchr(*arg, '"') != NULL) {
             char* ch;
             for (ch = *arg; *ch != '\0'; ch++, pos++) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
                 if (*ch == '"') {
                     SInt32 oldpos = pos;
                     cmdline[oldpos] = '\\';
@@ -525,7 +534,7 @@ char* __stdcall OS_GetDirPtr(char* path) {
     return path;
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x00409C30, b210): a leading / is rooted at MW_CYGWIN_ROOT when that is set; no
 // //x/ or /cygdrive/x/ drive forms (the PS2 b198 decompilation's)
 int __stdcall OS_CanonPath(const char* src, char* dst) {
@@ -710,7 +719,7 @@ int __stdcall OS_IsFullPath(const char* path) {
         }
     }
     if (!prefixed) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         // b210: a path from the cygwin root (MW_CYGWIN_ROOT) counts as full
         rooted = FALSE;
         if (cygwin_root && ustrncmp(path, "/", 1) == 0 && ustrncmp(path, "//", 2) != 0) {
@@ -741,7 +750,7 @@ int __stdcall OS_EqualPath(const char* a, const char* b) {
     return ustrcmp(a, b) == 0;
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 #define MWCCPS2_INTLEN(x) (int)(x) // mwccps2 (b198, b210): the length as an int
 #else
 #define MWCCPS2_INTLEN(x) (x)
@@ -753,7 +762,7 @@ int __stdcall OS_MakeSpec(const char* path, OSSpec* spec, Boolean* isfile) {
     char* name;
     char* end;
     int attr;
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     DWORD err; // mwccps2 (b198, b210)
 #else
     int err;
@@ -917,7 +926,7 @@ int __stdcall OS_MakeNameSpec(const char* name, OSNameSpec* spec) {
 }
 
 char* __stdcall OS_SpecToString(const OSSpec* spec, char* path, int size) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     int plen; // mwccps2 (b198/b210 0x0040A510): the path length declared first (the PS2 b198 decompilation's)
     int nlen;
 #else
@@ -1188,6 +1197,41 @@ void __stdcall OS_GetTime(OSTime* p) {
     *p = *(OSTime*)&ft;
 }
 
+#if MWCC_ARM
+// b137 0x412170: frees a plugin DLL (Plugin_Free)
+__declspec(dllimport) BOOL __stdcall FreeLibrary(HMODULE hLibModule);
+
+int __stdcall OS_FreeLibrary(void* library) {
+    if (FreeLibrary((HMODULE)library)) {
+        return 0;
+    }
+    return GetLastError();
+}
+
+// mwccarm: the Win32 heap zero-fills new and grown blocks itself
+int __stdcall OS_NewHandle(UInt32 size, OSHandle* hand) {
+    hand->addr = GlobalAlloc(GMEM_ZEROINIT, size);
+    hand->used = size;
+    if (hand->addr == NULL) {
+        return GetLastError();
+    }
+    return 0;
+}
+
+int __stdcall OS_ResizeHandle(OSHandle* hand, UInt32 size) {
+    HGLOBAL h;
+
+    h = GlobalReAlloc(hand->addr, size, GMEM_MOVEABLE | GMEM_ZEROINIT);
+    if (h == NULL) {
+        hand->addr = NULL;
+        hand->used = 0;
+        return GetLastError();
+    }
+    hand->addr = h;
+    hand->used = size;
+    return 0;
+}
+#else
 int __stdcall OS_NewHandle(UInt32 size, OSHandle* hand) {
     size_t len;
 
@@ -1216,6 +1260,7 @@ int __stdcall OS_ResizeHandle(OSHandle* hand, UInt32 size) {
     hand->used = size;
     return 0;
 }
+#endif
 
 void* __stdcall OS_LockHandle(OSHandle* hand) {
     UINT flags;
@@ -1232,7 +1277,7 @@ void __stdcall OS_UnlockHandle(OSHandle* hand) {
 }
 
 int __stdcall OS_FreeHandle(OSHandle* hand) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (GlobalFree(hand->addr) == NULL) {
         hand->addr = NULL;
         hand->used = 0;
@@ -1335,7 +1380,7 @@ void __stdcall OS_TimeToMac(OSTime sectm, UInt32* secs) {
 
     year = st.wYear - 1904;
     days = year * 365;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     days += (year + 3) / 4 - (year + 4) / 100 + (year + 303) / 400;
 #else
     days += (year + 3) / 4 - (year + 4) / 100 + (year - 296) / 400;
@@ -1377,7 +1422,7 @@ void __stdcall OS_MacToTime(UInt32 secs, OSTime* sectm) {
     yday = days % 365;
     year = days / 365;
     st.wYear = year + 1904;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     greg = year + 303;
 #else
     greg = year - 296;
@@ -1396,9 +1441,13 @@ void __stdcall OS_MacToTime(UInt32 secs, OSTime* sectm) {
     SystemTimeToFileTime(&st, (FILETIME*)sectm);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (88)
+#endif
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 267
 #endif
 SInt16 __stdcall OS_RefToMac(int ref) {
     if (ref == -1 || (long)ref < 0) {
@@ -1407,7 +1456,7 @@ SInt16 __stdcall OS_RefToMac(int ref) {
 #if MWCCPSP
     OS_ASSERT(1760, (long)ref < 0xffff);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(1586, (long)ref < 0xffff);
 #else
     OS_ASSERT(1642, (long)ref < 0xffff);
@@ -1415,7 +1464,7 @@ SInt16 __stdcall OS_RefToMac(int ref) {
 #endif
     return ref + 1;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -1479,3 +1528,64 @@ Boolean __stdcall OS_IsMultiByte(const char* str, const char* pos) {
     }
     return FALSE;
 }
+
+#if MWCC_ARM
+// the file mapping calls (declared here, not in win32.h, so the other units stay as they were)
+#define PAGE_READONLY 0x02
+#define PAGE_READWRITE 0x04
+#define PAGE_EXECUTE 0x10
+#define FILE_MAP_WRITE 0x0002
+#define FILE_MAP_READ 0x0004
+__declspec(dllimport) HANDLE __stdcall CreateFileMappingA(
+    HANDLE hFile,
+    LPSECURITY_ATTRIBUTES lpFileMappingAttributes,
+    DWORD flProtect,
+    DWORD dwMaximumSizeHigh,
+    DWORD dwMaximumSizeLow,
+    LPCSTR lpName
+);
+__declspec(dllimport) LPVOID __stdcall MapViewOfFile(
+    HANDLE hFileMappingObject,
+    DWORD dwDesiredAccess,
+    DWORD dwFileOffsetHigh,
+    DWORD dwFileOffsetLow,
+    DWORD dwNumberOfBytesToMap
+);
+__declspec(dllimport) BOOL __stdcall UnmapViewOfFile(LPCVOID lpBaseAddress);
+
+// b137 0x412280: the file's first size bytes mapped (readonly, or read and write; exec: executable)
+int __stdcall OS_MapFile(
+    void** mapping, void** view, int ref, UInt32 size, Boolean readonly, Boolean exec
+) {
+    DWORD protect;
+    DWORD access;
+
+    protect = 0;
+    access = 0;
+    protect |= readonly ? PAGE_READONLY : PAGE_READWRITE;
+    access |= readonly ? FILE_MAP_READ : FILE_MAP_READ | FILE_MAP_WRITE;
+    if (exec) {
+        protect |= PAGE_EXECUTE;
+    }
+    *mapping = CreateFileMappingA((HANDLE)ref, NULL, protect, 0, size, NULL);
+    if (!*mapping) {
+        return GetLastError();
+    }
+    *view = MapViewOfFile(*mapping, access, 0, 0, size);
+    if (!*view) {
+        return GetLastError();
+    }
+    return 0;
+}
+
+// b137 0x412320
+int __stdcall OS_UnmapFile(void* mapping, void* view) {
+    if (!UnmapViewOfFile(view)) {
+        return GetLastError();
+    }
+    if (!CloseHandle(mapping)) {
+        return GetLastError();
+    }
+    return 0;
+}
+#endif

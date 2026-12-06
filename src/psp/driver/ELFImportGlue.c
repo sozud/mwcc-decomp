@@ -6,50 +6,8 @@
 #include <string.h>
 #include <stdio.h>
 
-// 3.0.1's static "ELF Importer" plugin (imports .o ELF objects): its
-// information entries return records in the original's data (pinned).
-
-#if MWCCPSP_NATIVE
-// the native build has no exe data: the same records, from 0x5C6A42..
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-// (b69: 0x52DC8C..0x52DDCC, the same with DROPINCOMPILERLINKERAPIVERSION 12)
-static const DropInFlags ELFImport_sFlags = {2, 'Comp', 9, 0x80400000, '????', 12};
-#else
-static const DropInFlags ELFImport_sFlags = {2, 'Comp', 9, 0x80400000, '????', 13};
-#endif
-static const char* const ELFImport_sDropInName = "ELF Importer";
-static const char* const ELFImport_sDisplayName = "ELF Importer";
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-static SInt32 ELFImport_sCPU = '****'; // GC's CWTargetList: SInt32 lists
-static SInt32 ELFImport_sOS = '****';
-#else
-static CWDataType ELFImport_sCPU = '****';
-static CWDataType ELFImport_sOS = '****';
-#endif
-static const CWTargetList ELFImport_sTargetList = {1, 1, &ELFImport_sCPU, 1, &ELFImport_sOS};
-// clang-format off
-static CWExtensionMapping ELFImport_sMappings[6] = {
-    {'ELF ', ".o", 0},
-    {'ELF ', "", 0},
-    {0, ".elf", 0},
-    {'MPLF', ".lib", 0},
-    {'MPLF', ".a", 0},
-    {'MPLF', "", 0}
-};
-// clang-format on
-static const CWExtMapList ELFImport_sMappingList = {1, 6, ELFImport_sMappings};
-static const CWPanelList ELFImport_sPanelList = {1, 0, NULL};
-#else
-extern const DropInFlags ELFImport_sFlags; // 0x5C6A42
-extern const char* const ELFImport_sDropInName; // 0x5C6A64
-extern const char* const ELFImport_sDisplayName; // 0x5C6A68
-extern const CWTargetList ELFImport_sTargetList; // 0x5C6A74
-extern const CWExtMapList ELFImport_sMappingList; // 0x5C6B72
-extern const CWPanelList ELFImport_sPanelList; // 0x5C6B7A
-#endif
-
 extern void COS_SetPluginContext(CWPluginContext context);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 typedef SInt16 COSFileRef; // the GC driver's COSToolsCLT.h: file refs are SInt16
 #endif
 extern CW_CALLBACK CWSetPluginAPI(CWPluginContext context, SInt32 api);
@@ -104,9 +62,9 @@ typedef struct ELFSection {
     UInt32 sh_entsize;
 } ELFSection;
 
-static ELFObjectData ELFImport_sNoObject; // 0x5E81C8
-static int ELFImport_sDataEncoding; // 0x5E81F8 (EI_DATA: 1 little-endian)
-static CWPluginContext ELFImport_sContext; // 0x5E81FC
+static CWPluginContext ELFImport_sContext;
+static int ELFImport_sDataEncoding; // EI_DATA: 1 little-endian
+static ELFObjectData ELFImport_sNoObject;
 
 #pragma auto_inline off
 
@@ -218,7 +176,7 @@ static void ELFImport_ReadSection(const UInt8* data, ELFSection* sec) {
 }
 
 // 0x424230: sums the allocated sections' sizes
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static int ELFImport_ScanObject(
     const UInt8* data, SInt32* codesize, SInt32* udatasize, SInt32* idatasize
 ) {
@@ -323,7 +281,7 @@ static void ELFImport_ImportFile(const CWFileSpec* spec, ELFObjectData* object) 
     } else {
         CWLockMemHandle(ELFImport_sContext, h, FALSE, &ptr);
         if (ELFImport_IsELF(ptr)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             ok = ELFImport_ScanObject(
                 ptr, &object->codesize, &object->udatasize, &object->idatasize
             );
@@ -333,7 +291,7 @@ static void ELFImport_ImportFile(const CWFileSpec* spec, ELFObjectData* object) 
             );
 #endif
         } else if (ELFImport_IsArchive(ptr)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             ok = ELFImport_ScanArchive(
                 ptr, size, &object->codesize, &object->udatasize, &object->idatasize
             );
@@ -354,40 +312,73 @@ static void ELFImport_ImportFile(const CWFileSpec* spec, ELFObjectData* object) 
     object->objectdata = h;
 }
 
-// 0x424540
+#pragma export on
+
 CWPLUGIN_ENTRY(ELFImport_GetDropInFlags)(const DropInFlags** flags, SInt32* flagsSize) {
-    *flags = &ELFImport_sFlags;
-    *flagsSize = sizeof(DropInFlags);
+    static const DropInFlags sFlags = {
+        2,
+        'Comp',
+        9,
+        0x80400000,
+        Lang_MISC,
+#if MWCC_OLD
+        12
+#elif MWCC_ARM
+        15
+#else
+        13
+#endif
+    };
+
+    *flags = &sFlags;
+    *flagsSize = sizeof(sFlags);
     return 0;
 }
 
-// 0x424560
 CWPLUGIN_ENTRY(ELFImport_GetDropInName)(const char** dropinName) {
-    *dropinName = ELFImport_sDropInName;
+    static const char* sDropInName = "ELF Importer";
+
+    *dropinName = sDropInName;
     return 0;
 }
 
-// 0x424580
 CWPLUGIN_ENTRY(ELFImport_GetDisplayName)(const char** displayName) {
-    *displayName = ELFImport_sDisplayName;
+    static const char* sDisplayName = "ELF Importer";
+
+    *displayName = sDisplayName;
     return 0;
 }
 
-// 0x4245A0
 CWPLUGIN_ENTRY(ELFImport_GetTargetList)(const CWTargetList** targetList) {
-    *targetList = &ELFImport_sTargetList;
+    static SInt32 sOS[1] = {'****'};
+    static SInt32 sCPU[1] = {'****'};
+    static CWTargetList sTargetList = {kCurrentCWTargetListVersion, 1, sCPU, 1, sOS};
+
+    *targetList = &sTargetList;
     return 0;
 }
 
-// 0x4245B0
 CWPLUGIN_ENTRY(ELFImport_GetDefaultMappingList)(const CWExtMapList** defaultMappingList) {
-    *defaultMappingList = &ELFImport_sMappingList;
+    // clang-format off
+    static CWExtensionMapping sExtension[6] = {
+        {'ELF ', ".o", 0},
+        {'ELF ', "", 0},
+        {0, ".elf", 0},
+        {'MPLF', ".lib", 0},
+        {'MPLF', ".a", 0},
+        {'MPLF', "", 0}
+    };
+    // clang-format on
+    static CWExtMapList sExtensionMapList = {kCurrentCWExtMapListVersion, 6, sExtension};
+
+    *defaultMappingList = &sExtensionMapList;
     return 0;
 }
 
-// 0x4245C0
 CWPLUGIN_ENTRY(ELFImport_GetPanelList)(const CWPanelList** panelList) {
-    *panelList = &ELFImport_sPanelList;
+    static CWPanelList sPanelList = {kCurrentCWPanelListVersion, 0, NULL};
+
+    *panelList = &sPanelList;
     return 0;
 }
 
@@ -404,21 +395,21 @@ CWPLUGIN_ENTRY(ELFImport_main)(CWPluginContext context) {
     CWGetPluginRequest(context, &request);
     switch (request) {
         case reqInitialize:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             CWSetPluginAPI(context, 2);
 #endif
             break;
         case reqTerminate:
             break;
         case reqCompile:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             COS_SetPluginContext(context);
 #endif
             CWGetMainFileSpec(context, &spec);
             CWGetMainFileNumber(context, &fileNumber);
             ELFImport_ImportFile(&spec, &object);
             result = CWDonePluginRequest(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 context,
                 object.objectdata ? CWStoreObjectData(context, fileNumber, (CWObjectData*)&object)
                                   : cwErrRequestFailed
@@ -432,3 +423,5 @@ CWPLUGIN_ENTRY(ELFImport_main)(CWPluginContext context) {
     }
     return result;
 }
+
+#pragma export reset

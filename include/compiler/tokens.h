@@ -1,5 +1,5 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_TOKENS_H
 #define COMPILER_TOKENS_H
 
@@ -49,7 +49,7 @@ extern "C" {
 #define TK_CUSTOM_TYPE_113 275
 #define TK_CUSTOM_TYPE_114 276
 #define TK_UU_VEC2X32FLOAT_UU 277 // a custom type slot (0x115) in b69, no keyword
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define TK_UU_FIXED_8X8_UU 277
 #endif
 #define TK_CUSTOM_TYPE_116 278
@@ -57,7 +57,7 @@ extern "C" {
 #define TK_CUSTOM_TYPE_118 280
 #define TK_CUSTOM_TYPE_119 281
 #define TK_CUSTOM_TYPE_11A 282
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define TK_UU_VECTOR 0x7FFF // not a token in 3.0.1
 #else
 #define TK_UU_VECTOR 0x7FF1 // not in b69 (no __vector)
@@ -75,13 +75,13 @@ extern "C" {
 #define TK_UU_STDCALL 293
 #define TK_UU_CDECL 294
 #define TK_UU_FASTCALL 295
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define TK_UU_3DCALL 296
 #define TK_UU_SSECALL 297
 #define TK_UU_SSE2CALL 298
 #endif
 #define TK_UU_FLOATCALL 295
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define TK_UU_FAR 299
 #define TK_EXPLICIT 300
 #define TK_MUTABLE 301
@@ -276,7 +276,7 @@ extern "C" {
 struct FileOffsetInfo {
     struct CPrepFileInfo* file;
     SInt32 tokenline;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     SInt32 tokenoffset;
 #endif
     Boolean is_inline;
@@ -320,7 +320,175 @@ struct TokenStream {
 extern "C" {
 #endif
 
-#if MWCCPSP
+#if MWCC_ARM
+// Token numbers in mwccarm b137, from its keyword table (0x5DED8E: name, token, flags): 3.0.1's
+// with __decltype__ (284) before bool, restrict (300) and __attribute__ (301) among the
+// qualifiers, __irq (311) and __ALIGN1__ .. __PACK__ (315 .. 322) before asm, so asm .. __alignof__
+// are 11 higher; __uuidof is 404 and __static_assert 405. The calling-convention and Objective-C
+// keywords are not in the table: their numbers are provisional.
+#define TK_EOF 0
+#define TK_EOL -7
+#define TK_ILLEGAL -6
+#define TK_STRING_WIDE -5
+#define TK_STRING -4
+#define TK_IDENTIFIER -3
+#define TK_FLOATCONST -2
+#define TK_INTCONST -1
+#define TK_NOT 33
+#define TK_BITAND 38
+#define TK_BITOR 124
+#define TK_COMPL 126
+#define TK_AUTO 256
+#define TK_REGISTER 257
+#define TK_STATIC 258
+#define TK_EXTERN 259
+#define TK_TYPEDEF 260
+#define TK_INLINE 261
+#define TK_VOID 262
+#define TK_CHAR 263
+#define TK_SHORT 264
+#define TK_INT 265
+#define TK_LONG 266
+#define TK_FLOAT 267
+#define TK_DOUBLE 268
+#define TK_SIGNED 269
+#define TK_UNSIGNED 270
+#define TK_STRUCT 271
+#define TK_UNION 272
+#define TK_ENUM 273
+#define TK_CLASS 274
+#define TK_CUSTOM_TYPE_113 275
+#define TK_CUSTOM_TYPE_114 276
+#define TK_UU_VEC2X32FLOAT_UU 277
+#define TK_UU_FIXED_8X8_UU 277
+#define TK_CUSTOM_TYPE_116 278
+#define TK_CUSTOM_TYPE_117 279
+#define TK_CUSTOM_TYPE_118 280
+#define TK_CUSTOM_TYPE_119 281
+#define TK_CUSTOM_TYPE_11A 282
+#define TK_UU_VECTOR 0x7FFF // not a token in 3.0.1
+#define TK_UU_TYPEOF_UU 283
+#define TK_BOOL 285
+#define TK_WCHAR_T 286
+#define TK_U_COMPLEX 287
+#define TK_U_IMAGINARY 288
+#define TK_TYPENAME 289
+#define TK_CONST 290
+#define TK_VOLATILE 291
+#define TK_PASCAL 292
+#define TK_UU_DECLSPEC 293
+#define TK_UU_STDCALL 294
+#define TK_UU_CDECL 295
+#define TK_UU_FASTCALL 296
+#define TK_UU_3DCALL 297
+#define TK_UU_SSECALL 298
+#define TK_UU_SSE2CALL 299
+#define TK_UU_FLOATCALL 296
+#define TK_UU_FAR 302
+#define TK_EXPLICIT 303
+#define TK_MUTABLE 304
+#define TK_ONEWAY 305
+#define TK_IN 306
+#define TK_INOUT 307
+#define TK_OUT 308
+#define TK_BYCOPY 309
+#define TK_BYREF 310
+#define TK_ASM 323
+#define TK_CASE 324
+#define TK_DEFAULT 325
+#define TK_IF 326
+#define TK_ELSE 327
+#define TK_SWITCH 328
+#define TK_WHILE 329
+#define TK_DO 330
+#define TK_FOR 331
+#define TK_GOTO 332
+#define TK_CONTINUE 333
+#define TK_BREAK 334
+#define TK_RETURN 335
+#define TK_SIZEOF 336
+#define TK_CATCH 337
+#define TK_DELETE 338
+#define TK_FRIEND 339
+#define TK_NEW 340
+#define TK_OPERATOR 341
+#define TK_PRIVATE 342
+#define TK_PROTECTED 343
+#define TK_PUBLIC 344
+#define TK_TEMPLATE 345
+#define TK_THIS 346
+#define TK_THROW 347
+#define TK_TRY 348
+#define TK_VIRTUAL 349
+#define TK_INHERITED 350
+#define TK_CONST_CAST 351
+#define TK_DYNAMIC_CAST 352
+#define TK_NAMESPACE 353
+#define TK_REINTERPRET_CAST 354
+#define TK_STATIC_CAST 355
+#define TK_USING 356
+#define TK_TRUE 357
+#define TK_FALSE 358
+#define TK_TYPEID 359
+#define TK_EXPORT 360
+#define TK_MULT_ASSIGN 361
+#define TK_DIV_ASSIGN 362
+#define TK_MOD_ASSIGN 363
+#define TK_ADD_ASSIGN 364
+#define TK_SUB_ASSIGN 365
+#define TK_SHL_ASSIGN 366
+#define TK_SHR_ASSIGN 367
+#define TK_AND_ASSIGN 368
+#define TK_XOR_ASSIGN 369
+#define TK_OR_ASSIGN 370
+#define TK_LOGICAL_OR 371
+#define TK_LOGICAL_AND 372
+#define TK_LOGICAL_EQ 373
+#define TK_LOGICAL_NE 374
+#define TK_LESS_EQUAL 375
+#define TK_GREATER_EQUAL 376
+#define TK_SHL 377
+#define TK_SHR 378
+#define TK_INCREMENT 379
+#define TK_DECREMENT 380
+#define TK_ARROW 381
+#define TK_ELLIPSIS 382
+#define TK_DOT_STAR 383
+#define TK_ARROW_STAR 384
+#define TK_COLON_COLON 385
+#define TK_LESS_QUESTION 386 // GCC <? (minimum), gcc_extensions
+#define TK_GREATER_QUESTION 387 // GCC >? (maximum), gcc_extensions
+#define TK_AT_INTERFACE 388
+#define TK_AT_IMPLEMENTATION 389
+#define TK_AT_PROTOCOL 390
+#define TK_AT_END 391
+#define TK_AT_PRIVATE 392
+#define TK_AT_PROTECTED 393
+#define TK_AT_PUBLIC 394
+#define TK_AT_CLASS 395
+#define TK_AT_SELECTOR 396
+#define TK_AT_ENCODE 397
+#define TK_AT_DEFS 398
+#define TK_SELF 399
+#define TK_SUPER 400
+#define TK_NEW_ARRAY 401
+#define TK_DELETE_ARRAY 402
+#define TK_UU_ALIGNOF_UU 403
+#define TK_RESTRICT 300
+#define TK_UU_ATTRIBUTE_UU 301
+#define TK_UU_UUIDOF 404
+#define TK_UU_DECLTYPE_UU 284
+#define TK_UU_IRQ 311
+#define TK_UU_ALIGN1_UU 315
+#define TK_UU_ALIGN2_UU 316
+#define TK_UU_ALIGN4_UU 317
+#define TK_UU_ALIGN8_UU 318
+#define TK_UU_ALIGN16_UU 319
+#define TK_UU_PACK1_UU 320
+#define TK_UU_PACK2_UU 321
+#define TK_UU_PACK_UU 322
+#define TK_UU_STATIC_ASSERT 405
+#elif MWCCPSP
 // Token numbers in mwccpsp 3.0.1, derived from the keyword table and the
 // operator scanners in the original (CPrepTokenizer). Relative to mweppc:
 // __vector removed, __3dcall/__ssecall/__sse2call added after __fastcall,
@@ -625,14 +793,18 @@ extern "C" {
 #define TK_UU_UUIDOF 391
 #endif
 
-#if !MWCCPSP // 3.0.1: natural alignment (FileOffsetInfo is 16 bytes: CParser_Setup)
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment (FileOffsetInfo is 16 bytes: CParser_Setup)
 #pragma pack(push, 2)
 #endif
 struct FileOffsetInfo {
     struct CPrepFileInfo* file;
     SInt32 tokenline;
     SInt32 tokenoffset;
+#if !MWCC_ARM
+    // b137 has no is_inline: its file offsets are 0xC bytes (CI_Action is 0x26 with the kind at
+    // +0x24, 0x44DCE0; the IR stream writes them as a pointer and 8 bytes, 0x4B7880)
     Boolean is_inline;
+#endif
 };
 
 typedef union TData {
@@ -644,6 +816,22 @@ typedef union TData {
         SInt32 size;
     } tkstring;
 } TData;
+#if MWCC_ARM
+// b137: 0x1C bytes (lex copies 7 words): the token data at +4, the string flags at +0xC (bit 0,
+// a pascal string), the source position at +0xE, and at +0x1A a flag that lex copies to a parser
+// global (0x466DD0). The order of the position fields is provisional, as in VarDefLoc
+struct TStreamElement {
+    SInt16 tokentype;
+    SInt16 subtype;
+    TData data;
+    UInt8 stringflags;
+    struct CPrepFileInfo* tokenfile;
+    SInt32 tokenoffset;
+    SInt32 tokenline;
+    UInt8 spaceskip; // +0x1A: white space before it (lex copies it to spaceskip)
+    UInt8 linestart; // +0x1B: the first on its line
+};
+#else
 struct TStreamElement {
     SInt16 tokentype;
     SInt16 subtype;
@@ -652,11 +840,24 @@ struct TStreamElement {
     SInt32 tokenline;
     TData data;
 };
+#endif
 struct TokenStream {
     SInt32 tokens;
     TStreamElement* firsttoken;
 };
-#if !MWCCPSP
+#if MWCC_ARM
+// b137 keeps a definition point as the 12-byte position alone (VarInfo, TemplateFunction,
+// symdecltoken); TSTREAM_POS_TOKEN reads one as a stream element, whose position fields are the
+// same, in the same order (only those fields may be read through it)
+typedef struct TStreamPos {
+    struct CPrepFileInfo* tokenfile;
+    SInt32 tokenoffset;
+    SInt32 tokenline;
+} TStreamPos;
+#define TSTREAM_POS_TOKEN(pos) \
+    ((TStreamElement*)((char*)(pos) - (size_t)&((TStreamElement*)0)->tokenfile))
+#endif
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 

@@ -4,7 +4,7 @@
 
 #include "compiler/common.h"
 #include "driver/cmdline.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #include "driver/CWPlugins.h"
 #include "driver/Files.h"
 
@@ -61,6 +61,9 @@ typedef struct ShellFileInfo {
     OSSpec filespec;
     Boolean alreadyincluded; // +0x218
     Boolean recordbrowseinfo; // +0x219
+#if MWCC_ARM
+    SInt32 unk21A; // the plugin's CWFileInfo.unk11A, in and out (CWFindAndLoadFile)
+#endif
 } ShellFileInfo;
 
 // CLPluginRequests.cpp
@@ -126,6 +129,46 @@ extern CW_CALLBACK UCBSecretAttachHandle(
 extern CW_CALLBACK UCBSecretDetachHandle(
     CWPluginContext context, CWMemHandle memHandle, Handle* handle
 );
+#if MWCCPSP
+extern CW_CALLBACK UCBFindLogicalDirectory(
+    CWPluginContext context, SInt32 selector, CWFileSpec* dirSpec
+);
+extern CW_CALLBACK UCBOpenFileInEditor(CWPluginContext context, const CWFileSpec* fileSpec);
+#endif
+
+#if MWCCPSP
+enum {
+    kIDEDirectorySelector = 1,
+    kCodeWarriorDirectorySelector,
+    kSystemDirectorySelector,
+    kProjectDirectorySelector,
+    kProjectDataDirectorySelector,
+    kTargetDataDirectorySelector,
+    kTargetObjectCodeDirectorySelector,
+    kDebuggerCacheDirectorySelector,
+    kHelperAppsDirectorySelector,
+    kPluginsDirectorySelector,
+    kPluginParentDirectorySelector,
+    kStationeryDirectorySelector,
+    kRADStationeryDirectorySelector,
+    kLocalizedResourcesDirectorySelector
+};
+
+enum {
+    format_Generic = 0,
+    format_Mac,
+    format_Win,
+    format_Unix
+};
+
+enum {
+    type_Absolute = 0,
+    type_Project,
+    type_Compiler,
+    type_System,
+    type_UserDefined
+};
+#endif
 
 #ifdef __cplusplus
 }

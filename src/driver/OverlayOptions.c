@@ -6,7 +6,7 @@
 #include "driver/Projects.h"
 #include <string.h>
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 extern char ps2_overlay_name_634C58[256]; // the option's name argument (the parser fills it)
 extern CWAddr64 ps2_overlay_addr_625CC8; // the group's address argument
 extern void AddOverlayGroup(

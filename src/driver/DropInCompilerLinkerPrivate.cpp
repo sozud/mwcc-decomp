@@ -3,6 +3,7 @@
 #include "driver/DropInCompilerLinker.h"
 #include "driver/Files.h"
 #if MWCCPSP
+#include "driver/PluginSpecs.h"
 #include <stdlib.h>
 #endif
 #include <string.h>
@@ -22,9 +23,6 @@ static CWCompilerLinkerContext* GetContext(CWPluginContext context) {
 }
 
 #if MWCCPSP
-SInt32 func_00424690(CWPluginContext context);
-int func_00415710(CWPluginContext context, const OSSpec* spec, void* pluginspec);
-int func_00415730(CWPluginContext context, const void* pluginspec, OSSpec* spec);
 // CWObjectData.dependencies entries: the plugin's (API 2 path) and the
 // shell's (OSSpec)
 typedef struct PluginDependencyInfo {
@@ -61,6 +59,36 @@ CW_CALLBACK CWIsPrecompiling(CWPluginContext context, Boolean* isPrecompiling) {
     *isPrecompiling = cl->precompile;
     return cwNoErr;
 }
+
+#if MWCC_ARM
+// 0x442D40
+CW_CALLBACK b137_func_00442D40(CWPluginContext context, Boolean* value) {
+    CWCompilerLinkerContext* cl;
+    if (!value) {
+        return cwErrInvalidParameter;
+    }
+    cl = GetContext(context);
+    if (!cl) {
+        return cwErrInvalidCallback;
+    }
+    *value = cl->noStage;
+    return cwNoErr;
+}
+
+// 0x442D80
+CW_CALLBACK b137_func_00442D80(CWPluginContext context, Boolean* value) {
+    CWCompilerLinkerContext* cl;
+    if (!value) {
+        return cwErrInvalidParameter;
+    }
+    cl = GetContext(context);
+    if (!cl) {
+        return cwErrInvalidCallback;
+    }
+    *value = cl->includeSearchInclude;
+    return cwNoErr;
+}
+#endif
 
 CW_CALLBACK CWIsAutoPrecompiling(CWPluginContext context, Boolean* isAutoPrecompiling) {
     CWCompilerLinkerContext* cl;
@@ -271,6 +299,33 @@ CW_CALLBACK CWGetMainFileText(CWPluginContext context, const char** text, SInt32
     return cwNoErr;
 }
 
+#if MWCC_ARM
+// b137 (0x4433E0): the object file the shell suggests for a file (API 10 and later)
+CW_CALLBACK CWGetSuggestedObjectFileSpec(
+    CWPluginContext context, SInt32 whichfile, CWFileSpec* fileSpec
+) {
+    CWCompilerLinkerContext* cl;
+    OSSpec spec;
+    CWResult result;
+
+    if (!fileSpec) {
+        return cwErrInvalidParameter;
+    }
+    cl = GetContext(context);
+    if (!cl) {
+        return cwErrInvalidCallback;
+    }
+    if (cl->apiVersion < 10) {
+        return cwErrInvalidCallback;
+    }
+    result = cl->callbacks->cbGetSuggestedObjectFileSpec(cl, whichfile, (CWFileSpec*)&spec);
+    if (!result) {
+        func_00415710(cl, &spec, fileSpec);
+    }
+    return result;
+}
+#endif
+
 CW_CALLBACK CWStoreObjectData(CWPluginContext context, SInt32 whichfile, CWObjectData* object) {
     CWCompilerLinkerContext* cl;
     if (!object) {
@@ -317,12 +372,15 @@ CW_CALLBACK CWStoreObjectData(CWPluginContext context, SInt32 whichfile, CWObjec
             shellobject.dependencies = (struct CWDependencyInfo*)deps;
             for (i = 0; i < object->dependencyCount; i++) {
                 deps[i].fileIndex = plugindeps[i].fileIndex;
-                func_00415730(cl, plugindeps[i].fileSpec, &deps[i].fileSpec);
+                func_00415730(
+                    cl,
+                    reinterpret_cast<const CWFileSpec*>(plugindeps[i].fileSpec),
+                    &deps[i].fileSpec
+                );
                 deps[i].dependencyType = plugindeps[i].dependencyType;
                 deps[i].dependencyTag = plugindeps[i].dependencyTag;
             }
         }
-        // the original reloads object->objectfile for the call
         if (context->apiVersion >= 10 && object->objectfile) {
             func_00415730(cl, object->objectfile, &objectfile);
             shellobject.objectfile = (CWFileSpec*)&objectfile;
@@ -429,6 +487,36 @@ CW_CALLBACK CWGetPrecompiledHeaderSpec(
         func_00415710(cl, &cl->targetinfo->linkAgainstFile, ti->linkAgainstFile); \
     }
 // 0x4466A0, 0x4467B0
+#if MWCC_ARM
+// 0x443670
+CW_CALLBACK b137_func_00443670(CWPluginContext context, Boolean* value) {
+    CWCompilerLinkerContext* cl;
+    if (!value) {
+        return cwErrInvalidParameter;
+    }
+    cl = GetContext(context);
+    if (!cl) {
+        return cwErrInvalidCallback;
+    }
+    *value = cl->stage10;
+    return cwNoErr;
+}
+
+// 0x4436B0
+CW_CALLBACK b137_func_004436B0(CWPluginContext context, Boolean* value) {
+    CWCompilerLinkerContext* cl;
+    if (!value) {
+        return cwErrInvalidParameter;
+    }
+    cl = GetContext(context);
+    if (!cl) {
+        return cwErrInvalidCallback;
+    }
+    *value = cl->flag6C5;
+    return cwNoErr;
+}
+#endif
+
 TARGET_INFO_TO_PLUGIN(TargetInfoToPlugin2, PluginTargetInfo2)
 TARGET_INFO_TO_PLUGIN(TargetInfoToPlugin1, PluginTargetInfo1)
 #endif

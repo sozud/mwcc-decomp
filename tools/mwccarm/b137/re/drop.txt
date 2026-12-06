@@ -1,0 +1,3 @@
+// names gen_config.py leaves out of the map: the byte search places them wrongly
+CScope_FindObject // the bytes of CScope_FindNonClassObject (0x47CCC0), which calls CScope_NSIteratorFind
+CodeGen_InsertSpecialMacros // near.py pairs it with DWARF2 code at 0x556370; b137 setupprep does not call it

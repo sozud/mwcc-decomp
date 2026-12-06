@@ -8,6 +8,7 @@
 // the original links them, except the section data helpers DWARF output
 // uses (0x531420..0x531580), at the end.
 
+#if MWCC_OLD
 // Store a word in the object file's byte order.
 #define PUT32(p, v) \
     do { \
@@ -36,8 +37,9 @@
             (p)[1] = _v; \
         } \
     } while (0)
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52's .bss (0x59F200..0x59F270) holds all but elf_ehdr (a global,
 // 0x5B4CC4), elf_nullsym lowest: statics declared in the reverse order
 #else
@@ -53,7 +55,7 @@ ELFSection** elf_sections;
 static SInt32 elf_sectioncapacity;
 #endif
 Elf32_Ehdr elf_ehdr;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static SInt32 elf_sectioncapacity;
 static ELFSection** elf_sections;
 static ELFSection* elf_symtab;
@@ -69,6 +71,7 @@ static Elf32_Sym elf_nullsym;
 static void ELF_WriteRelocEntry(ELFSection* section, Elf32_Rela* rela);
 static void ELF_WriteSymEntry(ELFSection* section, Elf32_Sym* sym);
 
+#if MWCC_OLD
 void ELF_WriteShdr(GList* gl, Elf32_Shdr* shdr) {
     SInt32 offset;
     UInt8* p;
@@ -96,6 +99,61 @@ void ELF_WriteShdr(GList* gl, Elf32_Shdr* shdr) {
     p = (UInt8*)&(*gl->data)[offset + 36];
     PUT32(p, shdr->sh_entsize);
 }
+#else
+static inline void ELF_Put8(GList* gl, SInt32 offset, UInt8 value) {
+    UInt8* p;
+
+    p = (UInt8*)&(*gl->data)[offset];
+    p[0] = value;
+}
+
+static inline void ELF_Put16(GList* gl, SInt32 offset, UInt16 value) {
+    UInt8* p;
+
+    p = (UInt8*)&(*gl->data)[offset];
+    if (elf_encoding == 1) {
+        p[0] = value;
+        p[1] = value >> 8;
+    } else {
+        p[0] = value >> 8;
+        p[1] = value;
+    }
+}
+
+static inline void ELF_Put32(GList* gl, SInt32 offset, UInt32 value) {
+    UInt8* p;
+
+    p = (UInt8*)&(*gl->data)[offset];
+    if (elf_encoding == 1) {
+        p[0] = value;
+        p[1] = value >> 8;
+        p[2] = value >> 16;
+        p[3] = value >> 24;
+    } else {
+        p[0] = value >> 24;
+        p[1] = value >> 16;
+        p[2] = value >> 8;
+        p[3] = value;
+    }
+}
+
+void ELF_WriteShdr(GList* gl, Elf32_Shdr* shdr) {
+    SInt32 offset;
+
+    offset = gl->size;
+    AppendGListNoData(gl, sizeof(Elf32_Shdr));
+    ELF_Put32(gl, offset, shdr->sh_name);
+    ELF_Put32(gl, offset + 4, shdr->sh_type);
+    ELF_Put32(gl, offset + 8, shdr->sh_flags);
+    ELF_Put32(gl, offset + 12, shdr->sh_addr);
+    ELF_Put32(gl, offset + 16, shdr->sh_offset);
+    ELF_Put32(gl, offset + 20, shdr->sh_size);
+    ELF_Put32(gl, offset + 24, shdr->sh_link);
+    ELF_Put32(gl, offset + 28, shdr->sh_info);
+    ELF_Put32(gl, offset + 32, shdr->sh_addralign);
+    ELF_Put32(gl, offset + 36, shdr->sh_entsize);
+}
+#endif
 
 void ELF_Init(UInt16 machine, UInt32 flags, SInt32 encoding) {
     elf_encoding = encoding;
@@ -123,6 +181,19 @@ void ELF_Init(UInt16 machine, UInt32 flags, SInt32 encoding) {
     elf_shstrtab = ELF_NewSection(".shstrtab", SHT_STRTAB, 0);
 }
 
+#if !MWCC_OLD
+static inline SInt32 ELF_AppendString(ELFSection* section, char* str) {
+    SInt32 len;
+    SInt32 offset;
+
+    len = strlen(str) + 1;
+    offset = section->shdr.sh_size;
+    section->shdr.sh_size += len;
+    AppendGListData(&section->data, str, len);
+    return offset;
+}
+#endif
+
 void ELF_WriteRelocs(ELFSection* relsection) {
     ELFReloc* reloc;
 
@@ -132,6 +203,7 @@ void ELF_WriteRelocs(ELFSection* relsection) {
     }
 }
 
+#if MWCC_OLD
 static void ELF_WriteRelocEntry(ELFSection* section, Elf32_Rela* rela) {
     GList* gl;
     SInt32 type;
@@ -154,6 +226,26 @@ static void ELF_WriteRelocEntry(ELFSection* section, Elf32_Rela* rela) {
         PUT32(p, rela->r_addend);
     }
 }
+#else
+static void ELF_WriteRelocEntry(ELFSection* section, Elf32_Rela* rela) {
+    GList* gl;
+    SInt32 type;
+    SInt32 offset;
+    SInt32 size;
+
+    gl = &section->data;
+    type = section->shdr.sh_type;
+    offset = gl->size;
+    size = (type == SHT_RELA) ? sizeof(Elf32_Rela) : 8;
+    section->shdr.sh_size += size;
+    AppendGListNoData(gl, size);
+    ELF_Put32(gl, offset, rela->r_offset);
+    ELF_Put32(gl, offset + 4, rela->r_info);
+    if (type == SHT_RELA) {
+        ELF_Put32(gl, offset + 8, rela->r_addend);
+    }
+}
+#endif
 
 void ELF_AddReloc(UInt8 type, ELFSymbol* at, UInt32 offset, ELFSymbol* to, SInt32 addend) {
     ELFSection* relsection;
@@ -170,6 +262,7 @@ void ELF_AddReloc(UInt8 type, ELFSymbol* at, UInt32 offset, ELFSymbol* to, SInt3
     relsection->reltail = &reloc->next;
 }
 
+#if MWCC_OLD
 void ELF_BuildSymtab(void) {
     ELFSymbol* sym;
     SInt32 index;
@@ -218,8 +311,52 @@ static void ELF_WriteSymEntry(ELFSection* section, Elf32_Sym* sym) {
     p = (UInt8*)&(*gl->data)[offset + 14];
     PUT16(p, sym->st_shndx);
 }
+#else
+void ELF_BuildSymtab(void) {
+    ELFSymbol* sym;
+    SInt32 index;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+    index = 1;
+    elf_symtab->shdr.sh_link = elf_strtab->index;
+    ELF_AppendString(elf_strtab, "");
+    for (sym = elf_symbols; sym; sym = sym->next) {
+        sym->sym.st_name = ELF_AppendString(elf_strtab, sym->name);
+    }
+
+    ELF_WriteSymEntry(elf_symtab, &elf_nullsym);
+    for (sym = elf_symbols; sym; sym = sym->next) {
+        if ((sym->sym.st_info >> 4) == 0) {
+            sym->index = index++;
+            ELF_WriteSymEntry(elf_symtab, &sym->sym);
+        }
+    }
+    elf_symtab->shdr.sh_info = index;
+    for (sym = elf_symbols; sym; sym = sym->next) {
+        if ((sym->sym.st_info >> 4) != 0) {
+            sym->index = index++;
+            ELF_WriteSymEntry(elf_symtab, &sym->sym);
+        }
+    }
+}
+
+static void ELF_WriteSymEntry(ELFSection* section, Elf32_Sym* sym) {
+    GList* gl;
+    SInt32 offset;
+
+    gl = &section->data;
+    offset = gl->size;
+    section->shdr.sh_size += sizeof(Elf32_Sym);
+    AppendGListNoData(gl, sizeof(Elf32_Sym));
+    ELF_Put32(gl, offset, sym->st_name);
+    ELF_Put32(gl, offset + 4, sym->st_value);
+    ELF_Put32(gl, offset + 8, sym->st_size);
+    ELF_Put8(gl, offset + 12, sym->st_info);
+    ELF_Put8(gl, offset + 13, sym->st_other);
+    ELF_Put16(gl, offset + 14, sym->st_shndx);
+}
+#endif
+
+#if MWCC_OLD
 ELFSymbol* ELF_NewSymbol(
     char* name, UInt16 shndx, UInt8 bind, UInt8 type, UInt32 size, void* data, UInt32 align
 ) {
@@ -245,7 +382,7 @@ ELFSymbol* ELF_NewSymbol(
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void ELF_DefineSymbol(
     ELFSymbol* sym, UInt16 shndx, UInt8 bind, UInt8 type, UInt32 size, void* data, UInt32 align
 ) {
@@ -301,7 +438,7 @@ void ELF_DefineSymbol(
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 ELFSymbol* ELF_NewUndefinedSymbol(
     char* name, UInt16 shndx, UInt8 bind, UInt8 type, UInt32 size, UInt32 value
 ) {
@@ -325,6 +462,7 @@ ELFSymbol* ELF_NewUndefinedSymbol(
 }
 
 SInt32 ELF_AddString(ELFSection* section, char* str) {
+#if MWCC_OLD
     SInt32 len;
     SInt32 offset;
 
@@ -333,6 +471,9 @@ SInt32 ELF_AddString(ELFSection* section, char* str) {
     section->shdr.sh_size += len;
     AppendGListData(&section->data, str, len);
     return offset;
+#else
+    return ELF_AppendString(section, str);
+#endif
 }
 
 void ELF_SetRelSection(ELFSection* section, ELFSection* relsection) {
@@ -344,7 +485,7 @@ void ELF_SetRelSection(ELFSection* section, ELFSection* relsection) {
 ELFSection* ELF_NewSection(char* name, SInt32 type, SInt32 flags) {
     ELFSection* section;
     ELFSection** old;
-    SInt32 i;
+    int i;
 
     if (elf_ehdr.e_shnum == elf_sectioncapacity) {
         old = elf_sections;
@@ -410,6 +551,7 @@ void func_00530360(void) {
 }
 
 // The ELF header, over the space reserved at the start of the file.
+#if MWCC_OLD
 void func_00530600(GList* gl, Elf32_Ehdr* ehdr) {
     int i;
     UInt8* p;
@@ -496,8 +638,75 @@ void func_005303A0(GList* gl) {
     func_00530600(gl, &elf_ehdr);
     ShrinkGList(gl);
 }
+#else
+void func_00530600(GList* gl, Elf32_Ehdr* ehdr) {
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        ELF_Put8(gl, i, ehdr->e_ident[i]);
+    }
+    ELF_Put16(gl, 0x10, ehdr->e_type);
+    ELF_Put16(gl, 0x12, ehdr->e_machine);
+    ELF_Put32(gl, 0x14, ehdr->e_version);
+    ELF_Put32(gl, 0x18, ehdr->e_entry);
+    ELF_Put32(gl, 0x1C, ehdr->e_phoff);
+    ELF_Put32(gl, 0x20, ehdr->e_shoff);
+    ELF_Put32(gl, 0x24, ehdr->e_flags);
+    ELF_Put16(gl, 0x28, ehdr->e_ehsize);
+    ELF_Put16(gl, 0x2A, ehdr->e_phentsize);
+    ELF_Put16(gl, 0x2C, ehdr->e_phnum);
+    ELF_Put16(gl, 0x2E, ehdr->e_shentsize);
+    ELF_Put16(gl, 0x30, ehdr->e_shnum);
+    ELF_Put16(gl, 0x32, ehdr->e_shstrndx);
+}
+
+void func_005303A0(GList* gl) {
+    int i;
+    ELFSection* section;
+    SInt32 offset;
+
+    ELF_BuildSymtab();
+    for (i = 1; i < elf_ehdr.e_shnum; i++) {
+        if (elf_sections[i]->shdr.sh_type == SHT_REL || elf_sections[i]->shdr.sh_type == SHT_RELA) {
+            ELF_WriteRelocs(elf_sections[i]);
+        }
+    }
+    elf_ehdr.e_shstrndx = elf_shstrtab->index;
+    ELF_AppendString(elf_shstrtab, "");
+    for (i = 1; i < elf_ehdr.e_shnum; i++) {
+        section = elf_sections[i];
+        elf_sections[i]->shdr.sh_name = ELF_AppendString(elf_shstrtab, section->name);
+    }
+
+    AppendGListNoData(gl, sizeof(Elf32_Ehdr));
+    for (i = 1; i < elf_ehdr.e_shnum; i++) {
+        section = elf_sections[i];
+        if (gl->size & 0xF) {
+            AppendGListData(gl, elf_zeros, 16 - (gl->size & 0xF));
+        }
+        offset = gl->size;
+        if (section->shdr.sh_type != SHT_NOBITS) {
+            LockGList(&section->data);
+            AppendGListData(gl, *section->data.data, section->data.size);
+            UnlockGList(&section->data);
+            FreeGList(&section->data);
+        }
+        elf_sections[i]->shdr.sh_offset = offset;
+    }
+    if (gl->size & 0xF) {
+        AppendGListData(gl, elf_zeros, 16 - (gl->size & 0xF));
+    }
+    elf_ehdr.e_shoff = gl->size;
+    for (i = 0; i < elf_ehdr.e_shnum; i++) {
+        ELF_WriteShdr(gl, &elf_sections[i]->shdr);
+    }
+    func_00530600(gl, &elf_ehdr);
+    ShrinkGList(gl);
+}
+#endif
 
 // 0x531420: store a halfword at offset in a section's data
+#if MWCC_OLD
 void func_00531420(ELFSection* section, SInt32 offset, UInt16 value) {
     UInt8* p = (UInt8*)*section->data.data + offset;
     PUT16(p, value);
@@ -508,6 +717,15 @@ void func_00531460(ELFSection* section, SInt32 offset, UInt32 value) {
     UInt8* p = (UInt8*)*section->data.data + offset;
     PUT32(p, value);
 }
+#else
+void func_00531420(ELFSection* section, SInt32 offset, UInt16 value) {
+    ELF_Put16(&section->data, offset, value);
+}
+
+void func_00531460(ELFSection* section, SInt32 offset, UInt32 value) {
+    ELF_Put32(&section->data, offset, value);
+}
+#endif
 
 // 0x5314F0: append a byte; its offset
 SInt32 func_005314F0(ELFSection* section, UInt8 value) {
@@ -518,6 +736,7 @@ SInt32 func_005314F0(ELFSection* section, UInt8 value) {
 }
 
 // 0x531520: append a halfword; its offset
+#if MWCC_OLD
 SInt32 func_00531520(ELFSection* section, UInt16 value) {
     SInt32 offset = section->shdr.sh_size;
     UInt8* p;
@@ -540,6 +759,25 @@ SInt32 func_00531580(ELFSection* section, UInt32 value) {
     PUT32(p, value);
     return offset;
 }
+#else
+SInt32 func_00531520(ELFSection* section, UInt16 value) {
+    SInt32 offset = section->shdr.sh_size;
+
+    section->shdr.sh_size += 2;
+    AppendGListNoData(&section->data, 2);
+    ELF_Put16(&section->data, offset, value);
+    return offset;
+}
+
+SInt32 func_00531580(ELFSection* section, UInt32 value) {
+    SInt32 offset = section->shdr.sh_size;
+
+    section->shdr.sh_size += 4;
+    AppendGListNoData(&section->data, 4);
+    ELF_Put32(&section->data, offset, value);
+    return offset;
+}
+#endif
 
 // 0x5302C0: the section with this index
 ELFSection* func_005302C0(UInt16 index) {

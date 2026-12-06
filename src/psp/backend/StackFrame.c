@@ -46,7 +46,7 @@ extern SInt16 data_00625E3E; // frame register
 // register means the function needs a frame.
 void func_0048F630(MPCode* pc) {
     int i;
-    SInt32 pad;
+    int pad;
 
 #if MWCCPS2
     pad = copts.mips_long64 ? ALIGN_FRAME(data_00624FCC) - data_00624FCC : 0;
@@ -57,7 +57,7 @@ void func_0048F630(MPCode* pc) {
         return;
     }
     for (i = 0; i < pc->argcount; i++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (getenv("MWCCPSP_TRACE")) {
             fprintf(
                 stderr,
@@ -75,7 +75,7 @@ void func_0048F630(MPCode* pc) {
             if (data_00625E3E == pc->args[i].reg) {
                 data_005F0BFC = 1;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (pc->args[i].kind == 4 &&
                    pc->args[i].value2 &&
                    ((Object*)MOP_OBJ(pc->args[i]))->datatype == DLOCAL) {
@@ -92,10 +92,8 @@ void func_0048F630(MPCode* pc) {
     }
 }
 extern void func_0048B5D0(MPCode** pc, int flag);
-extern void func_004584C0(CInt64* dst, SInt32 value); // CInt64_SetLong
-extern CInt64 func_00458340(CInt64 a, CInt64 b); // CInt64_Add
 
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 // b119 (0x499C30): the save areas are locals (b145 and b210 keep them in
 // data_00625018/data_006250AC, which func_004A46A0 resets per function)
 #define B119_SAVE_LOCALS 1
@@ -111,7 +109,7 @@ void func_0048F260(Object* func) {
     SInt32 data_006250AC = 0; // floating-point save area
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (getenv("MWCCPSP_TRACE")) {
         fprintf(
             stderr,
@@ -197,7 +195,7 @@ void func_0048F260(Object* func) {
         if ((data_006241D8->intregs & 0xC0FF0000) || (data_006241D8->fpregs & 0xFFF00000)) {
             data_005F0BFC = 1;
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     }
     if (getenv("MWCCPSP_TRACE")) {
         fprintf(stderr, "frame: total %d needed %d\n", data_0062597C, data_005F0BFC);
@@ -216,8 +214,8 @@ void func_0048F260(Object* func) {
         for (pc = block->first; pc; pc = pc->next) {
             if (pc->unk38 == 0x11) {
                 // an offset into the outgoing argument area
-                func_004584C0(&delta, data_006242B4);
-                *(CInt64*)&pc->args[2].value = func_00458340(*(CInt64*)&pc->args[2].value, delta);
+                CInt64_SetLong(&delta, data_006242B4);
+                *(CInt64*)&pc->args[2].value = CInt64_Add(*(CInt64*)&pc->args[2].value, delta);
                 pc->unk38 = 0;
             }
             if (pc->op >= MACRO_OP(0x00)) {

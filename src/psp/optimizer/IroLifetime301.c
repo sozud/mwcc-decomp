@@ -48,7 +48,8 @@ extern void Bv_AllocVectorLocal(BitVector** bv, UInt32 size);
 BitVector* data_00608CD0; // the variables live at the current linear
 
 // 0x595D60: an exception action of the list names obj
-#if MWCCPS2 // b210/b198 (0x5ADC70): each operand tested on its own, in this case order
+// b210/b198 (0x5ADC70): each operand tested on its own, in this case order
+#if MWCC_PS2_SHARED
 Boolean func_00595D60(ExceptionAction* action, Object* obj) {
     for (; action; action = action->prev) {
         switch (action->type) {

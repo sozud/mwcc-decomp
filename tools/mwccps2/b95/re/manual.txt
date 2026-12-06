@@ -1,0 +1,30 @@
+// b95 addresses placed by hand (gen_config.py: these win over everything)
+// the optimizer's C library header table {name, enabled}[24] and descriptors {name, header,
+// handler, evaluate}[480]: the 8.3 host put the header names between them, so they are not
+// adjacent as in b119/b210 (found from the "assert.h" string and the pointer to "abort")
+data_005D33A8 = 0x005DB220;
+IRO_StdFuncs = 0x005DC13C;
+data_005D3468 = 0x005DC13C;
+// the third ParserTool ("pmoC" "++cspimp2xsp"): b95 has 0x18 more bytes between it and parser_gcc
+parser_dispatch = 0x005BDCE4;
+// the macro opcodes' format/real/alt tables func_00478E30 (0x487770) fills: format[k] at
+// 0x624F28 + 4k, real[k] at 0x6259C2 + 2k (alt[k], data_00625B86, at 0x6255A2 + 2k); b119 has
+// the same distances between the three
+data_0062554C = 0x00624F28;
+data_00625CE4 = 0x006259C2;
+// the opcode of each opcode intrinsic (UInt16[], indexed by data_005EFC18): func_00478ED0
+// (0x487943) stores it at 0x625B2A + 2k. The PSP -> b95 interpolation put it inside the opcode
+// table (0x614528), which shrank the table's native storage
+data_00610C90 = 0x00625B2A;
+// the scratch registers of each class (SInt32[7][...], filled by func_004B8C50): refs.txt named
+// 0x613648 scratch_registers (from the generic back end, which the PS2 build does not compile),
+// which refused this name; as a dead-reference stub its 256 bytes overflowed
+data_0060E038 = 0x00613648;
+// IRO_SetLoopDepth (0x58E6E0) calls it at 0x58E765 when opt_markcounterloops is on
+IRO_MarkCounterLoops = 0x005A21D0;
+// #pragma align's value and #pragma section's open section (CodeGen.c): the relocations also
+// name them data_006247A8/data_00625094 (b119's names), which refused these
+ps2_pragma_alignment = 0x00623608;
+ps2_section_open = 0x00624A70;
+// the precompiled header being written or read (CPrec.c static; b119 names it data_006041D0)
+CPrec.c/cprec_header = 0x0060B8F0;

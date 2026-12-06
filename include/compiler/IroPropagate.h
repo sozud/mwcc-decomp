@@ -1,10 +1,10 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_IROPROPAGATE_H
 #define COMPILER_IROPROPAGATE_H
 
 #include "compiler/common.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #pragma pack(push, 2)
 #endif
 
@@ -15,7 +15,7 @@ extern "C" {
 #pragma pack(push, 2)
 struct IROAssign {
     IROLinear* linear;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     SInt32 index; // +4
     SInt32 varIndex; // +8
 #else
@@ -28,7 +28,7 @@ struct IROAssign {
     VarRecord* var;
     IROAssign* next;
     IROAssign* prev;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     SInt32 useCount; // +0x24
 #else
     UInt16 useCount;
@@ -48,7 +48,7 @@ extern void IRO_ExpressionPropagation(void);
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #pragma pack(pop)
 #endif
 #endif

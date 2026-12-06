@@ -1,7 +1,7 @@
 #include "compiler/mwcc_core.h"
 #ifndef COMPILER_IROUNROLLLOOP_H
 #define COMPILER_IROUNROLLLOOP_H
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(push, 2)
 #endif
 
@@ -15,7 +15,7 @@ extern void IRO_LoopUnroller(void);
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

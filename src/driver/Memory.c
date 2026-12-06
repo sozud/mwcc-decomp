@@ -4,10 +4,23 @@
 #include "driver/oslib.h"
 #include <stdio.h>
 #include <stdlib.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 static OSErr memError;
 
-#if MWCCPSP
+#if MWCC_ARM
+// mwccarm's Mac handles come from the Win32 heap (MemUtils.c)
+#include "driver/MemUtils.h"
+#define HANDLE_ALLOC(size) xglobalalloc(size)
+#define HANDLE_FREE(h) xfree(h)
+#else
+#define HANDLE_ALLOC(size) malloc(size)
+#define HANDLE_FREE(h) free(h)
+#endif
+
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1: every Mac handle carries a magic word; the handle calls reject
 // anything else with memAZErr
 typedef struct HandleStructure {
@@ -32,7 +45,11 @@ OSHandle* OS_PeekMacHandle(Handle h) {
 // the Mac handle that owns an OSHandle, or NULL (name not known; it steps
 // back by the offset of the magic word, not of the OSHandle)
 Handle OS_MacHandleFromOSHandle(OSHandle* oh) {
+#if MWCC_ARM
+    HandleStructure* hs = (HandleStructure*)((char*)oh - 8);
+#else
     HandleStructure* hs = (HandleStructure*)((char*)oh - 4);
+#endif
     if (hs->magic == MAC_HANDLE_MAGIC) {
         return (Handle)hs;
     }
@@ -44,7 +61,7 @@ static void FixHandlePtr(Handle h, void* ptr) {
 }
 
 Handle OS_CreateMacHandle(OSHandle* h) {
-    HandleStructure* hs = malloc(sizeof(HandleStructure));
+    HandleStructure* hs = HANDLE_ALLOC(sizeof(HandleStructure));
     if (!hs) {
         memError = memFullErr;
         return 0;
@@ -60,7 +77,7 @@ Handle OS_CreateMacHandle(OSHandle* h) {
 
 // a Mac handle holding a copy of an OSHandle (name not known)
 Handle OS_CreateMacHandleDup(OSHandle* h) {
-    HandleStructure* hs = malloc(sizeof(HandleStructure));
+    HandleStructure* hs = HANDLE_ALLOC(sizeof(HandleStructure));
     if (!hs) {
         memError = memFullErr;
         return 0;
@@ -105,7 +122,7 @@ Handle OS_CreateMacHandle(OSHandle* h) {
 
 void OS_DestroyMacHandle(Handle h, OSHandle* ret) {
     *ret = *OS_PeekMacHandle(h);
-    free(h);
+    HANDLE_FREE(h);
 }
 
 OSErr MemError(void) {
@@ -141,7 +158,7 @@ Handle TempNewHandle(UInt32 dataSize, OSErr* resultCode) {
 }
 
 void __stdcall DisposeHandle(Handle h) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CHECK_MAC_HANDLE(h, )
 #endif
     if (h) {
@@ -155,7 +172,7 @@ void __stdcall DisposeHandle(Handle h) {
 void __stdcall HLock(Handle h) {
     void* buffer;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CHECK_MAC_HANDLE(h, )
 #endif
     if (h) {
@@ -172,7 +189,7 @@ void __stdcall HLockHi(Handle h) {
 }
 
 void __stdcall HUnlock(Handle h) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CHECK_MAC_HANDLE(h, )
 #endif
     if (h) {
@@ -186,7 +203,7 @@ void __stdcall HUnlock(Handle h) {
 SInt32 __stdcall GetHandleSize(Handle h) {
     UInt32 sz;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CHECK_MAC_HANDLE(h, 0)
 #endif
     if (h) {
@@ -202,7 +219,7 @@ SInt32 __stdcall GetHandleSize(Handle h) {
 void __stdcall SetHandleSize(Handle h, SInt32 newSize) {
     OSHandle* oh;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CHECK_MAC_HANDLE(h, )
 #endif
     memError = OS_OSErrorToMacError(OS_ResizeHandle(oh = &HS(h)->hand, newSize));
@@ -214,7 +231,7 @@ OSErr __stdcall PtrAndHand(const void* srcPtr, Handle destHandle, SInt32 size) {
     OSErr err;
     OSHandle* oh;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CHECK_MAC_HANDLE(destHandle, memAZErr)
 #endif
     err = OS_OSErrorToMacError(OS_AppendHandle(oh = &HS(destHandle)->hand, srcPtr, size));
@@ -228,6 +245,10 @@ OSErr __stdcall HandAndHand(Handle src, Handle dst) {
     OSErr err;
     SInt32 size;
 
+#if MWCCPSP
+    CHECK_MAC_HANDLE(src, memAZErr);
+    CHECK_MAC_HANDLE(dst, memAZErr);
+#endif
     HLock(src);
     size = GetHandleSize(src);
     err = PtrAndHand(*src, dst, size);

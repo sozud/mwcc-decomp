@@ -50,6 +50,7 @@ extern "C" {
 #define STILL_ACTIVE ((DWORD)0x00000103L)
 #define GMEM_FIXED 0x0000
 #define GMEM_MOVEABLE 0x0002
+#define GMEM_ZEROINIT 0x0040
 #define GMEM_INVALID_HANDLE 0x8000
 
 #define INVALID_HANDLE_VALUE ((HANDLE)(-1))
@@ -96,7 +97,7 @@ typedef struct HINSTANCE__* HINSTANCE;
 typedef HINSTANCE HMODULE;
 struct HRSRC__ {
     int unused;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 };
 typedef struct HRSRC__* HRSRC;
 #include <stdarg.h> // the host's va_list
@@ -296,7 +297,7 @@ __declspec(dllimport) BOOL __stdcall GetFileTime(
 __declspec(dllimport) DWORD __stdcall GetFullPathNameA(
     LPCSTR lpFileName, DWORD nBufferLength, LPSTR lpBuffer, LPSTR* lpFilePart
 );
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 __declspec(dllimport) LPSTR __stdcall GetEnvironmentStrings(void);
 __declspec(dllimport) BOOL __stdcall FreeEnvironmentStringsA(LPSTR lpszEnvironmentBlock);
@@ -308,7 +309,7 @@ __declspec(dllimport) HANDLE __stdcall GetStdHandle(DWORD nStdHandle);
 __declspec(dllimport) UINT __stdcall GetSystemDirectoryA(LPSTR lpBuffer, UINT uSize);
 __declspec(dllimport) void __stdcall GetSystemTime(LPSYSTEMTIME lpSystemTime);
 __declspec(dllimport) DWORD __stdcall GetTickCount(void);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 __declspec(dllimport) int __stdcall LoadStringA(
     HINSTANCE hInstance, UINT uID, LPSTR lpBuffer, int cchBufferMax

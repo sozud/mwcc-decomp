@@ -1,4 +1,5 @@
 #include "compiler/mwcc_core.h"
+#include "compiler/IroRangePropagation.h"
 #include "compiler/IroTransform.h"
 #include "compiler/IroDump.h"
 #if MWCCPSP
@@ -21,8 +22,8 @@
 #include "compiler/CPrep.h"
 #include "compiler/enode.h"
 #include "compiler/types.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #include "compiler/objects.h"
 #endif
 #endif
@@ -221,7 +222,7 @@ void IRO_InitializeAssignmentOpArray(void) {
     AssignmentOp[EDEFINE] = MAXEXPR;
     AssignmentOp[EREUSE] = MAXEXPR;
     AssignmentOp[EASSBLK] = MAXEXPR;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     AssignmentOp[EVECTOR128CONST] = MAXEXPR;
 #endif
     AssignmentOp[ECONDASS] = MAXEXPR;
@@ -402,7 +403,7 @@ void IRO_InitializeComplementaryOpArray(void) {
     ComplementaryOp[EDEFINE] = MAXEXPR;
     ComplementaryOp[EREUSE] = MAXEXPR;
     ComplementaryOp[EASSBLK] = MAXEXPR;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     ComplementaryOp[EVECTOR128CONST] = MAXEXPR;
 #endif
     ComplementaryOp[ECONDASS] = MAXEXPR;
@@ -583,7 +584,7 @@ void IRO_InitializeComplementaryOpLogicalArray(void) {
     ComplementaryOpLogical[EDEFINE] = MAXEXPR;
     ComplementaryOpLogical[EREUSE] = MAXEXPR;
     ComplementaryOpLogical[EASSBLK] = MAXEXPR;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     ComplementaryOpLogical[EVECTOR128CONST] = MAXEXPR;
 #endif
     ComplementaryOpLogical[ECONDASS] = MAXEXPR;
@@ -592,7 +593,7 @@ void IRO_InitializeComplementaryOpLogicalArray(void) {
 
 #if MWCCPSP
 extern Boolean func_00555B60(IROLinear* linear, int* powvalue); // IroSelfAssign301.c: 2^n constant
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 // b210/b198: list's tail followed by other's nodes
 static inline void AppendList(IROList* list, IROList other) {
     if (other.head && other.tail) {
@@ -605,7 +606,10 @@ static inline void AppendList(IROList* list, IROList other) {
     }
 }
 #endif
-extern Type* func_0055CA90(Type* type); // IroType.c: the unsigned type of the same size
+#if MWCC_OLD_LATE
+extern Type* func_0055CA90(Type* type);
+#define IRO_UnsignedType func_0055CA90
+#endif
 extern Type* func_0055C960(void); // IroType.c: the type of a comparison
 extern IROLinear* IRO_MakeTypeConversion(IROLinear* linear, Type* type, IROList* list);
 extern Boolean IsSubableOp[IRO_MAXEXPR]; // IroSubable.c
@@ -634,10 +638,10 @@ static inline void AppendList301(IROList* dst, IROList* src) {
 // /= and %= by 2^n become <<=, >>= and &=; 2^n is found by func_00555B60
 // (64-bit; 2^0 = 1 is left alone); integer tests also require an integral
 // below IT_17; the signed / of a widened unsigned value no longer skips
-// bool and retypes through IRO_MakeTypeConversion and func_0055CA90; any
+// bool and retypes through IRO_MakeTypeConversion and IRO_UnsignedType; any
 // other signed x / 2^n becomes (x < 0 ? x + (2^n - 1) : x) >> n when
 // opt_branchlessexpensivethandiv and opt_rebuildconditionals are on.
-#if MWCCPS2 && !MWCC_CORE // b210/b198 (x)
+#if MWCC_PS2 // b210/b198 (x)
 static void DoTransformations(IROLinear* nd) {
     IROLinear* left;
     IROLinear* right;
@@ -863,7 +867,7 @@ static void DoTransformations(IROLinear* nd) {
     switch (nd->nodetype) {
         case EASS:
             right = nd->u.diadic.right;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (right->type != IROLinearOp2Arg ||
                 AssignmentOp[right->nodetype] >= IRO_MAXEXPR ||
 #else
@@ -876,7 +880,7 @@ static void DoTransformations(IROLinear* nd) {
             left = nd->u.diadic.left;
             // 3.0.1 (0x574DED): any target but a bitfield variable
             if (!(IRO_IsVariable(left) && (left->flags & IROLF_BitfieldIndirect)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 !IRO_HasSideEffect(left) &&
                 IRO_ExprsSame(left, right->u.diadic.left)) {
 #else
@@ -891,7 +895,7 @@ static void DoTransformations(IROLinear* nd) {
                 left->flags |= IROLF_Used;
                 left->u.monadic->flags |= IROLF_Used;
             } else if (!(IRO_IsVariable(left) && (left->flags & IROLF_BitfieldIndirect)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                        !IRO_HasSideEffect(left) &&
                        IRO_ExprsSame(left, right->u.diadic.right) &&
 #else
@@ -919,7 +923,7 @@ static void DoTransformations(IROLinear* nd) {
 
         case EDIV:
         case EDIVASS:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (!IsIntType301(nd->rtype) ||
                 !func_00555B60(nd->u.diadic.right, &value) ||
                 value <= 0) {
@@ -933,7 +937,7 @@ static void DoTransformations(IROLinear* nd) {
             if (is_unsigned(nd->rtype)) {
                 nd->nodetype = (nd->nodetype == EDIV) ? ESHR : ESHRASS;
                 CInt64_SetLong(&nd->u.diadic.right->u.node->data.intval, value);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             } else if (!is_unsigned(nd->rtype) &&
                        nd->u.diadic.left->nodetype == ETYPCON &&
 #else
@@ -953,10 +957,10 @@ static void DoTransformations(IROLinear* nd) {
                     conv->u.monadic = nd;
                     nd->flags |= IROLF_Reffed;
                 }
-                nd->rtype = func_0055CA90(nd->rtype);
-                nd->u.diadic.right->u.node->rtype = func_0055CA90(nd->u.diadic.right->rtype);
+                nd->rtype = IRO_UnsignedType(nd->rtype);
+                nd->u.diadic.right->u.node->rtype = IRO_UnsignedType(nd->u.diadic.right->rtype);
                 nd->u.diadic.right->rtype = nd->u.diadic.right->u.node->rtype;
-                nd->u.diadic.left->rtype = func_0055CA90(nd->u.diadic.left->rtype);
+                nd->u.diadic.left->rtype = IRO_UnsignedType(nd->u.diadic.left->rtype);
             } else if (copts.opt_branchlessexpensivethandiv && copts.opt_rebuildconditionals) {
                 // x / 2^n -> (x < 0 ? x + (2^n - 1) : x) >> n
                 nd->nodetype = (nd->nodetype == EDIV) ? ESHR : ESHRASS;
@@ -1012,7 +1016,7 @@ static void DoTransformations(IROLinear* nd) {
 
         case EMODULO:
         case EMODASS:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (IsIntType301(nd->rtype) &&
                 is_unsigned(nd->rtype) &&
                 func_00555B60(nd->u.diadic.right, &value) &&
@@ -1030,7 +1034,7 @@ static void DoTransformations(IROLinear* nd) {
             break;
 
         case EEQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if ((nd2 = IRO_LocateFather(nd)) &&
                 nd2->nodetype == ETYPCON &&
                 IsIntType301(nd2->rtype) &&
@@ -1095,7 +1099,7 @@ static void DoTransformations(IROLinear* nd) {
                 break;
 
             case EMUL:
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4C2CE1): a power-of-two multiply, divide or modulo
+#if OLD_IS(OLD_233) // 2.3.3 (0x4C2CE1): a power-of-two multiply, divide or modulo
                 // becomes a shift or a mask only up to 4 bytes
                 if (nd->rtype->size <= 4 &&
                     IS_TYPE_INT(nd->rtype) &&
@@ -1109,7 +1113,7 @@ static void DoTransformations(IROLinear* nd) {
                 break;
 
             case EDIV:
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4C2D30)
+#if OLD_IS(OLD_233) // 2.3.3 (0x4C2D30)
                 if (IS_TYPE_INT(nd->rtype) &&
                     is_unsigned(nd->rtype) &&
                     nd->rtype->size <= 4 &&
@@ -1123,7 +1127,7 @@ static void DoTransformations(IROLinear* nd) {
                     if (is_unsigned(nd->rtype)) {
                         nd->nodetype = ESHR;
                         CInt64_SetLong(&nd->u.diadic.right->u.node->data.intval, value);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     } else if (!is_unsigned(nd->rtype) &&
                                TYPE_INTEGRAL(nd->rtype)->integral != IT_BOOL &&
                                nd->u.diadic.left->nodetype == ETYPCON &&
@@ -1146,14 +1150,14 @@ static void DoTransformations(IROLinear* nd) {
                             nd->flags |= IROLF_Reffed;
 #endif
                         }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                         nd->rtype = IRO_UnsignedType(nd->rtype);
                         nd->u.diadic.right->rtype = nd->u.diadic.right->u.node->rtype =
                             IRO_UnsignedType(nd->u.diadic.right->rtype);
                         nd->u.diadic.left->rtype = IRO_UnsignedType(nd->u.diadic.left->rtype);
 #endif
                     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                 }
 #endif
                 break;
@@ -1161,7 +1165,7 @@ static void DoTransformations(IROLinear* nd) {
             case EMODULO:
                 if (IS_TYPE_INT(nd->rtype) &&
                     is_unsigned(nd->rtype) &&
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4C2D91)
+#if OLD_IS(OLD_233) // 2.3.3 (0x4C2D91)
                     nd->rtype->size <= 4 &&
 #endif
                     IRO_IsPow2(nd->u.diadic.right, &value)) {
@@ -1229,7 +1233,6 @@ extern ENode* func_00551500(Float val, Type* type); // IroUtil.c: a float consta
 extern Boolean func_00555190(IROLinear* a, IROLinear* b); // IroSimplifyIfThenElse.c: same value
 extern Boolean func_0055A3F0(IROLinear* conv); // IroTypeConv.c: cast keeps every value
 extern CInt64 func_0055A670(Type* type); // IroRange301.c: largest value
-extern CInt64 func_0055A710(Type* type); // IroRange301.c: smallest value
 Boolean func_005547E0(IROLinear* nd); // below: nd is 0 or 1
 IROLinear* func_005544D0(IROLinear* nd, Boolean toBool); // below: nd as 0 or 1
 
@@ -1257,7 +1260,7 @@ static inline void ReplaceExprWithChild301(IROLinear* nd, IROLinear* kept, IROLi
         kept->nodeflags = nd->nodeflags;
     } else {
         IRO_LocateFather_Cut_And_Paste_Without_Nopping(
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             nd, IRO_MakeTypeConversion(kept, nd->rtype, NULL)
         );
 #else
@@ -1269,7 +1272,8 @@ static inline void ReplaceExprWithChild301(IROLinear* nd, IROLinear* kept, IROLi
     IRO_NopOut(dropped);
 }
 
-#if MWCCPS2 && !MWCC_CORE // b210/b198: each written out, not through a shared helper
+// b210/b198: each written out, not through a shared helper
+#if MWCC_PS2_SHARED && !MWCC_OLD
 static void ReplaceExprWithLeftChild301(IROLinear* nd) {
     IROLinear* left = nd->u.diadic.left;
     IROLinear* right = nd->u.diadic.right;
@@ -1337,7 +1341,7 @@ static inline void ReplaceExprWithMonamin301(IROLinear* nd, IROLinear* kept, IRO
     }
 }
 
-#if MWCCPS2 && !MWCC_CORE // b210/b198: each written out
+#if MWCC_PS2 // b210/b198: each written out
 static void ReplaceExprWithMonaminLeft301(IROLinear* nd) {
     IROLinear* left = nd->u.diadic.left;
     IROLinear* right = nd->u.diadic.right;
@@ -1451,7 +1455,7 @@ static void ReplaceExprWithLeftChild(IROLinear* expr) {
         expr->u.monadic = left;
         IRO_NopOut(right);
     }
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4C2F40) dumps the node
+#if OLD_IS(OLD_233) // 2.3.3 (0x4C2F40) dumps the node
     IRO_Dump("ReplaceExprWithLeftChild: expr= %d\n", expr->index);
 #endif
 }
@@ -1550,7 +1554,7 @@ static inline void switchFatherLeftMonadic(IROLinear* nd) {
 // with too large a c retypes the 0 like x%=1; x&1 / x|1 (and 1&x / 1|x)
 // fold when x is 0 or 1; and a comparison, min or max against the type's
 // smallest or largest constant folds.
-#if MWCCPS2 && !MWCC_CORE // b210/b198 (x)
+#if MWCC_PS2 // b210/b198 (x)
 static void DoTransformations11(IROLinear* nd) {
     IROLinear* left;
     IROLinear* right;
@@ -1969,6 +1973,18 @@ static void DoTransformations11(IROLinear* nd) {
                 default:
                     break;
             }
+#if MWCC_ARM
+            // b137 (0x561286): an object's address is never 0
+            if (left->type == IROLinearOperand && left->u.node->type == EOBJREF) {
+                if (nd->nodetype == EEQU) {
+                    ReplaceExprWithConst301(nd, cint64_zero);
+                    changed = TRUE;
+                } else if (nd->nodetype == ENOTEQU) {
+                    ReplaceExprWithConst301(nd, cint64_one);
+                    changed = TRUE;
+                }
+            }
+#endif
         } else if (nd->nodetype == ELAND) {
             ReplaceExprWithLeftChild301(nd);
             changed = TRUE;
@@ -2017,7 +2033,7 @@ static void DoTransformations11(IROLinear* nd) {
                 case ESHRASS:
                     CInt64_SetLong(&val, operandBits);
                     compare = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (is_unsigned(type) &&
                         CInt64_GreaterEqualU(right->u.node->data.intval, val)) {
 #else
@@ -2184,6 +2200,18 @@ static void DoTransformations11(IROLinear* nd) {
                 default:
                     break;
             }
+#if MWCC_ARM
+            // b137 (0x5618F7)
+            if (right->type == IROLinearOperand && right->u.node->type == EOBJREF) {
+                if (nd->nodetype == EEQU) {
+                    ReplaceExprWithConst301(nd, cint64_zero);
+                    changed = TRUE;
+                } else if (nd->nodetype == ENOTEQU) {
+                    ReplaceExprWithConst301(nd, cint64_one);
+                    changed = TRUE;
+                }
+            }
+#endif
         } else if (nd->nodetype == ELAND) {
             ReplaceExprWithRightChild301(nd);
             changed = TRUE;
@@ -2269,6 +2297,59 @@ static void DoTransformations11(IROLinear* nd) {
 // 3.0.1 (0x573390): both operands the same value. Unlike 2.4.7: the test is
 // func_00555190; x && x / x || x become !!x (unless x is already 0 or 1);
 // min(x, x) / max(x, x) become x.
+#if MWCC_PS2_SHARED && !MWCC_OLD // b210/b198 (0x588650)
+static void DoTransformations12(IROLinear* nd) {
+    IROLinear* left;
+    IROLinear* right;
+
+    if (nd->type == IROLinearOp2Arg) {
+        left = nd->u.diadic.left;
+        right = nd->u.diadic.right;
+        if (IS_TYPE_FLOAT(nd->rtype) || IS_TYPE_FLOAT(left->rtype) || IS_TYPE_FLOAT(right->rtype)) {
+            return;
+        }
+
+        if (!IRO_HasSideEffect(left) && func_00555190(left, right)) {
+            switch (nd->nodetype) {
+                case ESUBV:
+                case ESUB:
+                case ELESS:
+                case EGREATER:
+                case ENOTEQU:
+                case EXOR:
+                    ReplaceExprWithConst301(nd, cint64_zero);
+                    break;
+                case ELESSEQU:
+                case EGREATEREQU:
+                case EEQU:
+                    ReplaceExprWithConst301(nd, cint64_one);
+                    break;
+                case EAND:
+                case EOR:
+                case EASS:
+                case EANDASS:
+                case EORASS:
+                case EMIN:
+                case EMAX:
+                    ReplaceExprWithLeftChild301(nd);
+                    break;
+                case ELAND:
+                case ELOR:
+                    nd->u.diadic.left = func_005544D0(left, TRUE);
+                    ReplaceExprWithLeftChild301(nd);
+                    break;
+                case ESUBASS:
+                case EXORASS:
+                    nd->nodetype = EASS;
+                    ReplaceExprWithConst301(right, cint64_zero);
+                    break;
+                default:
+                    break;
+            }
+        }
+    }
+}
+#else
 static void DoTransformations12(IROLinear* nd) {
     IROLinear* left;
     IROLinear* right;
@@ -2323,6 +2404,7 @@ static void DoTransformations12(IROLinear* nd) {
             break;
     }
 }
+#endif
 #else
 static void switchFatherLeft(IROLinear* nd, int isRight) {
     IROLinear* child;
@@ -2606,60 +2688,6 @@ static void DoTransformations11(IROLinear* nd) {
     }
 }
 
-#if MWCCPS2 && !MWCC_CORE // b210/b198 (0x588650)
-static void DoTransformations12(IROLinear* nd) {
-    IROLinear* left;
-    IROLinear* right;
-
-    if (nd->type == IROLinearOp2Arg) {
-        left = nd->u.diadic.left;
-        right = nd->u.diadic.right;
-        if (IS_TYPE_FLOAT(nd->rtype) || IS_TYPE_FLOAT(left->rtype) || IS_TYPE_FLOAT(right->rtype)) {
-            return;
-        }
-
-        if (!IRO_HasSideEffect(left) && func_00555190(left, right)) {
-            switch (nd->nodetype) {
-                case ESUBV:
-                case ESUB:
-                case ELESS:
-                case EGREATER:
-                case ENOTEQU:
-                case EXOR:
-                    ReplaceExprWithConst301(nd, cint64_zero);
-                    break;
-                case ELESSEQU:
-                case EGREATEREQU:
-                case EEQU:
-                    ReplaceExprWithConst301(nd, cint64_one);
-                    break;
-                case EAND:
-                case EOR:
-                case EASS:
-                case ESHRASS:
-                case EXORASS:
-                case ECOMMA:
-                case EMIN:
-                case EMAX:
-                    ReplaceExprWithLeftChild301(nd);
-                    break;
-                case ELAND:
-                case ELOR:
-                    nd->u.diadic.left = func_005544D0(left, TRUE);
-                    ReplaceExprWithLeftChild301(nd);
-                    break;
-                case EADDASS:
-                case EANDASS:
-                    nd->nodetype = EASS;
-                    ReplaceExprWithConst301(right, cint64_zero);
-                    break;
-                default:
-                    break;
-            }
-        }
-    }
-}
-#else
 static void DoTransformations12(IROLinear* nd) {
     IROLinear* left;
     IROLinear* right;
@@ -2706,7 +2734,6 @@ static void DoTransformations12(IROLinear* nd) {
         }
     }
 }
-#endif
 
 #endif
 #if MWCCPSP
@@ -2881,7 +2908,7 @@ static void DoTransformations21(IROLinear* nd) {
 collapse:
                                 nd->u.diadic.left = left->u.monadic;
                                 nd->u.diadic.right = right->u.monadic;
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
                                 left->type = IROLinearNop; // mwccps2 (b198, b210): two stores
                                 right->type = IROLinearNop;
 #else
@@ -2987,7 +3014,7 @@ static void DoTransformations22(IROLinear* nd) {
                 ndtmp = NULL;
                 if (left->type == IROLinearOp1Arg && func_00555190(left->u.monadic, right)) {
                     ndtmp = left;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 } else if (right->type == IROLinearOp1Arg &&
                            func_00555190(left, right->u.monadic)) {
 #else
@@ -3196,7 +3223,7 @@ static void DoTransformations22(IROLinear* nd) {
 // skipped; the two shift counts must be equal constants with the same node
 // flags (bar 0x200); the unsigned mask always adds 64 - bits; the mask is
 // converted with IRO_MakeTypeConversion when the types differ.
-#if MWCCPS2 && !MWCC_CORE && MWCCPS2_BUILD != 119 // b210/b198 (0x5868F0)
+#if PS2_SINCE(120) // b210/b198 (0x5868F0)
 static void DoTransformations23(IROLinear* nd) {
     Boolean changed;
     Boolean isCompare;
@@ -3668,15 +3695,15 @@ done:
                 break;
         }
 
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 does not look through casts
+#if !MWCCPS2 || PS2_SINCE(198) // b145 does not look through casts
             // 3.0.1: look through casts that keep every value
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         while (left->type == IROLinearOp1Arg && left->nodetype == ETYPCON && func_0055A3F0(left)) {
             left = left->u.monadic;
         }
 #endif
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 
 #endif
         switch (nd->nodetype) {
@@ -3691,7 +3718,7 @@ done:
                     IRO_IsIntConstant(right) &&
                     IRO_IsIntConstant(left->u.diadic.right) &&
                     (right->nodeflags & ~0x200) == (left->u.diadic.right->nodeflags & ~0x200) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     CInt64_Equal(
                         right->u.node->data.intval, left->u.diadic.right->u.node->data.intval
                     )) {
@@ -3716,7 +3743,7 @@ done:
                     } else if (is_unsigned(nd->rtype)) {
                         ReplaceExprWithLeftChild301(left);
                         nd->nodetype = (nd->nodetype == ESHR) ? EAND : EANDASS;
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
                         // b119 (0x5841BB) keeps the 64-bit form: no assert, and
                         // a long long's mask is shifted from the 128-bit -1
                         // (so it keeps all of its 64 bits)
@@ -3998,7 +4025,7 @@ done:
 
             switch (nd->nodetype) {
 // 2.3.3's DoTransformations23 (0x4C3C60) folds no shift pair into a mask
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
                 case ESHL:
                 case ESHR:
                 case ESHLASS:
@@ -4065,53 +4092,14 @@ done:
 static void DoTransformations24(IROLinear* expr);
 static void DoTransformations25(IROLinear* nd);
 
-// 3.0.1's RemoveUnreffed, inlined into DoTransformations24
-static inline void RemoveUnreffed24(IROLinear* nd) {
-    if (!(nd->flags & IROLF_Reffed)) {
-        switch (nd->type) {
-            case IROLinearOperand:
-            case IROLinearOp1Arg:
-            case IROLinearOp2Arg:
-            case IROLinearOp3Arg:
-            case IROLinearScope:
-            case IROLinearFunccall:
-                switch (nd->nodetype) {
-                    case ELAND:
-                    case ELOR:
-                    case ECOMMA:
-                    case ECOND:
-                    case ECONDASS:
-                        break;
-                    default:
-                        IRO_NopNonSideEffects(nd, 0);
-                        break;
-                }
-                break;
-            default:
-                break;
-        }
-    }
-}
-
-// a changed node is cleaned up and transformed again
-static void Redo24(IROLinear* nd) {
-    RemoveUnreffed24(nd);
-    DoTransformations(nd);
-    DoTransformations11(nd);
-    DoTransformations12(nd);
-    DoTransformations13(nd);
-    DoTransformations21(nd);
-    DoTransformations22(nd);
-    DoTransformations23(nd);
-    DoTransformations24(nd);
-    DoTransformations25(nd);
-}
+static inline void RemoveUnreffed301(IROLinear* nd);
+static inline void DoDiadic301(IROLinear* nd);
 
 // 3.0.1 (0x570060). Unlike 2.4.7: operands match by func_00555190; the
 // common factor of (a*b) +- (a*c) is no longer pulled out (only a << in the
 // right-right case); a redone node is first dropped when unreferenced (3.0.1's
 // RemoveUnreffed); no IRO_Dump.
-#if MWCCPS2 && !MWCC_CORE // b210/b198 (0x584FE0)
+#if MWCC_PS2_SHARED && !MWCC_OLD // b210/b198 (0x584FE0)
 static void DoTransformations24(IROLinear* expr) {
     IROLinear* nd = expr;
     IROLinear* left;
@@ -4415,11 +4403,11 @@ static void DoTransformations24(IROLinear* expr) {
             }
 
             if (changed) {
-                DoDiadic(nd);
+                DoDiadic301(nd);
                 if (changed == 2) {
-                    DoDiadic(nd->u.diadic.left);
+                    DoDiadic301(nd->u.diadic.left);
                 } else if (changed == 3) {
-                    DoDiadic(nd->u.diadic.right);
+                    DoDiadic301(nd->u.diadic.right);
                 }
             }
         }
@@ -4464,7 +4452,7 @@ static void DoTransformations24(IROLinear* expr) {
                         changed = 1;
                     }
                     break;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 case EMUL:
                     if (nd->nodetype == EADD || nd->nodetype == ESUB) {
                         PickCommonsubAtLeftLeft301(nd);
@@ -4533,7 +4521,7 @@ static void DoTransformations24(IROLinear* expr) {
                         changed = 1;
                     }
                     break;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 case EMUL:
                     if (nd->nodetype == EADD || nd->nodetype == ESUB) {
                         PickCommonsubAtRightLeft301(nd);
@@ -4616,7 +4604,7 @@ static void DoTransformations24(IROLinear* expr) {
                             break;
                     }
                     break;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 case EMUL:
                     if (nd->nodetype == EADD || nd->nodetype == ESUB) {
                         PickCommonsubAtLeftRight301(nd);
@@ -4688,7 +4676,7 @@ static void DoTransformations24(IROLinear* expr) {
                             break;
                     }
                 case EADD:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (left->nodetype == ESHL || (left->nodetype == EMUL)) {
 #else
                     if (left->nodetype == ESHL) {
@@ -4755,11 +4743,11 @@ static void DoTransformations24(IROLinear* expr) {
     }
 
     if (changed) {
-        Redo24(nd);
+        DoDiadic301(nd);
         if (changed == 2) {
-            Redo24(nd->u.diadic.left);
+            DoDiadic301(nd->u.diadic.left);
         } else if (changed == 3) {
-            Redo24(nd->u.diadic.right);
+            DoDiadic301(nd->u.diadic.right);
         }
     }
 }
@@ -5373,6 +5361,26 @@ static void DoTransformations25(IROLinear* nd) {
 }
 #endif
 
+#if MWCCPSP
+static inline Boolean isOrderingOperator(ENodeType op) {
+    Boolean result;
+
+    switch (op) {
+        case ELAND:
+        case ELOR:
+        case ECOMMA:
+        case ECOND:
+        case ECONDASS:
+            result = TRUE;
+            break;
+        default:
+            result = FALSE;
+            break;
+    }
+
+    return result;
+}
+#else
 static inline Boolean isOrderingOperator(ENodeType op) {
     switch (op) {
         case ELAND:
@@ -5385,6 +5393,7 @@ static inline Boolean isOrderingOperator(ENodeType op) {
             return FALSE;
     }
 }
+#endif
 
 static inline void RemoveUnreffed(IROLinear* nd) {
     if (!(nd->flags & IROLF_Reffed)) {
@@ -5411,7 +5420,7 @@ static inline void RemoveUnreffed(IROLinear* nd) {
 // integer type; a float cast of a wchar_t only goes when wchar_t is
 // unsigned short; and any other cast of a cast drops the inner one when
 // func_0055A3F0 says both keep every value.
-#if MWCCPS2 && !MWCC_CORE && MWCCPS2_BUILD >= 198
+#if PSP_SINCE(PSP_SHARED_FIRST) || V301_SINCE(198)
 // mwccps2 (b198 0x00584830, b210): the PS2 b198 decompilation's RemoveRedundantMonadicOp
 static void RemoveRedundantMonadicOp(IROLinear* nd) {
     IROLinear* father;
@@ -5524,7 +5533,7 @@ static void RemoveRedundantMonadicOp(IROLinear* nd) {
         switch (nd->nodetype) {
             case ELOGNOT:
                 if ((grandfather = IRO_LocateFather(father))) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if ((type = grandfather->rtype) &&
                         type->type == TYPEINT &&
 #else
@@ -5532,7 +5541,7 @@ static void RemoveRedundantMonadicOp(IROLinear* nd) {
                         type->type == TYPEINT &&
 #endif
                         TYPE_INTEGRAL(type)->integral == IT_BOOL &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         (type = nd->u.monadic->rtype) &&
                         type->type == TYPEINT &&
 #else
@@ -5613,8 +5622,8 @@ remove:
                             break;
                     }
                 }
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 drops no other cast of a cast
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCCPS2 || PS2_SINCE(198) // b145 drops no other cast of a cast
+#if !MWCC_OLD_LATE
                 else if (func_0055A3F0(father) && func_0055A3F0(nd)) {
                     nd->type = IROLinearNop;
                     father->u.monadic = nd->u.monadic;
@@ -5745,7 +5754,7 @@ static void ReverseOpForMonmin(IROLinear* nd) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3 (0x4C4920): an unreffed monadic node goes only when it reads a
 // non-volatile variable (through non-volatile pointer indirections)
 static void B233_RemoveUnreffedMonadic(IROLinear* nd) {
@@ -5769,7 +5778,7 @@ static void B233_RemoveUnreffedMonadic(IROLinear* nd) {
 #endif
 
 static void DoDiadic(IROLinear* nd) {
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3's DoDiadic (0x4C4B90) removes nothing first
+#if !OLD_IS(OLD_233) // 2.3.3's DoDiadic (0x4C4B90) removes nothing first
     RemoveUnreffed(nd);
 #endif
     DoTransformations(nd);
@@ -5792,7 +5801,7 @@ void IRO_DoTransformations(void) {
                 DoDiadic(nd);
                 break;
             case IROLinearOp1Arg:
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4C4C00)
+#if OLD_IS(OLD_233) // 2.3.3 (0x4C4C00)
                 B233_RemoveUnreffedMonadic(nd);
 #else
                 RemoveUnreffed(nd);
@@ -5825,31 +5834,14 @@ extern IROLinear* IRO_MakeTypeConversion(IROLinear* linear, Type* type, IROList*
 
 // an integer + or -
 static inline Boolean IsIntAddSub(IROLinear* nd) {
-#if MWCC_CORE == MWCC_CORE_B52
     return nd->type == IROLinearOp2Arg &&
         (nd->nodetype == EADD || nd->nodetype == ESUB) &&
-        nd->rtype->type == TYPEINT &&
-        TYPE_INTEGRAL(nd->rtype)->integral < IT_17;
-#else
-    return nd->type == IROLinearOp2Arg &&
-        (nd->nodetype == EADD || nd->nodetype == ESUB) &&
-        nd->rtype->type == TYPEINT &&
-        TYPE_INTEGRAL(nd->rtype)->integral < IT_17;
-#endif
+        IsIntType301(nd->rtype);
 }
 
 // an integer *
 static inline Boolean IsIntMul(IROLinear* nd) {
-#if MWCC_CORE == MWCC_CORE_B52
-    return nd->type == IROLinearOp2Arg &&
-        nd->nodetype == EMUL &&
-        nd->rtype->type == TYPEINT &&
-#else
-    return nd->type == IROLinearOp2Arg &&
-        nd->nodetype == EMUL &&
-        nd->rtype->type == TYPEINT &&
-#endif
-        TYPE_INTEGRAL(nd->rtype)->integral < IT_17;
+    return nd->type == IROLinearOp2Arg && nd->nodetype == EMUL && IsIntType301(nd->rtype);
 }
 
 static void VisitOutsideChain(IROLinear* nd, Boolean isEntry, void* arg);
@@ -5910,6 +5902,9 @@ static inline void RemoveUnreffed301(IROLinear* nd) {
             case IROLinearOp1Arg:
             case IROLinearOp2Arg:
             case IROLinearOp3Arg:
+#if MWCC_ARM
+            case IROLinearInfo:
+#endif
             case IROLinearScope:
             case IROLinearFunccall:
                 if (!isOrderingOperator(nd->nodetype)) {
@@ -5922,38 +5917,44 @@ static inline void RemoveUnreffed301(IROLinear* nd) {
     }
 }
 
+static inline void DoDiadic301(IROLinear* nd) {
+    RemoveUnreffed301(nd);
+    DoTransformations(nd);
+    DoTransformations11(nd);
+    DoTransformations12(nd);
+    DoTransformations13(nd);
+    DoTransformations21(nd);
+    DoTransformations22(nd);
+    DoTransformations23(nd);
+    DoTransformations24(nd);
+    DoTransformations25(nd);
+}
+
 void IRO_DoTransformations301(IROLinear* first) {
     IROLinear* nd;
 
     for (nd = first; nd; nd = nd->next) {
         switch (nd->type) {
-            case IROLinearOperand:
+            case IROLinearOp3Arg:
                 RemoveUnreffed301(nd);
+                func_0056F6C0(nd);
+                break;
+            case IROLinearOp2Arg:
+                DoDiadic301(nd);
                 break;
             case IROLinearOp1Arg:
                 RemoveUnreffed301(nd);
                 RemoveRedundantMonadicOp(nd);
                 ReverseOpForMonmin(nd);
                 break;
-            case IROLinearOp2Arg:
+            case IROLinearOperand:
                 RemoveUnreffed301(nd);
-                DoTransformations(nd);
-                DoTransformations11(nd);
-                DoTransformations12(nd);
-                DoTransformations13(nd);
-                DoTransformations21(nd);
-                DoTransformations22(nd);
-                DoTransformations23(nd);
-                DoTransformations24(nd);
-                DoTransformations25(nd);
                 break;
-            case IROLinearOp3Arg:
-                RemoveUnreffed301(nd);
-                func_0056F6C0(nd);
+            default:
                 break;
         }
     }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     for (nd = first; nd; nd = nd->next) {
         if (nd->flags & IROLF_Reffed) {
             continue;
@@ -5981,7 +5982,7 @@ static inline int IsBoolType(Type* type) {
 // of one
 Boolean func_005547E0(IROLinear* nd) {
     if ((nd->type == IROLinearOp1Arg || nd->type == IROLinearOp2Arg) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         (ComplementaryOpLogical[nd->nodetype] != IRO_MAXEXPR ||
          nd->nodetype == ELOGNOT ||
          nd->nodetype == ELAND ||
@@ -6068,7 +6069,7 @@ IROLinear* func_00554640(IROLinear* nd, Boolean toBool) {
     IROLinear* result;
     IROLinear* inner;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (nd->type == IROLinearOp1Arg &&
         nd->nodetype == ELOGNOT &&
 #else
@@ -6082,7 +6083,7 @@ IROLinear* func_00554640(IROLinear* nd, Boolean toBool) {
     } else {
         for (inner = nd; inner->type == IROLinearOp1Arg && inner->nodetype == ETYPCON;
              inner = inner->u.monadic) {}
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (func_005547E0(nd) &&
             inner->type == IROLinearOp2Arg &&
             (inner->nodetype == ENOTEQU ||
@@ -6118,7 +6119,7 @@ IROLinear* func_00554640(IROLinear* nd, Boolean toBool) {
 
 // 0x56F6C0: c ? 1 : 0 becomes !!c, c ? 0 : 1 !c, and with -1 for 1 their
 // negation
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 // mwccps2 (b198 0x00584640, b210): one guarded block, the condition variable reused for the result
 // (the PS2 b198 decompilation's DoTransformations26)
 void func_0056F6C0(IROLinear* nd) {
@@ -6137,10 +6138,19 @@ void func_0056F6C0(IROLinear* nd) {
          (IRO_IsConstantZero(a) && IRO_IsConstantOne(b)) ||
          (IRO_IsConstantNegativeOne(a) && IRO_IsConstantZero(b)) ||
          (IRO_IsConstantZero(a) && IRO_IsConstantNegativeOne(b)))) {
+#if PS2_BEFORE(103)
+        // b95 as b52: made boolean first, then negated for c ? 0 : 1 (so !x ? 0 : 1 is x
+        // itself, unnormalized)
+        cond = func_005544D0(cond, 1);
+        if (IRO_IsConstantZero(a)) {
+            cond = func_00554640(cond, 1);
+        }
+#else
         if (IRO_IsConstantZero(a)) {
             cond = func_00554640(cond, 1);
         }
         cond = func_005544D0(cond, 1);
+#endif
         if (!IRO_TypesEqual(cond->rtype, nd->rtype)) {
             cond = IRO_MakeTypeConversion(cond, nd->rtype, NULL);
         }
@@ -6173,7 +6183,7 @@ void func_0056F6C0(IROLinear* nd) {
     IROLinear* neg;
 
     IRO_UnqualifiedType(nd->rtype);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!nd ||
         nd->type != IROLinearOp3Arg ||
         nd->nodetype != ECOND ||
@@ -6193,19 +6203,19 @@ void func_0056F6C0(IROLinear* nd) {
           (IRO_IsConstantZero(a) && IRO_IsConstantNegativeOne(b)))) {
         return;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x5224D0): made boolean first, then negated for c ? 0 : 1 (so
     // !x ? 0 : 1 is x itself)
     value = func_005544D0(cond, 1);
 #endif
     if (IRO_IsConstantZero(a)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         value = func_00554640(value, 1);
 #else
         cond = func_00554640(cond, 1);
 #endif
     }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     value = func_005544D0(cond, 1);
 #endif
     if (!IRO_TypesEqual(value->rtype, nd->rtype)) {
@@ -6237,7 +6247,6 @@ void func_0056F6C0(IROLinear* nd) {
 #elif MWCCPSP
 extern Statement* IRO_PreLinearize301(Statement* stmt); // IroLinearForm.c
 extern Type* func_0055A620(Type* type); // integral promotion (IroLogicalSelection.c)
-extern Type* func_0055A650(Type* type); // the integer type for a pointer type
 
 // a ETYPCON linear
 static Boolean ReconcileAssignments_IsTypcon(IROLinear* nd) {
@@ -6246,7 +6255,7 @@ static Boolean ReconcileAssignments_IsTypcon(IROLinear* nd) {
 
 // a !!x linear
 static Boolean ReconcileAssignments_IsNotNot(IROLinear* nd) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return nd->type == IROLinearOp1Arg &&
         nd->nodetype == ELOGNOT &&
         nd->u.monadic->type == IROLinearOp1Arg &&
@@ -6261,7 +6270,7 @@ static Boolean ReconcileAssignments_IsNotNot(IROLinear* nd) {
 
 // inlined in 0x5505C0: a copy of model made a monadic nodetype of list's tail
 // with the unqualified rtype, appended to list
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static void ReconcileAssignments_Wrap(
     IROLinear* model, ENodeType nodetype, Type* rtype, IROList* list
 ) {
@@ -6293,7 +6302,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
     int argCount;
     int i;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (ReconcileAssignments_IsTypcon(nd2) &&
         !ReconcileAssignments_IsTypcon(nd1) &&
         !ReconcileAssignments_IsNotNot(nd1) &&
@@ -6307,7 +6316,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
         return TRUE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (ReconcileAssignments_IsNotNot(nd2) &&
         !ReconcileAssignments_IsTypcon(nd1) &&
         !ReconcileAssignments_IsNotNot(nd1) &&
@@ -6321,7 +6330,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
         return TRUE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (ReconcileAssignments_IsTypcon(nd1) &&
         !ReconcileAssignments_IsTypcon(nd2) &&
         !ReconcileAssignments_IsNotNot(nd2) &&
@@ -6342,7 +6351,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
         return TRUE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (ReconcileAssignments_IsNotNot(nd1) &&
         !ReconcileAssignments_IsTypcon(nd2) &&
         !ReconcileAssignments_IsNotNot(nd2) &&
@@ -6358,7 +6367,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
         return TRUE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (ReconcileAssignments_IsTypcon(nd1) &&
         ReconcileAssignments_IsNotNot(nd2) &&
 #else
@@ -6366,7 +6375,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
         ReconcileAssignments_IsNotNot(nd2) &&
 #endif
         ReconcileAssignments(nd1->u.monadic, nd2->u.monadic->u.monadic, list)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         CError_ASSERT(
             4645, !(IS_TYPE_INT(nd1->rtype) && TYPE_INTEGRAL(nd1->rtype)->integral == IT_BOOL)
         );
@@ -6379,7 +6388,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
         return TRUE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (ReconcileAssignments_IsNotNot(nd1) &&
         ReconcileAssignments_IsTypcon(nd2) &&
 #else
@@ -6405,7 +6414,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
     switch (nd1->type) {
         case IROLinearOperand:
             if (nd1->u.node->type == nd2->u.node->type) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (!(nd1->u.node->type == EOBJREF &&
                       nd1->u.node->data.objref != nd2->u.node->data.objref)) {
 #else
@@ -6435,7 +6444,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
             }
 
             if (!result && !IRO_HasSideEffect(nd1) && !IRO_HasSideEffect(nd2)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (nd1->nodetype == EMUL ||
                     nd1->nodetype == EADD ||
                     nd1->nodetype == EAND ||
@@ -6479,7 +6488,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
                 result = TRUE;
                 copy->u.funccall.args = IRO_Alloc(sizeof(IROLinear*) * argCount);
                 for (i = argCount - 1; i >= 0; i--) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (!ReconcileAssignments(
                             nd1->u.funccall.args[i], nd2->u.funccall.args[i], list
                         )) {
@@ -6495,7 +6504,7 @@ static Boolean ReconcileAssignments(IROLinear* nd1, IROLinear* nd2, IROList* lis
                 }
 
                 if (result) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (ReconcileAssignments(
                             nd1->u.funccall.callee, nd2->u.funccall.callee, list
                         )) {
@@ -6584,7 +6593,7 @@ static Boolean TransformMonadicSelfAssignmentToDiadicSelfAssignment(IROLinear* n
         varExpr = incExpr = NULL;
         newtype = MAXEXPR;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (nd->type == IROLinearOp1Arg &&
             (t == EPOSTINC || t == EPOSTDEC || t == EPREINC || t == EPREDEC) &&
 #else
@@ -6594,7 +6603,7 @@ static Boolean TransformMonadicSelfAssignmentToDiadicSelfAssignment(IROLinear* n
             (!(nd->flags & IROLF_Reffed) || t == EPREINC || t == EPREDEC)) {
             Type* type = nd->rtype;
             varExpr = nd->u.monadic;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if ((type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < 17) ||
                 type->type == TYPEENUM) {
 #else
@@ -6602,7 +6611,7 @@ static Boolean TransformMonadicSelfAssignmentToDiadicSelfAssignment(IROLinear* n
                 type->type == TYPEENUM) {
 #endif
                 incExpr = IRO_NewIntConst(cint64_one, func_0055A620(type));
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             } else if (type->type == TYPEMEMBERPOINTER ||
                        type->type == TYPEPOINTER ||
                        type->type == TYPEARRAY) {
@@ -6654,7 +6663,7 @@ static Boolean TransformMonadicSelfAssignmentToDiadicSelfAssignment(IROLinear* n
             }
         }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (varExpr &&
             incExpr &&
             newtype != MAXEXPR &&
@@ -6952,7 +6961,7 @@ static Boolean TransformMonadicSelfAssignmentToDiadicSelfAssignment(IROLinear* n
 #if MWCCPS2
 // b210 keeps this family in IroUtil.c (0x5621D0..)
 #elif MWCCPSP
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern IROLinear* IRO_MakeTypeConversion(
     IROLinear* linear, Type* type, IROList* list
 ); // IroTypeConv.c
@@ -6979,7 +6988,7 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
     IROList list2;
 
     nodetype = nd->nodetype;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (IRO_IsAssignment(nd) &&
         IRO_IsModifyOp[nodetype] &&
         nd->type == IROLinearOp1Arg &&
@@ -6992,7 +7001,7 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
         nodetype = nd->nodetype;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (IRO_IsAssignment(nd) &&
         IRO_IsModifyOp[nodetype] &&
         nd->type == IROLinearOp2Arg &&
@@ -7006,7 +7015,7 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
         left = nd->u.diadic.left;
         right = nd->u.diadic.right;
         negate = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (nonAssOp == ESUB &&
             right->type == IROLinearOperand &&
             right->rtype->type == TYPEINT &&
@@ -7025,7 +7034,7 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
             negate = TRUE;
             nonAssOp = EADD;
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (left &&
             right &&
             nonAssOp != MAXEXPR &&
@@ -7051,7 +7060,7 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
             }
             dupLeft = IRO_DuplicateExpr(left, &list1);
             if (left->rtype != dupRight->rtype && !IRO_TypesEqual(left->rtype, dupRight->rtype)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 dupLeft =
                     IRO_MakeTypeConversion(dupLeft, IRO_UnqualifiedType(dupRight->rtype), &list1);
 #else
@@ -7077,7 +7086,7 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
 
             IRO_InitList(&list2);
             last = FrontendTransformSelfAssignmentToAssignment(nd);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (last &&
                 last->type == IROLinearOp2Arg &&
 #else
@@ -7656,13 +7665,13 @@ ENODE_CASE_DIADIC_ALL:
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69 0x4C96F0: a post-increment or post-decrement of a plain non-volatile
 // variable inside an expression statement becomes a statement of its own,
 // inserted after this one; the expression keeps a read of the variable (for
 // `x++;` alone a dead read, later nopped). Not below ||, &&, ?:, comma or a
 // null check, whose operands are conditional or ordered.
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 static void LiftPostIncrements(Statement* stmt, ENode** pexpr) {
     ENode* expr;
     ENode* ind;
@@ -7688,7 +7697,7 @@ static void LiftPostIncrements(Statement* stmt, ENode** pexpr) {
             expr = *pexpr;
             if (expr->type == EPOSTINC || expr->type == EPOSTDEC) {
                 ind = expr->data.monadic;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x4C55F5..0x4C560F): any plain variable, volatile
                 // too (so `v++;` on a volatile v keeps a read of its own)
                 if (ind->type == EINDIRECT && ind->data.monadic->type == EOBJREF) {
@@ -7705,8 +7714,11 @@ static void LiftPostIncrements(Statement* stmt, ENode** pexpr) {
                     newstmt->expr = *pexpr;
                     newstmt->dobjstack = stmt->dobjstack;
                     newstmt->sourceoffset = stmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
                     newstmt->sourcefilepath = stmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+                    newstmt->sourceline = stmt->sourceline; // b137 copies the 0xC-byte position
 #endif
                     newstmt->value = stmt->value;
                     newstmt->flags = stmt->flags;
@@ -7778,7 +7790,7 @@ static void LiftPostIncrements(Statement* stmt, ENode** pexpr) {
 #endif
 #endif
 #if !MWCCPSP // 3.0.1's (opt_movepostops, ...) is in src/psp/optimizer/IroTransformTree301.c
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 void IRO_NarrowExpressions(Statement* statements);
 #endif
 void IRO_TransformTree(Statement* statements) {
@@ -7794,7 +7806,7 @@ void IRO_TransformTree(Statement* statements) {
             case ST_IFNGOTO:
             case ST_RETURN:
                 if (stmt->expr) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     if (stmt->type == ST_EXPRESSION) {
                         LiftPostIncrements(stmt, &stmt->expr);
                     }
@@ -7809,13 +7821,13 @@ void IRO_TransformTree(Statement* statements) {
         }
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x4C5733): the narrowing pass runs here, on the trees before
     // linearization (so only at optimization levels above 0)
     IRO_NarrowExpressions(statements);
 #endif
     IRO_CheckForUserBreak();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 }
 
 // b69 (0x4C98D0..0x4CA202, after IRO_TransformTree's unit code; asserts
@@ -7856,7 +7868,7 @@ static void NarrowSetType(ENode* expr, Type* type) {
     Boolean exprSigned;
     Boolean typeSigned;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (NarrowExpr 0x4C5770) stores the type as it is: no signedness
     // is kept, so `u16 x = x + 1` stays unsigned (lhu)
     expr->rtype = type;
@@ -8283,12 +8295,12 @@ void IRO_NarrowExpressions(Statement* statements) {
 }
 #endif
 #if MWCCPSP
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 
 #endif
 #endif
 #if MWCCPSP
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 // 0x56F320: under data_00625EBA, every two-operand node is checked for a
 // division by a constant zero (0x56F350; config/PSP_3_0_1/symbols.txt misnames it
 // IRO_TransformSelfAssignmentToAssignment, which is 0x54FD60). Despite its
@@ -8302,7 +8314,7 @@ static void CheckDivisionByZero301(IROLinear* nd) {
     IROLinear* left = nd->u.diadic.left;
     IROLinear* right = nd->u.diadic.right;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (data_00625EC5 &&
         (nd->rtype->type == TYPEFLOAT ||
          left->rtype->type == TYPEFLOAT ||
@@ -8344,5 +8356,13 @@ void IRO_TransformSelfAssignmentsToAssignments(IROLinear* first) {
         }
         IRO_CheckForUserBreak();
     }
+}
+#endif
+
+#if MWCC_ARM
+// 0x564070: each binary operator through 0x563160 (not yet ported: it changes nothing in the
+// functions compared so far)
+void IRO_DoECONDTransformations(IROLinear* first) {
+    IRO_CheckForUserBreak();
 }
 #endif

@@ -165,7 +165,7 @@ int func_004A4580(VOperand* size) {
     SInt32 n;
 
     if (size->kind == 3) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         func_00480740(
             MACRO_OP(0x96),
             29,
@@ -186,7 +186,7 @@ int func_004A4580(VOperand* size) {
         }
         v = func_00479D70(3, size, data_0062421C - 1);
         v = func_0047E650(&v, ~(data_0062421C - 1));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xDD), 29, 29, v.reg);
 #else
         emitpcode(PS2_OP(0xDD), 29, 29, v.reg);
@@ -197,7 +197,7 @@ int func_004A4580(VOperand* size) {
     return v.reg;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233 && MWCCPSP_NATIVE
+#if OLD_IS(OLD_233) && MWCCPSP_NATIVE
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

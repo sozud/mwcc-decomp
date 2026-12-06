@@ -164,7 +164,7 @@ extern void ObjGen_Finish(void);
 extern void ObjGen_Cleanup(void);
 extern void ObjGen_CodeCleanup(void);
 extern void ObjGen_SetupSym(void);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void ObjGen_SymFunc(Object* func);
 extern void ObjGen_SegmentName(HashNameNode* name);
 extern void ObjGen_SrcBreakName(HashNameNode* name, SInt32 fileModDate, Boolean unused);

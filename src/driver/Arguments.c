@@ -12,6 +12,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 char compat;
 char* MAINOPTCHAR;
@@ -376,8 +379,12 @@ void Arg_Init(int theargc, char** theargv) {
     int p;
     int x;
 
+#if MWCCPSP
+    numargtoks = maxargtoks = 0;
+#else
     maxargtoks = 0;
     numargtoks = 0;
+#endif
     parserDebug = FALSE;
     if (theargc > 1 && !strcmp(theargv[1], "--parser-debug")) {
         parserDebug = TRUE;
@@ -611,7 +618,7 @@ void Arg_InitToolArgs(PtrList* ta) {
     Arg_GrowArgs(ta);
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b210/b198 0x4146DD): an argument that must come first goes in as argv[1]
 // (the PS2 b198 decompilation's fn_004146DD)
 static void Arg_InsertFirstArg(PtrList* ta, char* txt) {

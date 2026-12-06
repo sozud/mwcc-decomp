@@ -23,7 +23,7 @@ typedef enum MOperandType {
 } MOperandType;
 
 // an operand (0x10 bytes; mwccps2: 0x14)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69 packs these records to 2 bytes: CodeGen_GetAsmEffects (0x4C0B00) steps
 // operands by 0x12 and reads a register's object at +6, its effect at +0xA,
 // a memory operand's offset at +2 and object at +6, a label at +2; the
@@ -32,7 +32,7 @@ typedef enum MOperandType {
 #endif
 typedef struct MAsmOperand {
     UInt8 type;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     UInt8 pad1[1];
 #else
     UInt8 pad1[3];
@@ -113,7 +113,7 @@ typedef struct OpcodeDef {
     char* format;
     UInt8 nargs;
     UInt8 size;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     UInt8 pad0E[2];
 #endif
     UInt32 unk10;
@@ -125,7 +125,7 @@ typedef struct OpcodeDef {
     SInt32 unk28;
     UInt16 unk2C;
 } OpcodeDef; // 0x30
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(pop)
 #if INLINEASM_OURS
 // the source-only/native links' assembler (src/srconly/psp/*_ours.c) keeps
@@ -147,7 +147,7 @@ extern OpcodeDef data_006115F8[]; // the opcodes (0x5C5)
 extern UInt16 data_00625CE4[]; // an opcode's form with a register offset, from 0x518
 
 // a name's meaning (InlineAsm_LookupSymbolMIPS)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(push, 2) // b69: 0x22 bytes (gcc_name_list's stride at 0x56BFC0)
 #endif
 typedef struct MLookupResult {
@@ -158,7 +158,7 @@ typedef struct MLookupResult {
     CInt64 value;
     Boolean has_value;
 } MLookupResult;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(pop)
 #endif
 

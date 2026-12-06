@@ -1,5 +1,5 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_SWITCH_H
 #define COMPILER_SWITCH_H
 
@@ -22,7 +22,7 @@ struct SwitchCase {
 
 struct SwitchInfo {
     struct SwitchCase* cases;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     void* x4;
 #endif
     struct CLabel* defaultlabel;

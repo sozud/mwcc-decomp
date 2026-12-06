@@ -27,6 +27,7 @@ typedef struct ObjDataReloc {
     SInt32 addend;
 } ObjDataReloc; // 0x10
 
+extern void ObjGen_InitSections(void);
 extern void ObjGen_EmitData(Object* obj, void* data, ObjDataReloc* relocs, SInt32 size);
 extern void ObjGen_GetObjectAddress(Object* obj, ObjAddress* addr);
 

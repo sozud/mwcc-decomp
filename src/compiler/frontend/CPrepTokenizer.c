@@ -18,7 +18,6 @@ static Boolean prepnextstringchar_foundnl;
 StringPtr CPrep_SkipNewComment(StringPtr str);
 
 #if MWCCPSP
-extern Boolean data_00625EC1; // 3.0.1: with in_assembler, \n \r \t \v are white space
 
 // 3.0.1: '#' comments in assembler run to a quote, a newline or a literal
 // "\n"; '%:' is '#' in C99 too; backslash escapes in assembler are spaces
@@ -203,7 +202,7 @@ mid_backslash:
                     goto loop;
                 }
             }
-            if (data_00625EC1 && in_assembler) {
+            if (cprep_nostring && in_assembler) {
                 switch (*p) {
                     case 'n':
                     case 'r':
@@ -306,7 +305,7 @@ loop:
             pos = (char*)p++;
             if (tokenstacklevel <= 0 && in_assembler && copts.asmpoundcomment) {
                 spaceskip = TRUE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
+#if MWCC_OLD && !MWCC_OLD_011126_LINE
                 // (not 011126: its prepskipnextchar 0x477C60 skips a '#'
                 // comment with CPrep_SkipNewComment, as ';')
                 // b69 0x477AF1: the block comment loop reused (the character
@@ -325,7 +324,7 @@ loop:
                 return CPrep_SkipNewCommentChar;
 #endif
                         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
+#if MWCC_OLD && !MWCC_OLD_011126_LINE
                         p[-1] = ' ';
                     }
                     if (c == '\\') {
@@ -455,7 +454,7 @@ mid_backslash:
                     goto loop;
                 }
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
+#if MWCC_OLD && !MWCC_OLD_011126_LINE
             // (not 011126, 0x477F85)
             // b69 (0x477DB6): in a GCC asm string (the assembler lexing with
             // cprep_nostring) the \n, \r, \t and \v escapes are white space
@@ -472,7 +471,7 @@ mid_backslash:
 #endif
                 nextcharpos = (char*)p;
                 return c;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
+#if MWCC_OLD && !MWCC_OLD_011126_LINE
             }
             nextcharpos = (char*)p;
             return c;
@@ -622,7 +621,7 @@ loop:
                     }
                 }
             }
-#if MWCCPS2 // b210: // comments in strict C99 too
+#if MWCC_PS2_SHARED // b210: // comments in strict C99 too
             if (p[0] == '/' && (!copts.ANSIstrict || copts.cplusplus || copts.c9x)) {
 #else
             if (p[0] == '/' && (!copts.ANSIstrict || copts.cplusplus)) {
@@ -692,7 +691,7 @@ backslash:
             pos = (char*)p;
             return c;
         case '%':
-#if MWCCPS2 // b210: the %: digraph in C99 too
+#if MWCC_PS2_SHARED // b210: the %: digraph in C99 too
             if (*p == ':' && (copts.cplusplus || copts.c9x)) {
 #else
             if (*p == ':' && copts.cplusplus) {
@@ -1192,7 +1191,7 @@ static short intsuffix(Boolean allowUnsigned) {
         case 'z':
         case 'Z':
 #endif
-#if MWCCPS2 && MWCCPS2_BUILD < 210
+#if V301_BEFORE(205) // b145, b198, PSP b201
             if (InlineAsm_gccmode) {
 #else
             if (preprocessing_only || InlineAsm_gccmode) {
@@ -1333,7 +1332,7 @@ static short intsuffix(short t, Boolean allowUnsigned) {
             break;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 (0x4789A0): a letter after the number is only an error when
     // preprocessing, and not w..z (VU field letters); the compiler takes it as
     // the next token (an asm `1f`)
@@ -1373,7 +1372,7 @@ static short intsuffix(short t, Boolean allowUnsigned) {
             return IT_ULONGLONG;
         }
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 0x478B80: then the 16-byte integer (atom 13)
     if (CInt64_IsInRange(tkintconst, stint128.size)) {
         return ATOM_INT128;
@@ -1389,7 +1388,7 @@ static short intsuffix(short t, Boolean allowUnsigned) {
 #define FLOATSUFFIX() floatsuffix()
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69 0x478BE0: the float atoms follow ATOM_INT128 (14, 16, 17)
 #define F_FLOAT ATOM_FLOAT
 #define F_DOUBLE ATOM_DOUBLE
@@ -1462,7 +1461,7 @@ static short floatsuffix(short token) {
         case 'F':
             pos = nextcharpos;
             token = *pos;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             whichtype = F_FLOAT;
 #else
             whichtype = IT_FLOAT;
@@ -1475,7 +1474,7 @@ static short floatsuffix(short token) {
         case 'L':
             pos = nextcharpos;
             token = *pos;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             whichtype = F_LONGDOUBLE;
 #else
             whichtype = IT_LONGDOUBLE;
@@ -1486,7 +1485,7 @@ static short floatsuffix(short token) {
             if (!copts.ANSIstrict) {
                 pos = nextcharpos;
                 token = *pos;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 whichtype = F_DOUBLE;
 #else
                 whichtype = IT_DOUBLE;
@@ -1498,7 +1497,7 @@ static short floatsuffix(short token) {
             break;
         default:
             if (copts.float_constants) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 whichtype = F_FLOAT;
 #else
                 whichtype = IT_FLOAT;
@@ -1507,7 +1506,7 @@ static short floatsuffix(short token) {
                     tkfloatconst = CMach_CalcFloatConvert(TYPE(&stfloat), tkfloatconst);
                 }
             } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 whichtype = F_DOUBLE;
 #else
                 whichtype = IT_DOUBLE;
@@ -1523,7 +1522,7 @@ static short floatsuffix(short token) {
         (token == '_') ||
         (token >= '0' && token <= '9')) {
         CPrep_Error(ERR_ILLEGAL_TOKEN);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         whichtype = F_DOUBLE;
 #else
         whichtype = IT_DOUBLE;
@@ -1613,7 +1612,7 @@ static SInt32 nextchar(StringPtr str) {
                     CError_Error(ERR_ILLEGAL_CHARACTER_CONSTANT);
                 }
                 break;
-#if !MWCCPS2 // b210 has no universal character names
+#if V301_SINCE(219) // b210 (PS2 and PSP) has no universal character names
             case 'u':
                 chr_max = 0xFFFF;
                 chr = tohex(prepnextstringchar(str, TRUE));
@@ -1800,7 +1799,7 @@ StringPtr CPrep_SkipNewComment(StringPtr str) {
                 if (copts.multibyteaware && COS_IsMultiByte(str, p - 1)) {
                     continue;
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
+#if MWCC_OLD && !MWCC_OLD_011126_LINE
                 if (InlineAsm_gccmode && *p == 'n') {
                     CPrep_SkipNewCommentChar = *++p;
                     return p;
@@ -1817,7 +1816,7 @@ StringPtr CPrep_SkipNewComment(StringPtr str) {
                 }
                 continue;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
+#if MWCC_OLD && !MWCC_OLD_011126_LINE
             // (neither this nor the \n escape in 011126, 0x4791A0)
             // b69 (0x479010): in a GCC asm string a comment ends at a line
             // feed, the string's end or a \n escape (whose next character
@@ -1897,6 +1896,7 @@ Boolean skipendoflinematch(StringPtr str, short token) {
     }
 }
 
+#if !MWCC_ARM // b137: CPrep.c (0x466DC0)
 void skipendofline(void) {
     StringPtr start;
     StringPtr p;
@@ -2031,6 +2031,7 @@ void skipendofline(void) {
         }
     }
 }
+#endif
 
 void CPrep_SkipAsmComment(void) {
     Boolean save_macrocheck = macrocheck;
@@ -2051,10 +2052,10 @@ static short tcret(void) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (55)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (38)
 #endif
@@ -2063,6 +2064,10 @@ static short tcret(void) {
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -2 // b145 asserts
 #endif
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -28 // b210 asserts
+#undef CError_P201_SHIFT
+#define CError_P201_SHIFT -2 // b201 asserts
 static short tapos(short _t) {
     SInt32 t;
     int t2;
@@ -2165,7 +2170,12 @@ static short tapos(short _t) {
                 break;
             }
 
+#if OLD_IS(OLD_233)
+            // 2.3.3 keeps a multi-character constant to an int's four bytes (011126 on: a long long's)
+            if (i >= stunsignedint.size) {
+#else
             if (i >= stunsignedlonglong.size) {
+#endif
                 CPrep_Error(ERR_ILLEGAL_CHARACTER_CONSTANT);
                 break;
             }
@@ -2182,11 +2192,15 @@ static short tapos(short _t) {
 
     return TK_INTCONST;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_P201_SHIFT
+#define CError_P201_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2199,7 +2213,7 @@ static short tapos(short _t) {
 static short tquot(short t) {
     Type* type;
     char* string_ptr;
-#if MWCCPSP && !MWCCPS2 // b210 keeps the character in a short
+#if V301_SINCE(219) // b210 (PS2 and PSP) keeps the character in a short
     SInt32 c;
 #else
     short c;
@@ -2408,7 +2422,7 @@ static short tless(short t) {
         pos = nextcharpos;
         return '[';
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // GCC's <? (minimum) under #pragma gcc_extensions (b52 0x480ED2)
     if (t == '?' && copts.gcc_extensions) {
         pos = nextcharpos;
@@ -2470,7 +2484,7 @@ static short tgrea(short t) {
             return TK_SHR;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // GCC's >? (maximum) under #pragma gcc_extensions (b52 0x480F9C)
     if (t == '?' && copts.gcc_extensions) {
         pos = nextcharpos;
@@ -2487,10 +2501,10 @@ static short tatsg(short t) {
 
     at_linestart = FALSE;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     if (in_assembler) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.objective_c || in_assembler) {
 #else
     if (copts.objective_c || in_assembler) {
@@ -2501,8 +2515,8 @@ static short tatsg(short t) {
         pos = ReadIdentifier(pos - 1);
         cprep_idarray['@'] = save_idarray;
 
-#if !MWCCPSP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
+#if MWCC_OLD
         if (COPTS_X.objective_c) {
 #else
         if (copts.objective_c) {
@@ -2746,7 +2760,7 @@ static short tzero(short t) {
 #endif
             CError_Error(ERR_ILLEGAL_TOKEN);
         }
-#if MWCCPS2 && MWCCPS2_BUILD < 210 // b145 does not look past the 'b'
+#if PSP_BEFORE(201) || PS2_BEFORE(205) // b145 and PSP b192 do not look past the 'b'
     } else if (!copts.ANSIstrict && (t == 'b' || t == 'B')) {
 #else
     } else if (!copts.ANSIstrict && (t == 'b' || t == 'B') && (unsigned int)(pos[1] - '0') < 2) {
@@ -2908,7 +2922,6 @@ static short tpoin(short t) {
 
 static short tnumb(short t) {
     char* p;
-    short ch;
     Boolean failed;
     Boolean floatFailed;
 
@@ -2917,8 +2930,8 @@ static short tnumb(short t) {
     p = pos - 1;
     pos = CInt64_ScanDecString(&tkintconst, p, &failed);
 
-    ch = prepcurchar();
-    if (ch == '.' || ch == 'e' || ch == 'E') {
+    t = prepcurchar();
+    if (t == '.' || t == 'e' || t == 'E') {
         pos = CMach_FloatScan(p, &tkfloatconst, &floatFailed);
         if (floatFailed) {
             CPrep_Error(ERR_NUMBER_OUT_RANGE);
@@ -2967,7 +2980,7 @@ static short tchrL(short t) {
         t = tapos(t);
         widestring = FALSE;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         // b210 (0x46A080): L'x' is an int unless #pragma ushort_wchar_t
         tksize = (copts.wchar_type && copts.cplusplus)
             ? IT_WCHAR_T
@@ -3044,7 +3057,7 @@ static short tchrb(void) {
         }
     }
 #if !MWCCPSP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.objective_c) {
 #else
     if (copts.objective_c) {
@@ -3215,7 +3228,7 @@ static short tchri(void) {
         }
     }
 #if !MWCCPSP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.objective_c) {
 #else
     if (copts.objective_c) {
@@ -3306,7 +3319,7 @@ static short tchro(void) {
         }
     }
 #if !MWCCPSP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.objective_c) {
 #else
     if (copts.objective_c) {
@@ -3662,7 +3675,7 @@ static short tchr_(void) {
     if (!strcmp("__asm__", tkidentifier->name)) {
         return TK_ASM;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!strcmp("__const", tkidentifier->name)) {
         return TK_CONST;
     }
@@ -3711,7 +3724,7 @@ static short tchr_(void) {
             return TK_U_IMAGINARY;
         }
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 0x47B786: the PS2 types (custom type tokens 0x113/0x114); no
     // __vec2x32float__ or __vector
     if (!strcmp("__fixed__8x8", tkidentifier->name)) {
@@ -3721,7 +3734,7 @@ static short tchr_(void) {
         return TK_UU_VEC2X32FLOAT_UU;
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!strcmp("__int128", tkidentifier->name)) {
         return TK_CUSTOM_TYPE_114;
 #else
@@ -3840,7 +3853,7 @@ typedef struct StringChunk {
 } StringChunk;
 
 static void CPrep_StringConCat(Boolean isWide) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt32 b69_dead;
 #endif
     StringChunk* chunks;
@@ -3860,7 +3873,7 @@ static void CPrep_StringConCat(Boolean isWide) {
     cprep_strconcat = TRUE;
 
     chunks = NULL;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = offset = tksize;
 #else
     offset = tksize;
@@ -3944,10 +3957,10 @@ static void CPrep_StringConCat(Boolean isWide) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (55)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (171)
 #endif
@@ -3957,7 +3970,19 @@ static void CPrep_StringConCat(Boolean isWide) {
 #define CError_B145_SHIFT -88 // b145 asserts
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT -88
+#if MWCC_PS2 && V301_IS(205)
+#undef CError_B205_SHIFT
+#define CError_B205_SHIFT 60 // b205 asserts
 #endif
+#endif
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -28 // b210 asserts
+#undef CError_P201_SHIFT
+#define CError_P201_SHIFT -2 // b201 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT -58 // b192 asserts
 short lex(void) {
     short t;
 
@@ -4081,11 +4106,19 @@ skipped:
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P201_SHIFT
+#define CError_P201_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -4094,6 +4127,8 @@ skipped:
 #define CError_B198_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
+#undef CError_B205_SHIFT
+#define CError_B205_SHIFT 0
 #endif
 
 short plex(void) {

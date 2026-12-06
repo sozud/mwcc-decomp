@@ -2961,7 +2961,11 @@ ENode* CObjC_MakeSendMsgExpr(
         callexpr->type = EFUNCCALL;
         callexpr->cost = 200;
         callexpr->rtype = meth->return_type;
+#if MWCC_ARM
+        ENode_SetQuals(callexpr, meth->return_qual);
+#else
         callexpr->flags = meth->return_qual & ENODE_FLAG_QUALS;
+#endif
         callexpr->data.funccall.funcref = create_objectrefnode(sendMsgFunc);
         callexpr->data.funccall.functype = methodtype;
         CError_ASSERT(3286, IS_TYPE_FUNC(callexpr->data.funccall.functype));

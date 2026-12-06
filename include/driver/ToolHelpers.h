@@ -13,7 +13,7 @@ enum {
     OutputOrdering_Before = 2
 };
 
-extern char linkerOutputFilename[264];
+extern char linkerOutputFilename[256];
 extern Boolean setLinkerOutputFilename;
 extern Boolean setOutputDirectory;
 extern SInt16 outputOrdering;

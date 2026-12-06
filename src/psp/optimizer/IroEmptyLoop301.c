@@ -41,14 +41,10 @@ static inline Boolean NeedsFinalStore(IRONaturalLoop* loop, IROLoopInd301* ind) 
     return TRUE;
 }
 
-extern IROLinear* func_00588A10(
-    IRONaturalLoop* loop, IROLoopInd301* ind
-); // IroLoop.c: the start value
 extern IROLinear* func_00585DC0(
     IROLinear* a, ENodeType op, IROLinear* b, IROList* list
 ); // IroLoop.c
 extern void func_00587120(IROList* list); // IroLoop.c: fold a detached list
-extern Type* func_0055A650(Type* type); // IroAggregateAssignment.c
 extern Boolean func_0055A3F0(IROLinear* conv); // IroTypeConv.c
 
 // 0x584020: the induction's value after the loop, from the loop's trip
@@ -230,13 +226,14 @@ done:
 }
 
 // 0x58D870: everything the loop does is its test and its induction updates
-#if MWCCPS2 // b210/b198 (0x5A45E0): a block's nodes walked to its last, null tested once
+// b210/b198 (0x5A45E0): a block's nodes walked to its last, null tested once
+#if MWCC_PS2_SHARED
 Boolean func_0058D870(IRONaturalLoop* loop) {
     IRONode* node;
     IROLinear* nd;
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
-        if (Bv_IsBitSetFn(node->index, loop->nodes)) {
+        if (Bv_IsBitSet(node->index, loop->nodes)) {
             nd = node->first;
             if (nd) {
                 for (;;) {
@@ -293,10 +290,18 @@ Boolean func_0058D920(IRONaturalLoop* loop) {
     IRONode* exitNode;
     IROLinear* at;
 
+#if PS2_BEFORE(119) || MWCC_ARM
+    // b95 (0x597220) tests 0x24401A, without LP301_IND_USED_IN_LOOP (b119, b145, b198 and b210
+    // test the same constant: probably not only b95's); so does b137 (0x578C5B)
+    if (flags &
+        (LP301_HAS_CALLS | LP301_HAS_NONASSIGN | LP301_INDUCTION_NOT_FOUND | LP301_HAS_ASM |
+         LP301_HAS_NONCANONICAL_STEP | LP301_FORM_UNRECOGNIZABLE)) {
+#else
     if (flags &
         (LP301_HAS_CALLS | LP301_HAS_NONASSIGN | LP301_INDUCTION_NOT_FOUND |
          LP301_IND_USED_IN_LOOP | LP301_HAS_ASM | LP301_HAS_NONCANONICAL_STEP |
          LP301_FORM_UNRECOGNIZABLE)) {
+#endif
         IRO_Dump("CanRemoveRedundantLoop:No due to prohibited loop flags that are set ");
         func_00583D30(loop->flags & 0x24401A);
         IRO_Dump("\n");
@@ -466,10 +471,13 @@ Boolean func_0058D780(IRONaturalLoop* loop) {
     }
     func_00587270(loop);
     if (loop->flags & LP301_FORM_UNRECOGNIZABLE) {
-        tailTest = FALSE;
-        headerTest = FALSE;
+        headerTest = tailTest = FALSE;
     } else {
-        headerTest = loop->x10 == loop->header && loop->x10 != loop->x20;
+        if (loop->x10 == loop->header && loop->x10 != loop->x20) {
+            headerTest = TRUE;
+        } else {
+            headerTest = FALSE;
+        }
         tailTest = !headerTest;
     }
     if (!tailTest && !headerTest) {

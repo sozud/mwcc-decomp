@@ -9,7 +9,7 @@
 #include "driver/Targets.h"
 #include <stdio.h>
 #include <string.h>
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #include "driver/option_system.h"
 #endif
 #if MWCCPSP
@@ -105,7 +105,7 @@ int Opt_AddPrefixFile(const char* opt, void* handle, const char* filename, int f
     return TRUE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (0x4105D5, 0x4105EE), 3.0.1's (tools/mwccpsp): an option that sets a
 // pragma variable, and its reverse (b52's option lists point at them)
 int Opt_PragmaOnOff(const char* opt, void* var, const char* arg, int flags) {
@@ -184,7 +184,7 @@ int SetupPragmas(const Pragma* pragmas) {
 #if MWCCPSP
                 OS_ASSERT(191, *((char *)pragmas->value) == PR_UNSET);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 OS_ASSERT(181, *((char *)pragmas->value) == PR_UNSET);
 #else
                 OS_ASSERT(186, *((char *)pragmas->value) == PR_UNSET);
@@ -200,7 +200,7 @@ int SetupPragmas(const Pragma* pragmas) {
 #if MWCCPSP
             OS_ASSERT(200, !"Can't handle pragma");
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             OS_ASSERT(190, !"Can't handle pragma");
 #else
             OS_ASSERT(195, !"Can't handle pragma");
@@ -211,7 +211,7 @@ int SetupPragmas(const Pragma* pragmas) {
     }
 
     return TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 }
 
 // b52 (0x410723), 3.0.1's: -pragma "name" or "no-name" becomes
@@ -245,24 +245,40 @@ int Opt_SetPragma(const char* opt, void* var, const char* arg, int flags) {
 // 3.0.1 (0x411E32): "name" or "no-name" becomes "#pragma name on|off" in the
 // prefix text
 int Opt_SetPragma(const char* opt, void* var, const char* arg, int flags) {
-    const char* name;
     int on;
     int skip;
 
-    name = arg ? arg : (const char*)var;
-    if (!name) {
+    if (!arg) {
+        arg = (const char*)var;
+    }
+    if (!arg) {
         return FALSE;
     }
-    if (!strncmp(name, "no-", 3)) {
+    if (!strncmp(arg, "no-", 3)) {
         on = (flags & PARAMPARSEFLAGS_NEGATED) != 0;
         skip = 3;
     } else {
         on = (flags & PARAMPARSEFLAGS_NEGATED) == 0;
         skip = 0;
     }
-    if (!Opt_AddStringToDefines(opt, "#pragma ", name + skip, flags)) {
+    if (!Opt_AddStringToDefines(opt, "#pragma ", arg + skip, flags)) {
         return FALSE;
     }
     return Opt_AddStringToDefines(opt, on ? " on\n" : " off\n", NULL, flags);
+}
+#endif
+
+#if MWCC_ARM
+// b137 0x41CAF8: -instmgr file <path> (the instance manager's database) becomes
+// #pragma instmgr_file "<path>" in the command-line defines
+int Opt_SetInstMgrFile(const char* opt, void* var, const char* arg, int flags) {
+    if (arg &&
+        Opt_AddStringToDefines(opt, "#pragma instmgr_file ", NULL, flags) &&
+        Opt_AddStringToDefines(opt, "\"", NULL, flags) &&
+        Opt_AddStringToDefines(opt, (void*)arg, NULL, flags) &&
+        Opt_AddStringToDefines(opt, "\"\n", NULL, flags)) {
+        return TRUE;
+    }
+    return FALSE;
 }
 #endif

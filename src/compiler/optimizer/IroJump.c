@@ -9,8 +9,8 @@
 #include "compiler/Switch.h"
 
 #if MWCCPSP
-#if MWCC_CORE == MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD_LATE
+#if OLD_IS(OLD_233)
 static BOOL_INT CheckChain(CLabel** labelptr) {
 #else
 static Boolean CheckChain(CLabel** labelptr) {
@@ -21,21 +21,19 @@ static Boolean CheckChain(CLabel** labelptr) {
 Boolean func_0058D6E0(CLabel** labelptr) {
 #endif
     IRONode* node;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     IROLinear* linear;
     CLabel* lab;
-    CLabel* label;
 #endif
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
         if (node->first &&
             node->first->type == IROLinearLabel &&
             node->first->u.label.label == *labelptr) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             IROLinear* linear;
             CLabel* lab;
 #else
-            label = *labelptr;
 #endif
             for (linear = node->first->next, lab = NULL;
                  linear && (linear->type == IROLinearLabel || linear->type == IROLinearNop);
@@ -45,22 +43,22 @@ Boolean func_0058D6E0(CLabel** labelptr) {
                 }
             }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (linear->type == IROLinearGoto && *labelptr != linear->u.label.label) {
 #else
             if (linear->type == IROLinearGoto &&
                 !(linear->flags & IROLF_EndLoop) &&
-                label != linear->u.label.label) {
+                *labelptr != linear->u.label.label) {
 #endif
                 *labelptr = linear->u.label.label;
                 IRO_Dump("Chaining goto at %d\n", linear->index);
                 return TRUE;
             }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (lab && *labelptr != lab) {
 #else
-            if (lab && label != lab) {
+            if (lab && *labelptr != lab) {
 #endif
                 *labelptr = lab;
             }
@@ -88,7 +86,7 @@ Boolean IRO_DoJumpChaining(void) {
                 linear = node->last;
                 switch (linear->type) {
                     case IROLinearGoto:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         if (CheckChain(&linear->u.label.label)) {
 #else
                         if (!(linear->flags & IROLF_EndLoop)) {
@@ -96,13 +94,13 @@ Boolean IRO_DoJumpChaining(void) {
 #endif
                             changed = TRUE;
                         }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 }
 #endif
                 break;
                 case IROLinearIf:
                 case IROLinearIfNot:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (CheckChain(&linear->u.label.label)) {
 #else
                                 if (func_0058D6E0(&linear->u.label.label)) {
@@ -113,7 +111,7 @@ Boolean IRO_DoJumpChaining(void) {
                 case IROLinearSwitch:
                     info = linear->u.swtch.info;
                     for (curcase = info->cases; curcase; curcase = curcase->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         if (CheckChain(&curcase->label)) {
 #else
                                     if (func_0058D6E0(&curcase->label)) {
@@ -121,7 +119,7 @@ Boolean IRO_DoJumpChaining(void) {
                             changed = TRUE;
                         }
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (CheckChain(&info->defaultlabel)) {
 #else
                                 if (func_0058D6E0(&info->defaultlabel)) {
@@ -140,7 +138,7 @@ Boolean IRO_DoJumpChaining(void) {
 while (changed)
     ;
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 // 3.0.1 recomputes the graph once anything was chained
 if (result) {
     IRO_ComputeSuccPred();
@@ -296,7 +294,7 @@ Boolean IRO_RemoveUnreachable(void) {
     IRO_FindAsmBarriers();
     prevNode = IRO_FirstNode;
     for (node = IRO_FirstNode->nextnode; node; node = node->nextnode) {
-        if (node->first && !node->reachable && !node->hasAsmBarrier) {
+        if (node->first != NULL && !node->reachable && !node->hasAsmBarrier) {
             IRO_Dump("Removing unreachable code at: %d\n", node->index);
             prevNode->nextnode = node->nextnode;
             prevNode->last->next = node->last->next;
@@ -421,7 +419,7 @@ Boolean IRO_RemoveRedundantJumps(void) {
             linear = node->last;
             switch (linear->type) {
                 case IROLinearGoto:
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                     if (linear->flags & IROLF_EndLoop) {
                         break;
                     }
@@ -433,7 +431,7 @@ Boolean IRO_RemoveRedundantJumps(void) {
                              scan->u.label.label != linear->u.label.label))) {
                         scan = scan->next;
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     while (1) {
                         if (!scan) {
                             break;
@@ -460,7 +458,7 @@ Boolean IRO_RemoveRedundantJumps(void) {
                     while (scan && scan->type == IROLinearNop) {
                         scan = scan->next;
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (scan && scan->type == IROLinearGoto) {
 #else
                         if (scan && scan->type == IROLinearGoto && !(scan->flags & IROLF_EndLoop)) {
@@ -496,7 +494,7 @@ Boolean IRO_RemoveRedundantJumps(void) {
                              scan2->u.label.label != linear->u.label.label))) {
                         scan2 = scan2->next;
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     while (1) {
                         if (!scan2) {
                             break;
@@ -539,8 +537,14 @@ Boolean IRO_RemoveRedundantJumps(void) {
     }
 
     if (result) {
-        IRO_ComputeSuccPred();
-        IRO_ComputeDom();
+#if MWCC_ARM
+        IRO_BuildFlowgraph(
+            IRO_FirstLinear
+        ); // b137 (0x56D6AA): rebuilt, so the nodes are renumbered
+#else
+            IRO_ComputeSuccPred();
+            IRO_ComputeDom();
+#endif
     }
 
     IRO_CheckForUserBreak();
@@ -689,6 +693,12 @@ Boolean IRO_RemoveLabels(void) {
         }
     }
 
+#if MWCC_ARM
+    // b137 (0x56D708): the flowgraph rebuilt, which joins the blocks the labels began
+    if (result) {
+        IRO_BuildFlowgraph(IRO_FirstLinear);
+    }
+#endif
     IRO_CheckForUserBreak();
     return result;
 }

@@ -56,6 +56,9 @@ typedef struct Header {
     UInt32 x1C;
     UInt32 x20;
     UInt32 x24;
+#if PS2_BEFORE(103)
+    UInt32 x28_b95; // b95: one more word before the sizes
+#endif
     UInt32 rawsize;
     UInt32 rawdatasize;
     UInt32 rawdataoffset;
@@ -73,7 +76,7 @@ typedef struct Header {
     StaticData* cprec_staticdata;
     UInt32 uniqueID;
     CallbackAction* callbackactions;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     Type* cobjc_type_class;
     Type* cobjc_type_id;
     Type* cobjc_type_sel;
@@ -97,6 +100,7 @@ typedef struct Header {
     UInt32 xB8;
     UInt32 xBC;
     UInt32 xC0;
+#if !PS2_BEFORE(103) // b95's header has its name table at 0xC8
     UInt32 xC4;
     UInt32 xC8;
     UInt32 xCC;
@@ -106,6 +110,7 @@ typedef struct Header {
     UInt32 xDC;
     UInt32 xE0;
     UInt32 xE4;
+#endif
     HashNameNode* nametable[0x800];
     Macro* macrotable[0x800];
     NameSpaceName* root_nametable[0x400];
@@ -151,7 +156,7 @@ static AddrPatch** cprec_addrhash;
 static Patch* cprec_patch_list;
 static BuiltIn* cprec_builtin;
 static PointerHash** cprec_pointerhash;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 StaticData* cprec_staticdata; // a global in b52 (0x5B6504), not in the unit's .bss
 #else
 static StaticData* cprec_staticdata;
@@ -163,7 +168,12 @@ static SInt32 cprec_offset;
 static SInt32 cprec_zero_offset;
 static void* cprec_buffer;
 static void* cprec_rawbuffer;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
+typedef SInt32 CPrecError;
+#else
+typedef OSErr CPrecError;
+#endif
+#if MWCCPSP || MWCC_OLD_LATE
 static SInt32 cprec_ioerror; // 4 bytes in b52 (read and written as a dword)
 #else
 static OSErr cprec_ioerror;
@@ -193,7 +203,7 @@ static ObjCMethod* CPrec_GetObjCMethodPatch(ObjCMethod* meth);
 static ObjCProtocolList* CPrec_GetObjCProtocolListPatch(ObjCProtocolList* lst);
 static TemplArg* CPrec_GetTemplateArgPatch(TemplArg* arg);
 static NameSpaceObjectList* CPrec_GetNameSpaceObjectListPatch(NameSpaceObjectList* nsol);
-static OSErr CPrec_FlushBufferCheck(void);
+static CPrecError CPrec_FlushBufferCheck(void);
 
 void SetupPrecompiler(Boolean isPrecompiling) {
     cprec_refnum = 0;
@@ -295,10 +305,6 @@ static AddrPatch* CPrec_NewAddrPatch(void* addr, void* value) {
     return patch;
 }
 
-#if MWCCPS2
-extern TypeIntegral ps2_int128_5E5EF4; // 0x5E5EF4 in b210
-#endif
-
 static void CPrec_SetupBuiltInArray(void) {
     int filled;
     int total;
@@ -383,7 +389,7 @@ static void CPrec_SetupBuiltInArray(void) {
         REG_BUILTIN(&stvectorpixel);
         REG_BUILTIN(&stvec2x32float);
 #if MWCCPS2
-        REG_BUILTIN(&ps2_int128_5E5EF4); // the PS2 compilers' 16-byte integer type
+        REG_BUILTIN(&stint128); // the PS2 compilers' 16-byte integer type
 #endif
 
         if (counting) {
@@ -411,13 +417,17 @@ static void CPrec_SetupBuiltIn(void) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-11)
 #endif
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 38 // b137 asserts
 #endif
 static void CPrec_NewPointerPatch(void* src, void* ptr) {
     if (cprec_dowrite) {
@@ -454,25 +464,35 @@ static void CPrec_NewPointerPatch(void* src, void* ptr) {
         *((void**)(*cprec_glist.data + (SInt32)src)) = ptr;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-11)
 #endif
 #endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-19) // 2.3.3 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 38 // b137 asserts
+#endif
 static void CPrec_ExistingPointerPatch(void* src, void* ptr) {
-#if MWCCPSP_NATIVE || (MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if MWCCPSP_NATIVE || MWCC_OLD
     void* key = ptr; // (b52's code; the native build's pointers are 64-bit)
 #else
     SInt32 key = (SInt32)ptr;
@@ -507,11 +527,17 @@ static void CPrec_ExistingPointerPatch(void* src, void* ptr) {
         *((void**)(*cprec_glist.data + (SInt32)src)) = addrPatch->value;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -532,7 +558,14 @@ static SInt32 CPrec_AppendAlign(void) {
     return cprec_offset;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+// 2.3.3 takes the offset CPrec_AppendAlign returns; b69 loads cprec_offset again after the call
+#if OLD_IS(OLD_233)
+#define CPrec_AlignedOffset() CPrec_AppendAlign()
+#else
+#define CPrec_AlignedOffset() (CPrec_AppendAlign(), cprec_offset)
+#endif
+
+#if MWCC_OLD
 // 2.4.5's appenders return nothing (b69 0x4E25D0..0x4E2690: the offset is bumped
 // in place, never loaded)
 static void CPrec_AppendByte(UInt8 v) {
@@ -542,14 +575,14 @@ static UInt32 CPrec_AppendByte(UInt8 v) {
     if (cprec_dowrite) {
         AppendGListByte(&cprec_glist, v);
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     cprec_offset++;
 #else
     return cprec_offset++;
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void CPrec_AppendWord16(UInt16 v) {
 #else
 static UInt32 CPrec_AppendWord16(UInt16 v) {
@@ -558,16 +591,16 @@ static UInt32 CPrec_AppendWord16(UInt16 v) {
     if (cprec_dowrite) {
         AppendGListWord(&cprec_glist, v);
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     offset = cprec_offset;
 #endif
     cprec_offset += 2;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     return offset;
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void CPrec_AppendWord32(UInt32 v) {
 #else
 static UInt32 CPrec_AppendWord32(UInt32 v) {
@@ -576,16 +609,16 @@ static UInt32 CPrec_AppendWord32(UInt32 v) {
     if (cprec_dowrite) {
         AppendGListLong(&cprec_glist, v);
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     offset = cprec_offset;
 #endif
     cprec_offset += 4;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     return offset;
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void CPrec_AppendPointer(void* v) {
 #else
 static UInt32 CPrec_AppendPointer(void* v) {
@@ -596,7 +629,7 @@ static UInt32 CPrec_AppendPointer(void* v) {
     if (cprec_dowrite) {
         AppendGListData(&cprec_glist, &v, sizeof(v));
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     offset = cprec_offset;
 #endif
     cprec_offset += sizeof(v);
@@ -604,17 +637,17 @@ static UInt32 CPrec_AppendPointer(void* v) {
     if (cprec_dowrite) {
         AppendGListLong(&cprec_glist, (SInt32)v);
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     offset = cprec_offset;
 #endif
     cprec_offset += 4;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     return offset;
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void CPrec_AppendPointerPatch(void* v) {
 #else
 static UInt32 CPrec_AppendPointerPatch(void* v) {
@@ -622,8 +655,8 @@ static UInt32 CPrec_AppendPointerPatch(void* v) {
     AddrPatch* addrPatch;
 
     if (v) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD
+#if OLD_IS(OLD_233)
         CError_ASSERT(625, addrPatch = CPrec_FindAddrPatch(v));
 #else
         CError_ASSERT(644, addrPatch = CPrec_FindAddrPatch(v));
@@ -637,8 +670,8 @@ static UInt32 CPrec_AppendPointerPatch(void* v) {
             patch->offset = cprec_offset;
             patch->next = cprec_patch_list;
             cprec_patch_list = patch;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD
+#if OLD_IS(OLD_233)
             CError_ASSERT(632, (patch->offset & 0x80000001) == 0);
 #else
             CError_ASSERT(651, (patch->offset & 0x80000001) == 0);
@@ -648,13 +681,13 @@ static UInt32 CPrec_AppendPointerPatch(void* v) {
 #endif
         }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CPrec_AppendPointer(addrPatch->value);
 #else
         return CPrec_AppendPointer(addrPatch->value);
 #endif
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CPrec_AppendPointer(NULL);
 #else
         return CPrec_AppendPointer(NULL);
@@ -724,8 +757,7 @@ static void CPrec_DumpNameTable(void) {
                         break;
                     }
 
-                    CPrec_AppendAlign();
-                    next = cprec_offset;
+                    next = CPrec_AlignedOffset();
                     CPrec_NewPointerPatch(&p->next, (void*)next);
                     p = (HashNameNode*)next;
                 }
@@ -748,8 +780,7 @@ static void CPrec_DumpNameTable(void) {
                         break;
                     }
 
-                    CPrec_AppendAlign();
-                    next = cprec_offset;
+                    next = CPrec_AlignedOffset();
                     CPrec_NewPointerPatch(&p->next, (void*)next);
                     p = (HashNameNode*)next;
                 }
@@ -780,8 +811,7 @@ static void CPrec_DumpMacroTable(void) {
         if (!(macro = macrohashtable[i])) {
             continue;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         p = next;
         if (cprec_dowrite) {
             cprec_header->macrotable[i] = (Macro*)next;
@@ -812,8 +842,7 @@ static void CPrec_DumpMacroTable(void) {
             if (!macro) {
                 break;
             }
-            CPrec_AppendAlign();
-            next = cprec_offset;
+            next = CPrec_AlignedOffset();
             CPrec_NewPointerPatch((void*)p, (void*)next);
             p = next;
         }
@@ -839,8 +868,7 @@ static BClassList* CPrec_GetClassAccessPatch(BClassList* path) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (BClassList*)next;
         path = path->next;
@@ -849,7 +877,11 @@ static BClassList* CPrec_GetClassAccessPatch(BClassList* path) {
     return first;
 }
 
+#if MWCC_ARM
+int CPrec_PointerHash(TypePointer* type) { // CIRStreamType.c
+#else
 static int CPrec_PointerHash(TypePointer* type) {
+#endif
     Type* target;
     int work;
     FuncArg* arg;
@@ -995,6 +1027,10 @@ static TypeBitfield* CPrec_GetTypeBitfieldPatch(TypeBitfield* type) {
     return (TypeBitfield*)p;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -6 // b137 asserts
+#endif
 static TypeStruct* CPrec_GetTypeStructPatch(TypeStruct* tstruct) {
     StructMember* member;
     TypeStruct* p;
@@ -1021,8 +1057,7 @@ static TypeStruct* CPrec_GetTypeStructPatch(TypeStruct* tstruct) {
                 break;
             }
 
-            CPrec_AppendAlign();
-            next = cprec_offset;
+            next = CPrec_AlignedOffset();
             CPrec_NewPointerPatch(&current->next, (void*)next);
             current = (StructMember*)next;
 
@@ -1032,6 +1067,10 @@ static TypeStruct* CPrec_GetTypeStructPatch(TypeStruct* tstruct) {
 
     return p;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static ExceptSpecList* CPrec_GetExceptSpecPatch(ExceptSpecList* exspec) {
     ExceptSpecList* first;
@@ -1048,8 +1087,7 @@ static ExceptSpecList* CPrec_GetExceptSpecPatch(ExceptSpecList* exspec) {
         if (!exspec->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (ExceptSpecList*)next;
         exspec = exspec->next;
@@ -1058,13 +1096,19 @@ static ExceptSpecList* CPrec_GetExceptSpecPatch(ExceptSpecList* exspec) {
     return first;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (8)
 #endif
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -8 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 224 // b137 asserts
 #endif
 static FuncArg* CPrec_GetArgListPatch(FuncArg* lst, Boolean includeNames) {
     SInt32 first;
@@ -1096,7 +1140,7 @@ static FuncArg* CPrec_GetArgListPatch(FuncArg* lst, Boolean includeNames) {
                 (void*)(current + offsetof(FuncArg, type)), CPrec_GetTypePatch(lst->type)
             );
         } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1162);
 #else
             CError_FATAL(1183);
@@ -1121,11 +1165,17 @@ static FuncArg* CPrec_GetArgListPatch(FuncArg* lst, Boolean includeNames) {
 
     return (FuncArg*)first;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1180,9 +1230,13 @@ static TypeMemberPointer* CPrec_GetTypeMemberPointerPatch(TypeMemberPointer* typ
     return (TypeMemberPointer*)p;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
 #endif
 static TypeTemplDep* CPrec_GetTypeTemplDepPatch(TypeTemplDep* type) {
     SInt32 p;
@@ -1245,7 +1299,7 @@ static TypeTemplDep* CPrec_GetTypeTemplDepPatch(TypeTemplDep* type) {
             );
             break;
         default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1290);
 #else
             CError_FATAL(1311);
@@ -1254,11 +1308,19 @@ static TypeTemplDep* CPrec_GetTypeTemplDepPatch(TypeTemplDep* type) {
 
     return (TypeTemplDep*)p;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
+// PSP b201: every assert from here on is 3 lines up (its CPrec_GetTypeTemplDepPatch does not test
+// a qualified template's arguments for null, 205 does)
+#undef CError_P201_SHIFT
+#define CError_P201_SHIFT -3 // b201 asserts
 static ClassList* CPrec_GetClassListPatch(ClassList* cl) {
     AddrPatch* addrPatch;
     ClassList* first;
@@ -1287,8 +1349,7 @@ static ClassList* CPrec_GetClassListPatch(ClassList* cl) {
             CPrec_NewPointerPatch(&current->next, addrPatch->value);
             break;
         } else {
-            CPrec_AppendAlign();
-            next = cprec_offset;
+            next = CPrec_AlignedOffset();
             CPrec_NewPointerPatch(&current->next, (void*)next);
             current = (ClassList*)next;
             cl = cl->next;
@@ -1314,8 +1375,7 @@ static VClassList* CPrec_GetVClassListPatch(VClassList* vcl) {
         if (!vcl->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (VClassList*)next;
         vcl = vcl->next;
@@ -1344,8 +1404,7 @@ static ClassFriend* CPrec_GetClassFriendPatch(ClassFriend* cf) {
         if (!cf->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (ClassFriend*)next;
         cf = cf->next;
@@ -1367,8 +1426,7 @@ static BClassList* CPrec_GetBClassListPatch(BClassList* bcl) {
         if (!bcl->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (BClassList*)next;
         bcl = bcl->next;
@@ -1407,8 +1465,7 @@ static SOMReleaseOrder* CPrec_GetSOMReleaseOrderPatch(SOMReleaseOrder* sro) {
         if (!sro->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(SOMReleaseOrder, next)), (void*)next);
         current = next;
         sro = sro->next;
@@ -1459,8 +1516,7 @@ static ObjCMethodArg* CPrec_GetObjCMethodArgPatch(ObjCMethodArg* arg) {
         if (!arg->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (ObjCMethodArg*)next;
         arg = arg->next;
@@ -1698,8 +1754,7 @@ static ObjCProtocolList* CPrec_GetObjCProtocolListPatch(ObjCProtocolList* lst) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (ObjCProtocolList*)next;
         lst = lst->next;
@@ -1757,7 +1812,7 @@ static ObjCCategory* CPrec_GetObjCCategoryPatch(ObjCCategory* cat) {
     return (ObjCCategory*)first;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (466)
 #endif
@@ -1786,7 +1841,7 @@ static ObjCInfo* CPrec_GetObjCInfoPatch(ObjCInfo* info) {
 
     return p;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1794,8 +1849,10 @@ static ObjCInfo* CPrec_GetObjCInfoPatch(ObjCInfo* info) {
 #if MWCCPSP
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -3 // b145 asserts
+#if !PS2_SINCE(205) // b205 has b210's assert lines here
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT -3 // b198 asserts, as b145's
+#endif
 #endif
 static TemplArg* CPrec_GetTemplateArgPatch(TemplArg* arg) {
     TemplArg* first;
@@ -1839,8 +1896,7 @@ static TemplArg* CPrec_GetTemplateArgPatch(TemplArg* arg) {
         if (!arg->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (TemplArg*)next;
         arg = arg->next;
@@ -1908,8 +1964,7 @@ static TemplParam* CPrec_GetTemplateParamPatch(TemplParam* param) {
         if (!param->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(TemplParam, next)), (void*)next);
         current = next;
         param = param->next;
@@ -1918,14 +1973,14 @@ static TemplParam* CPrec_GetTemplateParamPatch(TemplParam* param) {
     return (TemplParam*)first;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -1 // b119 asserts
 static TStreamElement* CPrec_GetTStreamPatch(TStreamElement* tokens, SInt32 count) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
     TStreamElement* b69_dead2;
 #endif
@@ -1936,7 +1991,7 @@ static TStreamElement* CPrec_GetTStreamPatch(TStreamElement* tokens, SInt32 coun
     SInt32 x;
 
     scan = tokens;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = x = 0;
 #else
     x = 0;
@@ -1964,7 +2019,7 @@ static TStreamElement* CPrec_GetTStreamPatch(TStreamElement* tokens, SInt32 coun
                 break;
         }
         x++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead2 = scan++;
 #else
         scan++;
@@ -1983,7 +2038,7 @@ static TStreamElement* CPrec_GetTStreamPatch(TStreamElement* tokens, SInt32 coun
     }
 
     scan = tokens;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = x = 0;
 #else
     x = 0;
@@ -2014,7 +2069,7 @@ static TStreamElement* CPrec_GetTStreamPatch(TStreamElement* tokens, SInt32 coun
 #if MWCCPSP
                     CError_FATAL(2078);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     CError_FATAL(1978);
 #else
                     CError_FATAL(2079);
@@ -2024,7 +2079,7 @@ static TStreamElement* CPrec_GetTStreamPatch(TStreamElement* tokens, SInt32 coun
         }
         x++;
         scan++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = current += sizeof(TStreamElement);
 #else
         current += sizeof(TStreamElement);
@@ -2035,7 +2090,7 @@ static TStreamElement* CPrec_GetTStreamPatch(TStreamElement* tokens, SInt32 coun
 }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2113,8 +2168,7 @@ static TemplateMember* CPrec_GetTemplateMemberPatch(TemplateMember* memb) {
         if (!memb->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (TemplateMember*)next;
         memb = memb->next;
@@ -2147,8 +2201,7 @@ static TemplPartialSpec* CPrec_GetTemplPartialSpecPatch(TemplPartialSpec* pspec)
         if (!pspec->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (TemplPartialSpec*)next;
         pspec = pspec->next;
@@ -2271,8 +2324,7 @@ static TemplateAction* CPrec_GetTemplateActionPatch(TemplateAction* act) {
         if (act->next == NULL) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)current, (void*)next);
         current = next;
         act = act->next;
@@ -2293,7 +2345,11 @@ static TemplateFunction* CPrec_GetTemplateFunctionPatch(TemplateFunction* tf) {
     CPrec_NewAddrPatch(tf, (void*)(first = current = CPrec_AppendAlign()));
 
     do {
+#if MWCC_ARM
+        memclrw(&tf->deftoken, sizeof(TStreamPos));
+#else
         memclrw(&tf->deftoken, sizeof(TStreamElement));
+#endif
         tf->srcfile = NULL;
         tf->startoffset = 0;
         tf->endoffset = 0;
@@ -2583,7 +2639,7 @@ static TypeClass* CPrec_GetTypeClassPatch(TypeClass* tclass) {
             );
         }
 #if !MWCCPSP
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         if (tclass->friends) {
             CPrec_NewPointerPatch(
                 (void*)(current + offsetof(TypeClass, friends)),
@@ -2604,7 +2660,7 @@ static TypeClass* CPrec_GetTypeClassPatch(TypeClass* tclass) {
             );
         }
 #if !MWCCPSP
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         if (tclass->objcinfo) {
             CPrec_NewPointerPatch(
                 (void*)(current + offsetof(TypeClass, objcinfo)),
@@ -2647,12 +2703,16 @@ static TypeClass* CPrec_GetTypeClassPatch(TypeClass* tclass) {
     return (TypeClass*)first;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -1 // b119 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 190 // b137 asserts
+#endif
 static Type* CPrec_GetTypePatch(Type* type) {
     AddrPatch* addrPatch;
 
@@ -2685,7 +2745,7 @@ static Type* CPrec_GetTypePatch(Type* type) {
         case TYPEOBJCID:
         case TYPETEMPLDEPEXPR:
         default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(2711);
 #else
             CError_FATAL(2812);
@@ -2693,14 +2753,18 @@ static Type* CPrec_GetTypePatch(Type* type) {
             return NULL;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
 #endif
@@ -2796,8 +2860,7 @@ static ExceptionAction* CPrec_GetExceptionPatch(ExceptionAction* exc) {
                 if (exc->data.specification.unexp_id) {
                     int x;
                     SInt32 ptrs;
-                    CPrec_AppendAlign();
-                    ptrs = cprec_offset;
+                    ptrs = CPrec_AlignedOffset();
                     CPrec_NewPointerPatch(
                         (void*)(current + offsetof(ExceptionAction, data.specification.unexp_id)),
                         (void*)ptrs
@@ -2823,15 +2886,14 @@ static ExceptionAction* CPrec_GetExceptionPatch(ExceptionAction* exc) {
         if (!exc->prev) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(ExceptionAction, prev)), (void*)next);
         current = next;
         exc = exc->prev;
     }
     return (ExceptionAction*)first;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2851,8 +2913,7 @@ static ENodeList* CPrec_GetExpressionListPatch(ENodeList* lst) {
         if (!lst->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(ENodeList, next)), (void*)next);
         current = next;
         lst = lst->next;
@@ -2861,14 +2922,14 @@ static ENodeList* CPrec_GetExpressionListPatch(ENodeList* lst) {
     return (ENodeList*)first;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
 #endif
 static EMemberInfo* CPrec_GetEMemberInfoPatch(EMemberInfo* emember) {
     EMemberInfo* p;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_FATAL(2868);
 #else
     CError_FATAL(2969);
@@ -2883,7 +2944,7 @@ static EMemberInfo* CPrec_GetEMemberInfoPatch(EMemberInfo* emember) {
     if (emember->expr) {
         CPrec_NewPointerPatch(&p->expr, CPrec_GetExpressionPatch(emember->expr));
     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(2883, !emember->templargs);
 #else
     CError_ASSERT(2984, !emember->templargs);
@@ -2892,12 +2953,12 @@ static EMemberInfo* CPrec_GetEMemberInfoPatch(EMemberInfo* emember) {
 
     return p;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
 #endif
@@ -3135,7 +3196,7 @@ static ENode* CPrec_GetExpressionPatch(ENode* expr) {
         case ELABEL:
         case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
 #endif
@@ -3146,7 +3207,7 @@ static ENode* CPrec_GetExpressionPatch(ENode* expr) {
 
     return (ENode*)p;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3189,17 +3250,19 @@ static InlineAsm* CPrec_GetInlineAsmPatch(InlineAsm* ia, SInt32 size) {
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -51
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 128 // b95 asserts
 static CI_Statement* CPrec_GetStatementPatch(CI_Statement* stmt, short count) {
     short i;
     SInt32 first;
     SInt32 current;
 
     for (i = 0; i < count; i++) {
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         stmt[i].sourcefilepath = NULL;
 #endif
         stmt[i].sourceoffset = -1;
@@ -3269,7 +3332,9 @@ static CI_Statement* CPrec_GetStatementPatch(CI_Statement* stmt, short count) {
 
     return (CI_Statement*)first;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -3311,7 +3376,7 @@ static CI_FuncData* CPrec_GetInlineFuncPatch(CI_FuncData* ifunc) {
         CPrec_NewPointerPatch(&p->vars, CPrec_GetLocObjectPatch(ifunc->vars, ifunc->numvars));
     }
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (ifunc->numvars) {
         CPrec_NewPointerPatch(&p->vars, CPrec_GetLocObjectPatch(ifunc->vars, ifunc->numvars));
 #else
@@ -3321,7 +3386,7 @@ static CI_FuncData* CPrec_GetInlineFuncPatch(CI_FuncData* ifunc) {
         );
 #endif
     }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (ifunc->numlocals) {
         CPrec_NewPointerPatch(&p->locals, CPrec_GetLocObjectPatch(ifunc->locals, ifunc->numlocals));
     }
@@ -3336,18 +3401,24 @@ static CI_FuncData* CPrec_GetInlineFuncPatch(CI_FuncData* ifunc) {
     return p;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
 #endif
 #if MWCCPSP
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -3 // b145 asserts
+#if !PS2_SINCE(205) // b205 has b210's assert lines here
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT -3 // b198 asserts, as b145's
 #endif
+#endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -1 // b119 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 632 // b137 asserts
+#endif
 static ObjEnumConst* CPrec_GetObjEnumConstPatch(ObjEnumConst* obj) {
     AddrPatch* addrPatch;
     SInt32 first;
@@ -3366,7 +3437,7 @@ static ObjEnumConst* CPrec_GetObjEnumConstPatch(ObjEnumConst* obj) {
 #if MWCCPSP
             CError_ASSERT(3544, obj->access != 255);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(3299, obj->access != 255);
 #else
             CError_ASSERT(3416, obj->access != 255);
@@ -3399,9 +3470,13 @@ static ObjEnumConst* CPrec_GetObjEnumConstPatch(ObjEnumConst* obj) {
 
     return (ObjEnumConst*)first;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3440,6 +3515,10 @@ static ObjTypeTag* CPrec_GetObjTypeTagPatch(ObjTypeTag* obj) {
     return (ObjTypeTag*)p;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 4 // b137 asserts
+#endif
 static ObjMemberVar* CPrec_GetObjMemberVarPatch(ObjMemberVar* ivar) {
     AddrPatch* addrPatch;
     SInt32 first;
@@ -3493,6 +3572,10 @@ static ObjMemberVar* CPrec_GetObjMemberVarPatch(ObjMemberVar* ivar) {
 
     return (ObjMemberVar*)first;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static DefArgCtorInfo* CPrec_GetDefArgCtorInfoPatch(DefArgCtorInfo* dac) {
     DefArgCtorInfo* p = (DefArgCtorInfo*)CPrec_AppendAlign();
@@ -3517,8 +3600,7 @@ static InlineXRef* CPrec_GetInlineXRefPatch(InlineXRef* ix) {
         if (!ix->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(InlineXRef, next)), (void*)next);
         current = next;
         ix = ix->next;
@@ -3598,7 +3680,7 @@ static Object* CPrec_GetObjectPatch(Object* obj) {
                     (void*)(p + offsetof(Object, u.func.linkname)), obj->u.func.linkname
                 );
             }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             if (obj->u.func.inst) {
                 CPrec_NewPointerPatch(
                     (void*)(p + offsetof(Object, u.func.inst)),
@@ -3611,7 +3693,7 @@ static Object* CPrec_GetObjectPatch(Object* obj) {
         case DDATA:
 #if MWCCPSP
             CError_ASSERT(3885, !obj->u.data.info);
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
             CError_ASSERT(3689, !OBJ_DATA_INFO(obj));
 #else
             CError_ASSERT(3689, !obj->u.data.info);
@@ -3684,6 +3766,10 @@ static Object* CPrec_GetObjectPatch(Object* obj) {
     return (Object*)p;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 795 // b137 asserts
+#endif
 static ObjBase* CPrec_GetObjBasePatch(ObjBase* obj) {
     switch (obj->otype) {
         default:
@@ -3717,6 +3803,10 @@ static ObjBase* CPrec_GetObjBasePatch(ObjBase* obj) {
             return (ObjBase*)CPrec_GetObjectPatch((Object*)obj);
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 
@@ -3824,8 +3914,7 @@ static NameSpaceList* CPrec_GetNameSpaceListPatch(NameSpaceList* nsl) {
         if (!nsl->next) {
             break;
         }
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(NameSpaceList, next)), (void*)next);
         current = next;
         nsl = nsl->next;
@@ -3892,16 +3981,18 @@ static NameSpace* CPrec_GetNameSpacePatch(NameSpace* nspace) {
     return (NameSpace*)p;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-16)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 137 // b95 asserts
 static void CPrec_DumpRootNameSpace(void) {
     NameSpaceList* nslist;
     NameSpaceName* nsname;
     SInt32 i;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(3832, cscope_root->is_hash);
 #else
     CError_ASSERT(3972, cscope_root->is_hash);
@@ -3930,7 +4021,9 @@ static void CPrec_DumpRootNameSpace(void) {
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3955,8 +4048,7 @@ static CSOMStub* CPrec_GetSOMPatch(CSOMStub* stub) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (CSOMStub*)next;
         stub = stub->next;
@@ -3982,8 +4074,7 @@ static OLinkList* CPrec_GetOLinkPatch(OLinkList* olink) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(OLinkList, next)), (void*)next);
         current = next;
         olink = olink->next;
@@ -4019,8 +4110,7 @@ static StaticData* CPrec_GetStaticDataPatch(StaticData* sd) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch((void*)(current + offsetof(StaticData, next)), (void*)next);
         current = next;
         sd = sd->next;
@@ -4049,8 +4139,7 @@ static CallbackAction* CPrec_GetCallbackPatch(CallbackAction* ca) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (CallbackAction*)next;
         ca = ca->next;
@@ -4094,8 +4183,7 @@ static InitExpr* CPrec_GetIExpressionPatch(InitExpr* initexpr) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (InitExpr*)next;
         initexpr = initexpr->next;
@@ -4184,8 +4272,7 @@ static CI_Action* CPrec_GetInlineActionPatch(CI_Action* act) {
             break;
         }
 
-        CPrec_AppendAlign();
-        next = cprec_offset;
+        next = CPrec_AlignedOffset();
         CPrec_NewPointerPatch(&current->next, (void*)next);
         current = (CI_Action*)next;
         act = act->next;
@@ -4198,13 +4285,13 @@ static void CPrec_GenerateBuiltinPatches(void) {
     Patch* scan;
     int x;
     int y;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Patch* b69_dead;
 #endif
 
     for (x = 0; x < cprec_builtins; x++) {
         y = 0;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (b69_dead = scan = cprec_builtin[x].patches; scan; scan = scan->next) {
 #else
         for (scan = cprec_builtin[x].patches; scan; scan = scan->next) {
@@ -4234,9 +4321,9 @@ static void CPrec_GenerateTokenStreamPatches(void) {
     CPrec_AppendWord32(0);
 }
 
-static OSErr CPrec_CompressWrite(const char* data, SInt32 size) {
+static CPrecError CPrec_CompressWrite(const char* data, SInt32 size) {
     char buf[2048 + 256];
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     int err; // mwccps2 b210 tests COS_FileWrite's whole int result
 #else
     OSErr err;
@@ -4245,14 +4332,14 @@ static OSErr CPrec_CompressWrite(const char* data, SInt32 size) {
     int blockstart;
     int c;
     const char* p = data;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     const char* end;
     const char* b69_dead;
 #else
     const char* end = data + size;
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = end = data + size;
 #endif
     for (;;) {
@@ -4295,8 +4382,8 @@ static OSErr CPrec_CompressWrite(const char* data, SInt32 size) {
     return noErr;
 }
 
-static OSErr CPrec_FlushRawBuffer(void) {
-    OSErr err;
+static CPrecError CPrec_FlushRawBuffer(void) {
+    CPrecError err;
 
     if (cprec_dowrite) {
         CPrec_AppendAlign();
@@ -4312,8 +4399,8 @@ static OSErr CPrec_FlushRawBuffer(void) {
     }
 }
 
-static OSErr CPrec_FlushBufferCheck(void) {
-    OSErr err;
+static CPrecError CPrec_FlushBufferCheck(void) {
+    CPrecError err;
 
     if (cprec_glist.size > flushmax) {
         flushmax = cprec_glist.size;
@@ -4340,10 +4427,12 @@ static void CPrec_AppendBigEndianWord32(SInt32 v) {
     CPrec_AppendByte(u.b[0]);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (170)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 119 // b95 asserts
 static int CPrec_CompressPatches(void) {
     Patch* scan;
     int count;
@@ -4373,7 +4462,9 @@ static int CPrec_CompressPatches(void) {
 
     return count;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -4470,7 +4561,7 @@ static OSErr CPrec_DumpColorSymbolTable(Boolean doWrite) {
         }
     }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (cobjc_type_class) {
         Type* p = CPrec_GetTypePatch(cobjc_type_class);
         if (doWrite) {
@@ -4482,7 +4573,7 @@ static OSErr CPrec_DumpColorSymbolTable(Boolean doWrite) {
     }
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (cobjc_type_id) {
         Type* p = CPrec_GetTypePatch(cobjc_type_id);
         if (doWrite) {
@@ -4616,7 +4707,7 @@ static OSErr CPrec_WriteFile(void) {
     cprec_header->check_header_flags = copts.checkprecompflags;
     cprec_header->cplusplus = copts.cplusplus;
     cprec_header->uniqueID = CParser_GetUniqueID();
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     cprec_header->cobjc_selrefcount = cobjc_selrefcount;
     cprec_header->cobjc_classrefcount = cobjc_classrefcount;
     cprec_header->cobjc_stringcount = cobjc_stringcount;
@@ -5096,7 +5187,7 @@ void PrecompilerRead(short refnum, void* buffer) {
             (CallbackAction*)((UInt8*)cprec_rawbuffer + (UInt32)cprec_header->callbackactions);
     }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (!cprec_header->cobjc_type_class) {
         cobjc_type_class = NULL;
     } else {
@@ -5105,7 +5196,7 @@ void PrecompilerRead(short refnum, void* buffer) {
     }
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (!cprec_header->cobjc_type_id) {
         cobjc_type_id = NULL;
     } else {
@@ -5155,7 +5246,7 @@ void PrecompilerRead(short refnum, void* buffer) {
     }
 
     CParser_SetUniqueID(cprec_header->uniqueID);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     cobjc_selrefcount = cprec_header->cobjc_selrefcount;
     cobjc_classrefcount = cprec_header->cobjc_classrefcount;
     cobjc_stringcount = cprec_header->cobjc_stringcount;
@@ -5190,13 +5281,18 @@ void PrecompilerRead(short refnum, void* buffer) {
 // 3.0.1's SetupPrecompiler (0x4F85E0, no argument): clears four of the
 // precompiler's globals (which of 2.4.7's they are is not settled beyond the
 // file handle and the global list)
-extern void* data_006041A0;
 extern void* data_006041D0;
 
 void func_004F85E0(void) {
     cprec_refnum = 0;
     cprec_glist.data = NULL;
+#if PS2_BEFORE(103)
+    cprec_header = NULL; // the header (b95's map names it; b119's has only data_006041D0)
+#else
     data_006041D0 = NULL;
-    data_006041A0 = NULL;
+#endif
+    cprec_ioerror = noErr;
 }
 #endif
+#undef CError_P201_SHIFT
+#define CError_P201_SHIFT 0

@@ -153,6 +153,7 @@ src/psp/backend/CMachine.c	psp		src/psp/backend
 src/psp/backend/CodeGen.c	psp		src/psp/backend
 src/psp/backend/Coloring.c	psp		src/psp/backend
 src/psp/backend/ConditionalMoveOptimization.c	psp		src/psp/backend
+src/psp/backend/DeadCodeElimination.c	psp		src/psp/backend
 src/psp/backend/DIVbyCnst.c	psp		src/psp/backend
 src/psp/backend/DWARF1.c	psp		src/psp/backend
 src/psp/backend/ELFgen.c	psp		src/psp/backend
@@ -175,12 +176,12 @@ src/psp/backend/ObjGen.c	psp		src/psp/backend
 src/psp/backend/OpcodeTable.c	psp		src/psp/backend
 src/psp/backend/OpcodeTablePS2.c	psp		src/psp/backend
 src/psp/backend/OpMap233.c	psp		src/psp/backend
-src/psp/backend/Operands.c	psp		src/psp/backend
 src/psp/backend/OperandsA.c	psp		src/psp/backend
-src/psp/backend/OperandsB.c	psp		src/psp/backend
+src/psp/backend/Operands.c	psp		src/psp/backend
 src/psp/backend/PCode.c	psp		src/psp/backend
 src/psp/backend/PCodeInfo.c	psp		src/psp/backend
 src/psp/backend/PCodeUtilities.c	psp		src/psp/backend
+src/psp/backend/PCodeListing.c	psp		src/psp/backend
 src/psp/backend/Peephole.c	psp		src/psp/backend
 src/psp/backend/RegClasses.c	psp		src/psp/backend
 src/psp/backend/RegisterInfo.c	psp		src/psp/backend

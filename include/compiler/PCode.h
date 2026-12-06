@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(push, 2)
 #endif
 #if !MWCCPSP_NATIVE
@@ -163,7 +163,7 @@ struct PCodeLabel {
     short resolved;
     UInt16 index;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(pop)
 #endif
 #if !MWCCPSP_NATIVE

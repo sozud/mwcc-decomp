@@ -7,6 +7,11 @@
 #include <string.h>
 #if MWCCPSP
 #line 6 "IrObitvect.c" // 3.0.1 asserts name this file
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IrObitvect.c"
+#endif
 #endif
 
 #if MWCCPSP
@@ -26,7 +31,7 @@ void Bv_AllocVector(BitVector** bv, UInt32 size) {
 #endif
 
 void Bv_AllocVectorLocal(BitVector** bv, UInt32 size) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x5B37B0, b210): the word count kept in the parameter (the PS2
     // b198 decompilation's)
     size = (size / 32) + 1;
@@ -94,7 +99,7 @@ void Bv_Or(const BitVector* a, BitVector* b) {
     }
 }
 
-#if !MWCCPS2 // b210 inlines it (BitVector.h)
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD // b210 inlines it (BitVector.h)
 Boolean Bv_BitsInCommon(const BitVector* a, const BitVector* b) {
     UInt32 len;
     UInt32 i;
@@ -116,7 +121,7 @@ Boolean Bv_BitsInCommon(const BitVector* a, const BitVector* b) {
 
 #if MWCCPSP
 // 3.0.1: the longer vector's extra words must be zero
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x005B35A0, b210): separate counters and a copy of the common length (the PS2
 // b198 decompilation's)
 Boolean Bv_Compare(const BitVector* a, const BitVector* b) {
@@ -275,11 +280,7 @@ Boolean Bv_IsEmpty(const BitVector* bv) {
 
     return TRUE;
 }
-#if MWCCPSP
-
-#endif
-#if MWCCPSP
-// 0x57D1F0: 3.0.1 has Bv_IsBitSet as a function too (the Iro passes call it)
+#if MWCC_OLD_LATE
 int Bv_IsBitSet301(UInt32 bit, BitVector* bv) {
     int result = 0;
 
@@ -290,9 +291,142 @@ int Bv_IsBitSet301(UInt32 bit, BitVector* bv) {
 }
 #endif
 
-#if MWCCPS2 // b210 0x5B3340 / b198 0x5B2FD0: writes through IRO_Dump after func_00557340's check
+#if MWCCPSP
+#if MWCC_PS2_SHARED
+// b210 (IrObitvect.c): bits counted a byte at a time through a table built on
+// first use, whole words through func_0059B360
+static SInt8 ps2_bitcounts[256]; // 0x620531
+static Boolean ps2_bitcounts_ready; // 0x620530
+
+// the table is built by its first user
+static void ps2_InitBitCounts(void) {
+    int i;
+    int mask;
+    int count;
+
+    for (i = 0; i < 256; i++) {
+        for (mask = 1, count = 0; mask < 256; mask += mask) {
+            count += (i & mask) != 0;
+        }
+        ps2_bitcounts[i] = count;
+    }
+    ps2_bitcounts_ready = TRUE;
+}
+
+#define PS2_INIT_BITCOUNTS() \
+    do { \
+        if (!ps2_bitcounts_ready) { \
+            ps2_InitBitCounts(); \
+        } \
+    } while (0)
+
+// b219 0x59B360 / b210 0x5B3690: the set bits of words [from, to)
+UInt32 func_0059B360(BitVector* bv, UInt32 from, UInt32 to) {
+    UInt32 count = 0;
+    UInt32 i;
+    UInt32 w;
+    UInt8* b;
+
+    if (from > to || to > bv->size) {
+        CError_Internal("IrObitvect.c", CError_B145_LINE(0x101));
+    }
+    for (i = from; i < to; i++) {
+        w = bv->data[i];
+        if (w == 0) {
+            continue;
+        }
+        if (w == 0xFFFFFFFF) {
+            count += 32;
+        } else {
+            b = (UInt8*)&bv->data[i];
+            count += ps2_bitcounts[b[0]] + ps2_bitcounts[b[1]] + ps2_bitcounts[b[2]] +
+                ps2_bitcounts[b[3]];
+        }
+    }
+    return count;
+}
+
+// IrObitvect.c's own bit test: a function, so its result is a Boolean first
+static Boolean ps2_Bv_IsBitSet(UInt32 bit, BitVector* bv) {
+    return ((UInt32)(bit >> 5) < bv->size) && (bv->data[bit >> 5] & (1 << (bit & 31)));
+}
+
+// 0x59B190: the set bits of bv in [first, last)
+UInt32 func_0059B190(BitVector* bv, UInt32 first, UInt32 last) {
+    UInt32 i;
+    UInt32 count;
+    UInt32 t;
+    UInt32 n;
+    UInt32 j;
+
+    count = 0;
+    PS2_INIT_BITCOUNTS();
+    if (first > last || last > bv->size * 32) {
+        CError_Internal("IrObitvect.c", CError_B145_LINE(0x15B));
+    }
+    for (i = first; i < last && (i & 7) != 0; i++) {
+        if (ps2_Bv_IsBitSet(i, bv)) {
+            count++;
+        }
+    }
+    if (i + 8 < last) {
+        t = 0;
+        n = last >> 3;
+        i >>= 3;
+        if (i > n || n > bv->size * 4) {
+            CError_Internal("IrObitvect.c", CError_B145_LINE(0x138));
+        }
+        j = i;
+        while (j < n) {
+            if ((j & 3) == 0 && (j >> 2) != (n >> 2)) {
+                t += func_0059B360(bv, j >> 2, n >> 2);
+                j = n & ~3;
+            } else {
+                t += ps2_bitcounts[((UInt8*)bv->data)[j]];
+                j++;
+            }
+        }
+        count += t;
+        i = last & ~7;
+    }
+    for (; i < last; i++) {
+        if (ps2_Bv_IsBitSet(i, bv)) {
+            count++;
+        }
+    }
+    return count;
+}
+#else
+// 0x59B190: the set bits of bv in [from, to)
+UInt32 func_0059B190(BitVector* bv, UInt32 from, UInt32 to) {
+    UInt32 count = 0;
+
+    if (from > to || to > bv->size * 32) {
+        CError_FATAL(347);
+    }
+    for (; from < to; from++) {
+        if (Bv_IsBitSet(from, bv)) {
+            count++;
+        }
+    }
+    return count;
+}
+#endif
+
+// 0x59B130: the set bits of bv
+#if MWCC_PS2_SHARED
+__declspec(noinline) // b210 calls it
+#endif
+UInt32 func_0059B130(BitVector* bv) {
+#if MWCC_PS2_SHARED // b210 builds the table here too
+    PS2_INIT_BITCOUNTS();
+#endif
+    return func_0059B190(bv, 0, bv->size * 32);
+}
+#endif
+
+#if !MWCC_OLD // writes through IRO_Dump after func_00557340's check
 #include "compiler/IroDump.h"
-Boolean func_00557340(void);
 void IRO_DumpBits(char* name, BitVector* bv) {
     UInt32 i;
     UInt32 rangeStart;
@@ -307,7 +441,7 @@ void IRO_DumpBits(char* name, BitVector* bv) {
         IRO_Dump("NULL");
     } else {
         for (i = 0; i < bv->size * 32; i++) {
-            if (Bv_IsBitSetFn((SInt32)i, bv)) {
+            if (Bv_IsBitSet((SInt32)i, bv)) {
                 if (!inRange) {
                     if (!isFirst) {
                         IRO_Dump(",");

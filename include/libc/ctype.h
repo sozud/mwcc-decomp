@@ -19,7 +19,7 @@ int toupper(int c);
 #endif
 MSL_CTYPE_INLINE int isdigit(int c) {
     return __ctype_map[(int)(unsigned char)(c)] & 0x10;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 }
 MSL_CTYPE_INLINE int isspace(int c) {
     return __ctype_map[(int)(unsigned char)(c)] & 0x06;

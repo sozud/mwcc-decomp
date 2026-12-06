@@ -17,7 +17,7 @@
 #include "driver/ParserFace.h"
 #include "driver/Projects.h"
 #include "driver/Utils.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #include "driver/pref_structs.h"
 #endif
 #include <setjmp.h>
@@ -60,6 +60,10 @@ int FindFileInPath(const char* filename, OSSpec* fss) {
     }
 }
 
+#if MWCC_ARM
+extern PCmdLine optsCmdLine;
+#endif
+
 char* GetEnvVar(const char* name, Boolean warn, const char** match) {
     const char* nptr;
     const char* last;
@@ -79,7 +83,12 @@ char* GetEnvVar(const char* name, Boolean warn, const char** match) {
         nptr = &nptr[1 + strlen(nptr)];
     }
 
+#if MWCC_ARM
+    // b137 warns only when verbose (the driver's settings)
+    if (warn && optsCmdLine.verbose) {
+#else
     if (warn) {
+#endif
         CLPReportWarning(CLPStr52, last);
     }
     *match = 0;
@@ -143,7 +152,7 @@ int Opt_AddAccessPath(const char* opt, void* var, const char* arg, int flags) {
 
     err = OS_MakePathSpec(0, path, &spec);
     if (err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         // b52 (0x40F8B7): a missing access path is reported only with -v
         if (pCmdLine.verbose)
 #endif

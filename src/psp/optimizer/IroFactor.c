@@ -71,7 +71,7 @@ static inline Boolean IsCheapNeg(IROLinear* nd) {
 static inline void Push(FactorCons* list, void* x) {
     FactorCons* cell;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (list->head != NULL) {
 #else
     if (list->head) {
@@ -106,7 +106,7 @@ static inline void* FindItem(FactorCons* list, void* x) {
     return NULL;
 }
 
-static IROLinear* NewDiadic(ENodeType op, IROLinear* left, IROLinear* right) {
+static inline IROLinear* NewDiadic(ENodeType op, IROLinear* left, IROLinear* right) {
     IROLinear* nd = IRO_NewLinear(IROLinearOp2Arg);
     nd->index = ++IRO_NumLinear;
     nd->nodetype = op;
@@ -136,7 +136,7 @@ void func_0056D390(FactorCons* list, FactorItem* item);
 
 // 0x56C000: the term dividing the most addends (at least two), then the one
 // negated in the fewest
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x5809B0, b210): the term test inside the loop (the PS2 b198
 // decompilation's)
 FactorTerm* func_0056C000(FactorCons* terms) {
@@ -228,12 +228,13 @@ Boolean func_0056C090(FactorTerm* term, IROLinear* expr, IROList* list) {
             a = list->tail;
             IRO_DuplicateExpr(right, list);
             b = list->tail;
-        } else {
-            IRO_DuplicateExpr(left, list);
-            a = list->tail;
-            func_0056C090(term, right, list);
-            b = list->tail;
+            IRO_AddToList(NewDiadic(EMUL, a, b), list);
+            return 1;
         }
+        IRO_DuplicateExpr(left, list);
+        a = list->tail;
+        func_0056C090(term, right, list);
+        b = list->tail;
         IRO_AddToList(NewDiadic(EMUL, a, b), list);
         return 1;
     }
@@ -378,7 +379,7 @@ void func_0056C6C0(FactorCons* items, FactorCons* terms, IROLinear* nd, Boolean 
     SplitOperand(items, terms, nd->u.diadic.right, (nd->nodetype == ESUB) ^ negate);
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 inlines the test here (CW 9.2's inline depth stops short of it)
 #define IsIntAddSub(nd) \
     ((nd)->type == IROLinearOp2Arg && \
@@ -410,7 +411,7 @@ static inline void SplitOperand(
         func_0056C970(items, terms, nd, negate);
     }
 }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef IsIntAddSub
 #endif
 
@@ -577,7 +578,7 @@ void func_0056D130(FactorCons* terms, FactorTerm* term) {
 }
 
 // 0x56D2A0: remove an addend
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0056CAC0, func_0056D130)
 #endif
 void func_0056D2A0(FactorCons* list, FactorItem* item) {
@@ -593,7 +594,7 @@ void func_0056D2A0(FactorCons* list, FactorItem* item) {
 }
 
 // 0x56D390: remove an addend and free it
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0056BCC0)
 #endif
 void func_0056D390(FactorCons* list, FactorItem* item) {
@@ -684,7 +685,7 @@ void func_0056BCC0(FactorCons* items, FactorCons* terms, FactorTerm* term) {
 
 // 0x56BBB0: factor the + - chain at nd
 void func_0056BBB0(IROLinear* nd) {
-#if MWCCPS2 // b210/b198: the lists set up by assignments
+#if MWCC_PS2_SHARED // b210/b198: the lists set up by assignments
     FactorCons items;
     FactorCons terms;
     IROList list;
@@ -708,7 +709,7 @@ void func_0056BBB0(IROLinear* nd) {
     changed = 0;
     do {
         term = func_0056C000(&terms);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         if (term == NULL) {
             continue;
         }

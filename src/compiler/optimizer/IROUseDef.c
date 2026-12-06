@@ -31,7 +31,7 @@ ENodeType IRO_NonAssignmentOp[MAXEXPR];
 // 3.0.1's folders (IroSelfAssign301.c) truncate or range-check the result
 // against the constant's type (type) and the self-assignment's (type2); the
 // table (0x6078C8) is read by UpdateUseForOtherSelfAssignment there
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 typedef Boolean (*AssignmentFoldingFunc)(
     CInt64 a, CInt64 b, Type* type, Type* type2, CInt64* result
 );
@@ -144,7 +144,7 @@ static void FindDefsAndUses(void) {
                 );
             }
 
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3's FindDefsAndUses (0x4CA570) has no asm operands
+#if !OLD_IS(OLD_233) // 2.3.3's FindDefsAndUses (0x4CA570) has no asm operands
             if (linear->type == IROLinearAsm) {
 #else
             if (0) {
@@ -267,6 +267,11 @@ static Boolean IsOtherSelfAssignment(IROLinear* linear) {
 
 #if MWCCPS2
 #line 251 "IroUtil.c" // b210 has it in IroUtil.c
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroUtil.c"
+#endif
 #elif MWCCPSP
 #line 252 "IroUtil.c"
 #endif
@@ -281,7 +286,7 @@ CInt64 IRO_GetSelfAssignmentVal(IROLinear* linear) {
 
     if (linear->type == IROLinearOp1Arg) {
         switch (linear->nodetype) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EPOSTINC:
             case EPREINC:
                 CInt64_SetLong(&result, 1);
@@ -330,6 +335,11 @@ CInt64 IRO_GetSelfAssignmentVal(IROLinear* linear) {
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 #line 305 "IROUseDef.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IROUseDef.c"
+#endif
 
 static IROLinear* IRO_AddTypeConversion(IROLinear* node, Type* type, IROList* list) {
     IROLinear* first;
@@ -439,6 +449,11 @@ static IROLinear* IRO_AddTypeConversion(IROLinear* node, Type* type, IROList* li
 #endif
 #if MWCCPS2
 #line 302 "IROUseDef.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IROUseDef.c"
+#endif
 #elif MWCCPSP
 #line 305 "IROUseDef.c"
 #endif
@@ -498,7 +513,6 @@ static IROLinear* IRO_AddTypeConversion(IROLinear* node, Type* type, IROList* li
 // promotions come from 0x55A620/0x55A650, the casts from
 // IRO_MakeTypeConversion, and a folded constant is truncated to its type.
 extern Type* func_0055A620(Type* type); // integral promotion
-extern Type* func_0055A650(Type* type); // the integer type for a pointer type
 extern IROLinear* IRO_MakeTypeConversion(IROLinear* linear, Type* type, IROList* list);
 
 void UpdateUse(IROLinear* linear, CInt64 val, Type* type) {
@@ -522,7 +536,7 @@ void UpdateUse(IROLinear* linear, CInt64 val, Type* type) {
                         val = CInt64_Add(val, IRO_GetSelfAssignmentVal(father));
                         father->nodetype = EADDASS;
                         father->type = IROLinearOp2Arg;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         // b52 (0x526F6B) gives the constant the variable's own type, a
                         // pointer type for a pointer: IRO_IsIntConstant then refuses it
                         repl = IRO_NewIntConst(val, type);
@@ -564,7 +578,7 @@ void UpdateUse(IROLinear* linear, CInt64 val, Type* type) {
 
     IRO_InitList(&list);
     promoted = type;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if ((type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < IT_17) ||
         type->type == TYPEENUM) {
 #else
@@ -661,7 +675,7 @@ static void UpdateUse(IROLinear* linear, CInt64 val, Type* type) {
 #if VERSION < VERSION_GC_2_5
     repl = IRO_NewIntConst(val, type);
     newdiadic = IRO_NewLinear(IROLinearOp2Arg);
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
     newdiadic->index = ++IRO_NumLinear;
 #endif
     newdiadic->nodetype = EADD;
@@ -702,7 +716,7 @@ static void UpdateUse(IROLinear* linear, CInt64 val, Type* type) {
     repl = IRO_NewIntConst(val, constType);
     IRO_AddToList(repl, &list);
     newdiadic = IRO_NewLinear(IROLinearOp2Arg);
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
     newdiadic->index = ++IRO_NumLinear;
 #endif
     newdiadic->nodetype = EADD;
@@ -893,7 +907,7 @@ void IRO_InitializeNonAssignmentOpArray(void) {
     IRO_NonAssignmentOp[EDEFINE] = MAXEXPR;
     IRO_NonAssignmentOp[EREUSE] = MAXEXPR;
     IRO_NonAssignmentOp[EASSBLK] = MAXEXPR;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     IRO_NonAssignmentOp[EVECTOR128CONST] = MAXEXPR;
 #endif
     IRO_NonAssignmentOp[ECONDASS] = MAXEXPR;
@@ -920,7 +934,7 @@ void IRO_InitializeAssignmentFoldingFunctionArray(void) {
         AssignmentFoldingFunction[i] = NULL;
     }
 
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
     // b119 (0x579890) stores the older form's plain CInt64 operations
     // (IroSelfAssign301.c calls them as such)
     AssignmentFoldingFunction[EMULASS] = (AssignmentFoldingFunc)CInt64_Mul;
@@ -1026,7 +1040,7 @@ void IRO_InitializeAssignmentFoldingFunctionArray(void) {
     AssignmentFoldingFunction[EDEFINE] = NULL;
     AssignmentFoldingFunction[EREUSE] = NULL;
     AssignmentFoldingFunction[EASSBLK] = NULL;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     AssignmentFoldingFunction[EVECTOR128CONST] = NULL;
 #endif
     AssignmentFoldingFunction[ECONDASS] = NULL;
@@ -1183,7 +1197,7 @@ static void UpdateUseForOtherSelfAssignment(IROLinear* a, IROLinear* b, Type* ty
 #if VERSION < VERSION_GC_2_5
     repl = IRO_NewIntConst(val, type);
     newdiadic = IRO_NewLinear(IROLinearOp2Arg);
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
     newdiadic->index = ++IRO_NumLinear;
 #endif
     newdiadic->nodetype = IRO_NonAssignmentOp[b->nodetype];
@@ -1217,7 +1231,7 @@ static void UpdateUseForOtherSelfAssignment(IROLinear* a, IROLinear* b, Type* ty
     repl = IRO_NewIntConst(val, promoted);
     IRO_AddToList(repl, &list);
     newdiadic = IRO_NewLinear(IROLinearOp2Arg);
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4CA973) leaves it unnumbered (index 0)
     newdiadic->index = ++IRO_NumLinear;
 #endif
     newdiadic->nodetype = IRO_NonAssignmentOp[b->nodetype];
@@ -1253,7 +1267,7 @@ static Boolean PropagateIncsAndDecs(void) {
             IROLinear* father;
             CInt64 val;
             SInt32 i;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
             Type* type;
 #endif
@@ -1288,7 +1302,7 @@ static Boolean PropagateIncsAndDecs(void) {
                             def->linear->index,
                             use->linear->index
                         );
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         father = IRO_LocateFather(use->linear);
                         val = IRO_GetSelfAssignmentVal(def->linear);
                         UpdateUse(father, val, father->rtype);
@@ -1298,7 +1312,7 @@ static Boolean PropagateIncsAndDecs(void) {
 #if VERSION < VERSION_GC_2_5
                         type = def->linear->rtype;
                         if (IS_TYPE_POINTER_ONLY(def->linear->rtype)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             type = TYPE(&stunsignedint);
 #else
                             type = TYPE(&stunsignedlong);
@@ -1335,8 +1349,8 @@ nextDef:
 
 static Boolean PropagateOtherSelfAssignments(void) {
     IRODef* def;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     IROUse* use;
     IROUse* use2;
     IROLinear* father;
@@ -1356,13 +1370,13 @@ static Boolean PropagateOtherSelfAssignments(void) {
             IS_TYPE_INT_OR_ENUM(def->linear->rtype) &&
             IRO_TypesEqual(def->linear->rtype, def->var->object->type) &&
             !is_volatile_object(def->var->object)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             IROUse* use;
             IROUse* use2;
             IROLinear* father;
             SInt32 i;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             IROUse* use;
             IROUse* use2;
             IROLinear* father;
@@ -1398,7 +1412,7 @@ static Boolean PropagateOtherSelfAssignments(void) {
                             "Propagating self assignment from %d to %d\n",
                             def->linear->index,
                             use->linear->index
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         );
                         father = IRO_LocateFather(use->linear);
                         UpdateUseForOtherSelfAssignment(father, def->linear, father->rtype);
@@ -1435,7 +1449,7 @@ nextDef:
     return result;
 }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -159
@@ -1452,7 +1466,7 @@ static void MarkUsesByIndirect(IROLinear* linear, BitVector* a, BitVector* b) {
 
     found = FALSE;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (linear && COPTS_T.opt_pointer_analysis && linear->pointsToFunction && FunctionName) {
 #else
     if (linear && copts.opt_pointer_analysis && linear->pointsToFunction && FunctionName) {
@@ -1540,7 +1554,7 @@ static void MarkUsesByFunctionCall(IROLinear* linear, BitVector* a, BitVector* b
     found = FALSE;
 
     if ((funcnd = linear->u.funccall.callee) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         COPTS_T.opt_pointer_analysis &&
 #else
         copts.opt_pointer_analysis &&
@@ -1654,7 +1668,7 @@ static void MarkUsesByFunctionCall(IROLinear* linear, BitVector* a, BitVector* b
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 static BOOL_INT UseOfVarIsInsideASimpleDefOfVar(IROUse* use) {
 #else
 static Boolean UseOfVarIsInsideASimpleDefOfVar(IROUse* use) {
@@ -1734,20 +1748,20 @@ static void MarkRemovableLoopDefs(void) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static Boolean EliminateReffedDeadStore(IRODef* def) {
     Boolean isPostIncOrDec;
     IROLinear* nd;
     Boolean result;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     static Boolean EliminateReffedDeadStore(IRODef * def) {
         Boolean isPostIncOrDec;
         IROLinear* nd;
         Boolean result;
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         nd = def->linear;
         isPostIncOrDec =
             (nd->type == IROLinearOp1Arg) && (nd->nodetype == EPOSTINC || nd->nodetype == EPOSTDEC);
@@ -1777,7 +1791,7 @@ static Boolean EliminateReffedDeadStore(IRODef* def) {
     }
 
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     nd = def->linear;
     isPostIncOrDec =
         (nd->type == IROLinearOp1Arg) && (nd->nodetype == EPOSTINC || nd->nodetype == EPOSTDEC);
@@ -1987,7 +2001,7 @@ Boolean IRO_UseDef(Boolean optDeadAssignments, Boolean optPropagation) {
     result = FALSE;
 
     if (optDeadAssignments) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x4CB198): no removable loop definitions, no reffed dead
         // stores and no volatile type test; a definition is removed only
         // when it reaches no use, is not noregister, and its value is unused
@@ -2023,8 +2037,8 @@ Boolean IRO_UseDef(Boolean optDeadAssignments, Boolean optPropagation) {
                     def->linear->type = IROLinearNop;
                     IRO_Dump("Removing dead assignment %d\n", def->linear->index);
                     result = TRUE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
                 } else {
                     result = EliminateReffedDeadStore(def);
 #else
@@ -2045,7 +2059,7 @@ Boolean IRO_UseDef(Boolean optDeadAssignments, Boolean optPropagation) {
 
     if (optPropagation) {
         while (1) {
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4CB250): no PropagateOtherSelfAssignments
+#if OLD_IS(OLD_233) // 2.3.3 (0x4CB250): no PropagateOtherSelfAssignments
             if (PropagateIncsAndDecs()) {
 #else
             if (PropagateIncsAndDecs() || PropagateOtherSelfAssignments()) {
@@ -2099,7 +2113,7 @@ static IROLinear* GetAssigned(IROLinear* nd) {
 
     nd = nd->u.monadic;
 
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4CB30D) does not look through a bitfield
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4CB30D) does not look through a bitfield
     if (nd->type == IROLinearOp1Arg && nd->nodetype == EBITFIELD) {
         nd = nd->u.monadic;
     }
@@ -2142,8 +2156,8 @@ static void AddDefToRange(IRODef* def) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-1590)
 #else
@@ -2152,8 +2166,8 @@ static void AddDefToRange(IRODef* def) {
 #endif
 #endif
 static void ReplaceAssigned(IROLinear* nd, Object* from, Object* to) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     IROLinear* assigned;
 
     if (!(assigned = GetAssigned(nd)) ||
@@ -2177,8 +2191,8 @@ static void ReplaceAssigned(IROLinear* nd, Object* from, Object* to) {
         CError_FATAL(2621);
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     assigned->u.node->data.objref = to;
 #else
     nd->u.node->data.objref = to;
@@ -2187,13 +2201,13 @@ static void ReplaceAssigned(IROLinear* nd, Object* from, Object* to) {
     assigned->u.node->data.objref = to;
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 static void ReplaceUsed(IROLinear* nd, Object* from, Object* to) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     CError_ASSERT(1054, nd->type == IROLinearOperand && nd->u.node->type == EOBJREF);
 #else
     CError_ASSERT(2644, nd->type == IROLinearOperand && nd->u.node->type == EOBJREF);
@@ -2202,15 +2216,15 @@ static void ReplaceUsed(IROLinear* nd, Object* from, Object* to) {
     if (nd->u.node->data.objref == from) {
         nd->u.node->data.objref = to;
     } else if (nd->u.node->data.objref != to) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         CError_FATAL(1066);
 #else
         CError_FATAL(2656);
 #endif
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2230,7 +2244,7 @@ static void SplitOffRange(VarRecord* var) {
     IRO_DumpBits("All uses: ", alluses);
 
     newObj = create_temp_object(var->object->type);
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     IRO_FindVar(newObj, TRUE, TRUE);
 #else
     // 2.3.3's SplitOffRange (0x4CB510) makes the temporary and nothing

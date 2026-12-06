@@ -38,6 +38,9 @@ IROLinear* func_00552E90(IROLinear* nd) {
         case IROLinearOp1Arg:
         case IROLinearOp2Arg:
         case IROLinearOp3Arg:
+#if MWCC_ARM
+        case IROLinearInfo:
+#endif
         case IROLinearScope:
         case IROLinearFunccall:
             return nd;

@@ -3,7 +3,7 @@
 #define COMPILER_COMMON_H
 #include "version.h"
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // the MIPS back end (src/psp/backend) marks functions __declspec(noinline)
 // for CW 9.2; CW Pro 6 has no such declspec
 #define BE_NOINLINE
@@ -199,7 +199,7 @@ typedef union MWVector128 MWVector128;
 #define NULL 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifdef __MWERKS__
 #define HEADER_INLINE inline
 #else
@@ -259,7 +259,7 @@ typedef enum TemplParamType {
 } TemplParamType;
 
 struct TemplParamID {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     UInt16 index;
     UInt8 nindex;
     TemplParamType type;
@@ -306,6 +306,24 @@ enum {
     Q_RESTRICT = 0x200000,
     Q_IS_TEMPLATED = 0x400000,
     Q_TENTATIVE = 0x1000000,
+#if MWCC_ARM
+    // b137: 1 << (n - 1) bytes as n << 24 (0x4766C0, 0x49B610); 0x10000000 is packed
+    Q_ALIGNED_1 = 0x1000000,
+    Q_ALIGNED_2 = 0x2000000,
+    Q_ALIGNED_4 = 0x3000000,
+    Q_ALIGNED_8 = 0x4000000,
+    Q_ALIGNED_16 = 0x5000000,
+    Q_ALIGNED_32 = 0x6000000,
+    Q_ALIGNED_64 = 0x7000000,
+    Q_ALIGNED_128 = 0x8000000,
+    Q_ALIGNED_256 = 0x9000000,
+    Q_ALIGNED_512 = 0xA000000,
+    Q_ALIGNED_1024 = 0xB000000,
+    Q_ALIGNED_2048 = 0xC000000,
+    Q_ALIGNED_4096 = 0xD000000,
+    Q_ALIGNED_8192 = 0xE000000,
+    Q_ALIGNED_MASK = 0x1F000000
+#else
     Q_ALIGNED_1 = 0x2000000,
     Q_ALIGNED_2 = 0x4000000,
     Q_ALIGNED_4 = 0x6000000,
@@ -321,6 +339,7 @@ enum {
     Q_ALIGNED_4096 = 0x1C000000,
     Q_ALIGNED_8192 = 0x1E000000,
     Q_ALIGNED_MASK = 0x1E000000
+#endif
 };
 
 enum {
@@ -331,7 +350,7 @@ enum {
 #define FITS_IN_SHORT(value) ((value) == ((short)(value)))
 #define FITS_IN_USHORT(value) ((value) == ((unsigned short)(value)))
 #define FITS_IN_HI_SHORT(value) ((value) == (value & 0xFFFF0000))
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define FITS_IN_SHORT2(value) (((short)(value)) == (value))
 #define HIGH_PART(value) ((short)(((value) >> 16) + (((value) >> 15) & 1)))
 #define LOW_PART(value) ((short)(value))
@@ -348,7 +367,7 @@ enum {
 #else
 #define Q_INTERRUPT 0x80000000
 #endif
-#if !MWCCPSP // 3.0.1: natural alignment
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment
 #pragma pack(push, 2)
 #endif
 #endif
@@ -370,14 +389,14 @@ typedef enum RegClass {
     RegClass_VR = 2,
     RegClass_FPR = 3,
     RegClass_GPR = 4,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     RegClassMax = 5,
     RegClass_CRBIT = 6,
     RegClass_DCR = 7
 } RegClass;
 
 struct CInt64 {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3: 64-bit (CInt64_Or 0x4B6B60 takes two 8-byte values, returns edx:eax;
     // Object's value at +0x24 is followed by the link name at +0x2C)
     SInt32 hi;
@@ -389,7 +408,11 @@ struct CInt64 {
     UInt32 lo;
 #endif
 #else
+#if MWCC_ARM
+    RegClassMax = 1, // mwccarm b137: one register class, the GPRs (init_registers, RegClasses.c)
+#else
     RegClassMax = 5,
+#endif
     RegClass_CRBIT = 6,
     RegClass_DCR = 7
 } RegClass;
@@ -410,13 +433,13 @@ struct CInt64 {
 };
 // functions 2.3.3 returns as int where GC 2.0 has Boolean (mov eax, 1 /
 // xor eax, eax at their returns)
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 #define BOOL_INT int
 #else
 #define BOOL_INT Boolean
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B233 || (!MWCC_CORE && !MWCCPS2)
+#if MWCC_PSP || MWCC_ARM || OLD_IS(OLD_233)
 // a 64-bit CInt64 (2.3.3, 3.0.1, GC): the copied 3.0.1 back end's 128-bit
 // words 1 and 2: with 64 bits, word 2 (bits 32..63) is hi; word 1 only ever
 // pairs with hi in a test or store of the upper half
@@ -437,14 +460,14 @@ union MWVector128 {
     UInt8 uc[16];
     UInt16 us[8];
     UInt32 ul[4];
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     float f[4];
 };
 #pragma pack(pop)
 #else
     float f[4];
 };
-#if !MWCCPSP // 3.0.1: natural alignment
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment
 #pragma pack(pop)
 #endif
 #endif

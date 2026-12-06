@@ -1,5 +1,5 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_ENODE_H
 #define COMPILER_ENODE_H
 
@@ -75,7 +75,7 @@ extern "C" {
     case EBTST: \
     case EBSET
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 typedef enum ENodeType {
     EPOSTINC,
     EPOSTDEC,
@@ -144,7 +144,9 @@ typedef enum ENodeType {
     ESETCONST,
     ENEWEXCEPTION,
     ENEWEXCEPTIONARRAY,
+#if !OLD_IS(OLD_233)
     EINITTRYCATCH,
+#endif
     EOBJLIST,
     EMEMBER,
     ETEMPLDEP,
@@ -152,13 +154,17 @@ typedef enum ENodeType {
     EDEFINE,
     EREUSE,
     EASSBLK,
+#if OLD_IS(OLD_233)
+    // 2.3.3 has neither (IRO_InitializeNodeNamesArray's names end at EASSBLK): kept, after its kinds
+    EINITTRYCATCH,
+#endif
     ECONDASS,
 #endif
     // b69 has no EVECTOR128CONST: IRO_InitializeNodeNamesArray (0x4C52A0)
     // names EPOSTINC..ECONDASS (76 kinds) and the back end's dispatch
     // (0x53C6A0) has 76 handlers. Its MAXEXPR is 117 all the same: that
     // function and CExpr_SearchExprTree (0x4EE920) loop to 0x75, and with
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     typedef enum ENodeType{
         EPOSTINC,
         EPOSTDEC,
@@ -247,12 +253,17 @@ typedef enum ENodeType {
         EOBJLIST,
 #else
 // 117-entry search tables CExpr2's .bss references agree on one base.
+#if OLD_IS(OLD_233)
+// 2.3.3: 115 (CExpr_SearchExprTree 0x4B9CF0 loops to 0x73; COptimizer's csenodes[])
+MAXEXPR = 115,
+#else
 MAXEXPR = 117,
+#endif
 // kept out of range for the vector-only code that names it
 #endif
         EVECTOR128CONST = 0x7E
     } ENodeType;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define EOBJACCESS EMEMBER
 // the 3.0 optimizer's tables cover 124 node kinds, as 3.0.1's
 // (IRO_InitializeNonAssignmentOpArray 0x5269D0 clears 124 entries)
@@ -290,7 +301,7 @@ typedef enum TemplDepSubType {
     TDE_ADDRESS_OF
 } TemplDepSubType;
 union ENodeUnion {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52: CExpr_NewENode allocates 0x36 bytes; the operands start at +0x18
     // as in b69 and take 0x1E (3.0.1's 0x20 less its alignment)
     UInt8 size1e[0x1E];
@@ -379,12 +390,12 @@ union ENodeUnion {
             } sourceref;
             ENode* monadic;
             Object* obj;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             UInt8 size1c
                 [0x1C]; // b52: the subtype byte is at +0x34 (0x4E4430), 3.0.1's +0x1C into the operands
 #endif
         } u;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         UInt8 subtype;
 #else
         TemplDepSubType subtype;
@@ -402,7 +413,7 @@ struct ENode {
     UInt8 unk06[4];
     Type* rtype;
     struct PointsToFunction* pointsTo;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3: 0x24 bytes (makemonadicnode 0x4BA040: lalloc(0x24)); rtype at
     // +0x0A, the operand at +0x14
     UInt8 unk12[2];
@@ -436,7 +447,13 @@ extern "C" {
 #define ENODE_IS4(_enode, _etype1, _etype2, _etype3, _etype4) \
     (ENODE_IS3(_enode, _etype1, _etype2, _etype3) || ENODE_IS(_enode, (_etype4)))
 #define ENODE_IS_RANGE(_enode, _lo, _hi) (((_enode)->type >= (_lo)) && ((_enode)->type <= (_hi)))
+#if MWCC_ARM
+// b137 reads and writes an expression's qualifiers through two functions (header inline ones,
+// emitted out of line: 0x446DC0, 0x493350)
+#define ENODE_QUALS(_enode) ENode_GetQuals(_enode)
+#else
 #define ENODE_QUALS(_enode) ((UInt32)((_enode)->flags & ENODE_FLAG_QUALS))
+#endif
 #define ENODE_IS_INDIRECT_TO(_enode, _etype) \
     (ENODE_IS((_enode), EINDIRECT) && ENODE_IS((_enode)->data.monadic, (_etype)))
 
@@ -494,7 +511,133 @@ extern "C" {
     case EBTST: \
     case EBSET
 
-#if MWCCPSP
+#if MWCC_ARM
+// b137 order, from the optimizer's node name table (0x548E70: EINTCONST is still 0x34): 3.0.1's
+// with EGCCASM after ELABEL, EINFO after ESCOPEEND, an unnamed kind after ESTMT and the vector
+// kinds after ECONDASS
+typedef enum ENodeType {
+    EPOSTINC,
+    EPOSTDEC,
+    EPREINC,
+    EPREDEC,
+    EINDIRECT,
+    EMONMIN,
+    EBINNOT,
+    ELOGNOT,
+    EFORCELOAD,
+    EMUL,
+    EMULV,
+    EDIV,
+    EMODULO,
+    EADDV,
+    ESUBV,
+    EADD,
+    ESUB,
+    ESHL,
+    ESHR,
+    ELESS,
+    EGREATER,
+    ELESSEQU,
+    EGREATEREQU,
+    EEQU,
+    ENOTEQU,
+    EAND,
+    EXOR,
+    EOR,
+    ELAND,
+    ELOR,
+    EASS,
+    EMULASS,
+    EDIVASS,
+    EMODASS,
+    EADDASS,
+    ESUBASS,
+    ESHLASS,
+    ESHRASS,
+    EANDASS,
+    EXORASS,
+    EORASS,
+    ECOMMA,
+    EMIN,
+    EMAX,
+    EPMODULO,
+    EROTL,
+    EROTR,
+    EBCLR,
+    EBTST,
+    EBSET,
+    ETYPCON,
+    EBITFIELD,
+    EINTCONST,
+    EFLOATCONST,
+    ESTRINGCONST,
+    ECOND,
+    EFUNCCALL,
+    EFUNCCALLP,
+    EOBJREF,
+    ENULLCHECK,
+    EPRECOMP,
+    ELABEL,
+    EGCCASM,
+    ESCOPEBEGIN,
+    ESCOPEEND,
+    EINFO,
+    EMFPOINTER,
+    ETEMP,
+    ELOCOBJ,
+    EARGOBJ,
+    ESETCONST,
+    ENEWEXCEPTION,
+    ENEWEXCEPTIONARRAY,
+    EINITTRYCATCH,
+    EOBJACCESS,
+    ETEMPLDEP,
+    EPOINTERSTAR,
+    EDOTSTAR,
+    ECTORINIT,
+    ESTMT,
+    E80, // unnamed in the dumper's table
+    EINSTRUCTION,
+    EDEFINE,
+    EREUSE,
+    EASSBLK,
+    ECONDASS,
+    EVECASS,
+    EVECADD,
+    EVECSUB,
+    EVECAND,
+    EVECOR,
+    EVECXOR,
+    EVECMUL,
+    EVECSHL,
+    EVECSHR,
+    EVECADDASS,
+    EVECSUBASS,
+    EVECMULASS,
+    EVECANDASS,
+    EVECORASS,
+    EVECXORASS,
+    EVECSHLASS,
+    EVECSHRASS,
+    EVECPREINC,
+    EVECPOSTINC,
+    EVECPREDEC,
+    EVECPOSTDEC,
+    EVECINDIRECT,
+    EVECADDACROSS,
+    EVECSUBACROSS,
+    EVECDIV,
+    EVECDIVASS,
+    EVECMODULO,
+    EVECMODASS,
+    MAXEXPR,
+    EOBJLIST,
+    EVECTOR128CONST = EOBJLIST + 2,
+    // 3.0.1's EOBJACCESS took 2.4.7's EMEMBER place: tests of the node kind
+    // are the same, the payload is an EObjAccess (not an EMemberInfo)
+    EMEMBER = EOBJACCESS
+} ENodeType;
+#elif MWCCPSP
 // 3.0.1 order, from the expression dumper's name table in the exe (its
 // cases follow the enum: EINTCONST is 0x34 there, and intconstnode stores
 // 0x34). New: EMIN/EMAX (GCC <? and >?), scope markers, EOBJACCESS,
@@ -683,7 +826,12 @@ typedef enum ENodeType {
 enum {
     ENODE_FLAG_CONST = Q_CONST,
     ENODE_FLAG_VOLATILE = Q_VOLATILE,
+#if MWCC_ARM
+    // b137: the restrict, tentative and alignment qualifiers too
+    ENODE_FLAG_QUALS = Q_CONST | Q_VOLATILE | Q_RESTRICT | Q_TENTATIVE | Q_ALIGNED_MASK,
+#else
     ENODE_FLAG_QUALS = Q_CONST | Q_VOLATILE,
+#endif
     ENODE_FLAG_SOM_ENV_CHECK = 0x10,
     ENODE_FLAG_NONVIRTUAL = 0x80,
     ENODE_FLAG_PARENS = 0x80,
@@ -745,7 +893,7 @@ typedef enum TemplDepSubType {
 typedef struct EObjAccess {
     struct NameSpaceObjectList* list;
     struct TypeClass* tclass; // the class the name was found in
-    struct BClassList* path;
+    struct TypeClass* memberclass;
     TemplArg* templargs; // name<args>
     struct HashNameNode* name; // unqualified call: argument-dependent lookup
     ENode* expr; // the object expression (x.name, x->name)
@@ -757,7 +905,21 @@ typedef struct EObjAccess {
 } EObjAccess;
 #endif
 union ENodeUnion {
-#if MWCCPSP
+#if MWCC_ARM
+    UInt8 size1E[0x1E]; // b137: 0x1E bytes (packed; templdep.subtype stays in the last word)
+    EObjAccess objaccess;
+    // b137 kinds, as the IR stream reads them (0x4B6450; arm/CIRStream.h has the same overlay)
+    struct {
+        ENode* expr;
+        UInt8 kind; // the information's kind
+    } info; // EINFO
+    struct {
+        char* data;
+        SInt32 size;
+        void* objects; // CIRStreamObjectList
+    } e80; // E80
+    void* ctorinit; // ECTORINIT: a CIRStreamInitList
+#elif MWCCPSP
     UInt8 size20[0x20]; // 3.0.1: the operands take 0x20 bytes
     EObjAccess objaccess;
 #endif
@@ -811,6 +973,9 @@ union ENodeUnion {
             inlineid; // 3.0.1: numbers strings in inline functions with external linkage (primary expression, 0x516990)
 #endif
         unsigned char ispascal;
+#if MWCC_ARM
+        UInt8 x25; // b137: a second byte the IR stream carries (0x4B60A0)
+#endif
     } string;
     struct {
         Object* objref;
@@ -866,7 +1031,21 @@ union ENodeUnion {
     } templdep;
 };
 struct ENode {
-#if MWCCPSP
+#if MWCC_ARM
+    // b137: 0x36 bytes (CExpr_NewENode), packed: rtype at +2 and 32-bit flags at +6
+    // (makemonadicnode), pointsTo at +0xA (BuildExpr), the back end's tree-matcher state in the
+    // word at +0xE (ExpandIR), the code generator's registers at +0x10/+0x14 (CodeGenExprs.c),
+    // the operands at +0x18 (intconstnode). b137 has no place for ignored and hascall.
+    UInt8 type;
+    UInt8 cost;
+    Type* rtype;
+    UInt32 flags;
+    struct PointsToFunction* pointsTo;
+    UInt16 burs_state;
+    SInt32 reg; // +0x10: the back end: the virtual register of the value (CodeGenExprs.c)
+    SInt32 regHi; // +0x14: and of its high word
+    ENodeUnion data;
+#elif MWCCPSP
     // 3.0.1: 0x40 bytes (nodes are lalloc(0x40)+memclrw, copied whole);
     // rtype at +0x0C and the operands at +0x20 (makediadicnode,
     // intconstnode). The other fields' places are provisional.
@@ -892,6 +1071,25 @@ struct ENode {
 #endif
 };
 #pragma pack(pop)
+#if MWCC_ARM
+HEADER_INLINE UInt32 ENode_GetQuals(ENode* expr) {
+    return expr->flags & ENODE_FLAG_QUALS;
+}
+HEADER_INLINE void ENode_SetQuals(ENode* expr, UInt32 qual) {
+    expr->flags &= ~ENODE_FLAG_QUALS;
+    expr->flags |= qual & ENODE_FLAG_QUALS;
+}
+// the whole flags word (0x4A90E0, 0x48F230, 0x44DCD0: the IR stream writes and reads it through these)
+HEADER_INLINE UInt32 ENode_GetFlags(ENode* expr) {
+    return expr->flags;
+}
+HEADER_INLINE void ENode_AddFlags(ENode* expr, UInt32 flags) {
+    expr->flags |= flags;
+}
+HEADER_INLINE void ENode_SetFlags(ENode* expr, UInt32 flags) {
+    expr->flags = flags;
+}
+#endif
 
 #ifdef __cplusplus
 }

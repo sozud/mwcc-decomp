@@ -22,6 +22,10 @@ Path* Path_Init(const OSPathSpec* dir, Path* path) {
     return path;
 }
 
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 4
+#endif
 Path* Path_New(const OSPathSpec* dir) {
     Path* path;
     path = xmalloc(NULL, sizeof(Path));
@@ -41,15 +45,19 @@ void Path_Free(Path* path) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (2)
+#endif
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 1
 #endif
 Boolean Paths_Initialize(Paths* paths) {
 #if MWCCPSP
     OS_ASSERT(54, paths != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(53, paths != NULL);
 #else
     OS_ASSERT(52, paths != NULL);
@@ -60,12 +68,12 @@ Boolean Paths_Initialize(Paths* paths) {
     paths->pathsArray = NULL;
     return TRUE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (2)
 #endif
@@ -75,7 +83,7 @@ Boolean Paths_Terminate(Paths* paths) {
 #if MWCCPSP
     OS_ASSERT(65, paths != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(64, paths != NULL);
 #else
     OS_ASSERT(63, paths != NULL);
@@ -92,14 +100,18 @@ Boolean Paths_Terminate(Paths* paths) {
     paths->pathsArray = NULL;
     return TRUE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (2)
+#endif
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 3
 #endif
 static Boolean Paths_GrowPaths(Paths* paths, UInt16* index) {
     Path** newArray;
@@ -107,7 +119,7 @@ static Boolean Paths_GrowPaths(Paths* paths, UInt16* index) {
 #if MWCCPSP
     OS_ASSERT(86, paths != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(85, paths != NULL);
 #else
     OS_ASSERT(84, paths != NULL);
@@ -123,7 +135,7 @@ static Boolean Paths_GrowPaths(Paths* paths, UInt16* index) {
     *index = paths->pathsCount++;
     return TRUE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -181,15 +193,19 @@ Boolean Paths_DeletePath(Paths* paths, UInt16 index) {
     return Paths_RemovePath(paths, index);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (2)
+#endif
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 12
 #endif
 Path* Paths_GetPath(Paths* paths, UInt16 pathnum) {
 #if MWCCPSP
     OS_ASSERT(153, paths != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(152, paths != NULL);
 #else
     OS_ASSERT(151, paths != NULL);
@@ -202,12 +218,12 @@ Path* Paths_GetPath(Paths* paths, UInt16 pathnum) {
         return NULL;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (2)
 #endif
@@ -215,7 +231,7 @@ UInt16 Paths_Count(const Paths* paths) {
 #if MWCCPSP
     OS_ASSERT(163, paths != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(162, paths != NULL);
 #else
     OS_ASSERT(161, paths != NULL);
@@ -224,7 +240,7 @@ UInt16 Paths_Count(const Paths* paths) {
 
     return paths->pathsCount;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -243,7 +259,7 @@ Boolean Paths_FindPath(const Paths* paths, const Path* path) {
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (34)
 #endif
@@ -254,7 +270,7 @@ Path* Paths_FindPathSpec(const Paths* paths, const OSPathSpec* dir) {
 #if MWCCPSP
     OS_ASSERT(216, paths != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(183, paths != NULL);
 #else
     OS_ASSERT(182, paths != NULL);
@@ -270,9 +286,26 @@ Path* Paths_FindPathSpec(const Paths* paths, const OSPathSpec* dir) {
 
     return NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
+#endif
+
+#if MWCCPSP
+static int ValidDirectoryName(char* filename) {
+    char* nptr;
+    char* eptr;
+
+    nptr = OS_GetFileNamePtr(filename);
+    eptr = nptr + strlen(nptr) - 1;
+    if (eptr[0] == OS_PATHSEP) {
+        eptr--;
+    }
+    if (nptr < eptr && *nptr == '(' && *eptr == ')') {
+        return FALSE;
+    }
+    return TRUE;
+}
 #endif
 
 static Boolean GatherRecurse(Paths* list, Path* path) {
@@ -282,8 +315,10 @@ static Boolean GatherRecurse(Paths* list, Path* path) {
     int count;
     char filename[256];
     Boolean isfile;
+#if !MWCCPSP
     char* nptr;
     char* eptr;
+#endif
     UInt16 added;
     Path* nw;
 
@@ -297,6 +332,13 @@ static Boolean GatherRecurse(Paths* list, Path* path) {
         err = OS_ReadDir(&rf, &ent, filename, &isfile);
         if (!err) {
             if (!isfile) {
+#if MWCCPSP
+                if (!ValidDirectoryName(filename)) {
+                    continue;
+                }
+                nw = Path_New(&ent.path);
+                nw->flags = path->flags;
+#else
                 nw = Path_New(&ent.path);
                 nptr = OS_GetFileNamePtr(filename);
                 eptr = nptr + strlen(nptr) - 1;
@@ -306,6 +348,7 @@ static Boolean GatherRecurse(Paths* list, Path* path) {
                 if (eptr > nptr && *nptr == '(' && *eptr == ')') {
                     continue;
                 }
+#endif
 
                 if (!Paths_AddPath(list, nw)) {
                     break;
@@ -331,7 +374,7 @@ Boolean Paths_GatherRecurse(Path* path) {
     return Paths_Count(path->recursive) != 0;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (42)
 #endif
@@ -346,7 +389,7 @@ int Paths_CountRecurse(Paths* paths) {
 #if MWCCPSP
         OS_ASSERT(378, path);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         OS_ASSERT(337, path);
 #else
         OS_ASSERT(336, path);
@@ -360,7 +403,7 @@ int Paths_CountRecurse(Paths* paths) {
 
     return mine;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -376,7 +419,7 @@ static void CopyRecurseFSS(void* unused, CWFileSpec** list, Paths* paths, UInt16
 
     for (idx = 0; idx < Paths_Count(paths); idx++) {
         path = Paths_GetPath(paths, idx);
-        OS_ASSERT(394, path && *count > 0);
+        OPTION_ASSERT(394, path && *count > 0);
         OS_MakeSpecWithPath(path->spec, NULL, FALSE, &spec);
         **list = spec;
         (*list)++;
@@ -399,13 +442,13 @@ static void CopyRecurseFSS(FSSpec** list, Paths* paths, UInt16* count) {
 
     for (idx = 0; idx < Paths_Count(paths); idx++) {
         path = Paths_GetPath(paths, idx);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         OS_ASSERT(354, path && *count > 0);
 #else
         OS_ASSERT(353, path && *count > 0);
 #endif
         OS_MakeSpecWithPath(path->spec, NULL, FALSE, &spec);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         OS_ASSERT(356, OS_OSSpec_To_FSSpec(&spec, *list));
 #else
         OS_ASSERT(355, OS_OSSpec_To_FSSpec(&spec, *list));
@@ -420,7 +463,7 @@ static void CopyRecurseFSS(FSSpec** list, Paths* paths, UInt16* count) {
 
 void Paths_CopyRecurseFSS(FSSpec* list, Paths* paths, UInt16 count) {
     CopyRecurseFSS(&list, paths, &count);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(368, count == 0);
 #else
     OS_ASSERT(367, count == 0);

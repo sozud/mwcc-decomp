@@ -3,6 +3,9 @@
 #define COMPILER_CFUNC_H
 
 #include "compiler/common.h"
+#if MWCC_ARM
+#include "compiler/tokens.h" // FileOffsetInfo (InitExpr)
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -26,7 +29,7 @@ typedef enum StatementType {
     ST_GOTOEXPR,
     ST_ASM,
     ST_BEGINLOOP,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ST_ENDLOOP,
     ST_ILLEGAL
 } StatementType;
@@ -55,7 +58,7 @@ enum {
     StmtFlag_AfterNoReturn = 8,
     StmtFlag_Unrolled = 0x10
 };
-#if !MWCCPSP // 3.0.1: natural alignment (current_statement->sourceoffset is at +0x18)
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment (current_statement->sourceoffset is at +0x18)
 #pragma pack(push, 2)
 #endif
 #if MWCCPSP
@@ -65,12 +68,30 @@ typedef struct DeclBlockScope {
     struct DeclBlockScope* next;
     void* scope;
 } DeclBlockScope;
+#if MWCC_ARM
+// b137 (0x20 bytes, CFunc_NewDeclBlock 0x4A3D50): where the block begins, so that a block with locals
+// can be bracketed by EINFO statements when it ends, and the #pragma STDC switches it restores
+typedef struct DeclBlock {
+    struct DeclBlock* prev;
+    struct ExceptionAction* dobjstack;
+    NameSpace* parent_nspace;
+    HashNameNode* sourcefilepath; // +0xC: the position its first statement takes
+    SInt32 sourceline;
+    SInt32 sourceoffset;
+    struct Statement* before_stmt; // +0x18: the statement before it
+    Boolean haslocals; // +0x1C: a local was declared in it
+    Boolean stdc_fp_contract; // +0x1D
+    Boolean stdc_fenv_access;
+    Boolean stdc_cx_limitedr;
+} DeclBlock;
+#else
 typedef struct DeclBlock {
     struct DeclBlock* prev;
     struct ExceptionAction* dobjstack;
     NameSpace* parent_nspace;
     DeclBlockScope* scopes;
 } DeclBlock;
+#endif
 #else
 typedef struct DeclBlock {
     struct DeclBlock* next;
@@ -86,7 +107,7 @@ typedef struct LoopInfo {
     short unused8;
     Statement* stmt;
 } LoopInfo;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct Statement {
     Statement* next;
     StatementType type;
@@ -105,18 +126,28 @@ struct Statement {
     ENode* expr;
     CLabel* label;
     struct ExceptionAction* dobjstack;
+#if MWCC_ARM
+    // b137: 0x22 bytes, with a file offset's 0xC bytes at +0x16 (the IR stream writes them as a
+    // reference and 8 bytes, 0x4B72A0); the file's type is provisional
+    HashNameNode* sourcefilepath;
+    SInt32 sourceline;
     SInt32 sourceoffset;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#else
+    SInt32 sourceoffset;
+#endif
+#if MWCC_OLD
 // 2.3.3: Statement is 0x1A bytes (CFunc_AppendStatement lalloc(0x1A)), no file path
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     HashNameNode* sourcefilepath;
 #endif
 };
 #pragma pack(pop)
 #else
+#if !MWCC_ARM
     HashNameNode* sourcefilepath;
+#endif
 };
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif
@@ -124,13 +155,22 @@ struct InitExpr {
     struct InitExpr* next;
     ENode* expr;
     Object* object;
+#if MWCC_ARM
+    FileOffsetInfo fileoffset; // b137: +0xC, where the initialization is (0x44F060)
+#endif
 };
 struct CLabel {
     struct CLabel* next;
     struct Statement* stmt;
     struct HashNameNode* uniquename;
     struct HashNameNode* name;
+#if MWCC_ARM
+    void* unk10; // b137: CLabel is 0x1C bytes (newlabel), its PCode label at +0x14 (CodeGen.c)
+#endif
     struct PCodeLabel* pclabel;
+#if MWCC_ARM
+    void* unk18;
+#endif
 };
 typedef enum CtorChainType {
     CtorChain_Base = 0,
@@ -181,7 +221,7 @@ extern SInt32 symdeclend;
 extern DeclBlock* CFunc_NewDeclBlock(void);
 extern void CFunc_RestoreBlock(DeclBlock* block);
 extern void CFunc_SetupLocalVarInfo(Object* obj);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void CFunc_AppendLocal(Object* object);
 #endif
 extern Boolean CFunc_ParseFakeArgList(Boolean stopAtComma);
@@ -223,7 +263,7 @@ extern void InitExpr_Register(ENode* expr, Object* object);
 extern void CFunc_GenerateDummyFunction(Object* func);
 extern void CFunc_GenerateSingleExprFunc(Object* func, ENode* expr);
 extern void CFunc_GenerateDummyCtorFunc(Object* func, Object* real_ctor);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern void CFunc_AppendLocal(Object* object);
 #endif

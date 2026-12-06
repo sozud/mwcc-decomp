@@ -278,7 +278,11 @@ IROLinear* func_0056C410(IROLinear* nd, UInt8 kind, IROList* list) {
             break;
         case 2: // -(a - b) = b - a
             a = IRO_DuplicateExpr(nd->u.diadic.right, list);
+#if ARM_BEFORE(136)
+            b = IRO_DuplicateExpr(nd->u.diadic.left, list); // b126 (0x56638B): only the left
+#else
             b = IRO_DuplicateExpr(nd, list)->u.diadic.left;
+#endif
             IRO_AddToList(NewDiadic(ESUB, a, b), list);
             break;
         case 3:

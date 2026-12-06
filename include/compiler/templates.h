@@ -5,7 +5,7 @@
 #include "compiler/common.h"
 #include "compiler/types.h"
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -18,7 +18,7 @@ struct PackedDeclInfo {
 extern "C" {
 #endif
 
-#if !MWCCPSP // 3.0.1: natural alignment
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment
 #pragma pack(push, 2)
 #endif
 struct PackedDeclInfo {
@@ -27,7 +27,7 @@ struct PackedDeclInfo {
     UInt32 qual;
     NameSpace* nspace;
     HashNameNode* name;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TemplArg* expltargs;
     SInt16 storageclass;
     UInt8 section;
@@ -59,7 +59,7 @@ struct TemplateMember {
     CPrepFileInfo* srcfile;
     SInt32 startoffset;
     SInt32 endoffset;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPS2
     void* unk30; // b210 allocates 0x34 bytes (CTemplClass_DefineMember)
 #endif
@@ -119,7 +119,7 @@ struct DefAction {
     int xC;
     TypeEnum* enumtype;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
 struct TypeDeduce {
     TemplClass* tmclass;
@@ -172,7 +172,7 @@ struct TemplStack {
     union {
         Object* func;
         TypeClass* theclass;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } u;
     Boolean is_func;
     Boolean is_poi;
@@ -321,7 +321,27 @@ struct TemplClassInst {
 #define IS_TEMPL_CLASS(ty) (IS_TYPE_CLASS(ty) && (TYPE_CLASS(ty)->flags & CLASS_IS_TEMPL))
 #define IS_TEMPL_CLASS_INST(ty) (IS_TYPE_CLASS(ty) && (TYPE_CLASS(ty)->flags & CLASS_IS_TEMPL_INST))
 
-#if MWCCPSP
+#if MWCC_ARM
+// b137: 0x42 bytes, packed (CTempl_DeclareTemplateFunction, CTemplClass_CopyMemberTemplate): next
+// at +0xE, the definition point a 12-byte position at +0x1E, the function object at +0x2E (the
+// mangler reads it); +0xC is the flag that tells a function template's header from a class's
+struct TemplateFunction {
+    TemplateFunction* original; // +0x00
+    void* unk04; // +0x04
+    TemplParam* params; // +0x08
+    UInt8 unk0C[2]; // +0x0C
+    TemplateFunction* next; // +0x0E
+    HashNameNode* name; // +0x12
+    TokenStream stream; // +0x16
+    TStreamPos deftoken; // +0x1E
+    void* unk2A;
+    Object* tfunc; // +0x2E
+    TemplFuncInstance* instances; // +0x32
+    CPrepFileInfo* srcfile; // +0x36
+    SInt32 startoffset; // +0x3A
+    SInt32 endoffset; // +0x3E
+};
+#elif MWCCPSP
 // 3.0.1 order, 0x50 bytes (CTempl_DeclareTemplateFunction 0x4E6D50,
 // CTemplClass_CopyMemberTemplate 0x541680, CTempl_ParseTemplateFunction 0x4E6BD0)
 struct TemplateFunction {
@@ -385,7 +405,7 @@ struct TemplFuncInstance {
 
 typedef enum TemplateActionType {
     TAT_NESTEDCLASS,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TAT_ENUMTYPE,
     TAT_FRIEND,
     TAT_ENUMERATOR,
@@ -400,7 +420,7 @@ typedef enum TemplateActionType {
     TAT_OBJECTINIT,
     TAT_USINGDECL,
     TAT_OBJECTDEF,
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
     // 3.0.1 has no enumerator action (its template enums are handled in
     // another way, not ported yet); ours is kept past the 3.0.1 values
@@ -435,7 +455,7 @@ struct TemplateAction {
             TypeTemplDep* type;
             AccessType access;
         } usingdecl;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         ObjBase* refobj;
     } u;
     TemplateActionType type;
@@ -452,14 +472,14 @@ struct TemplateAction {
 
 struct TemplateScopeState {
     NameSpace* scope;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     NameSpace* linkedNamespace;
 };
 #pragma pack(pop)
 #else
     NameSpace* linkedNamespace;
 };
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

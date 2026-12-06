@@ -1,4 +1,5 @@
 #include "compiler/mwcc_core.h"
+#include "driver/CLCompilerLinkerDropin_V10.h"
 #include "driver/CLDependencies.h"
 #include "driver/CLDropinCallbacks_V10.h"
 #include "driver/CLErrors.h"
@@ -31,39 +32,25 @@
 extern "C" {
 
 #if MWCCPSP
-extern "C" {
-extern ShellHandleEntry* ShellHandles_Add(
-    CWPluginContext context,
-    void* ptr,
-    Boolean keep2,
-    Boolean isHandle,
-    Boolean keep,
-    Boolean hasMacHandle
-);
-extern ShellHandleEntry* ShellHandles_Find(CWPluginContext context, void* ptr, Boolean isHandle);
-extern void ShellHandles_Remove(CWPluginContext context, void* ptr, Boolean isHandle);
-// 0x41C280: reads an object file the plugin wrote back into memory
-extern Boolean func_0041C280(File* file);
-}
-
 // 0x42B390: the shell's spec; the handle goes to the include cache
 CW_CALLBACK UCBCachePrecompiledHeader(
     CWPluginContext context, const CWFileSpec* filespec, CWMemHandle pchhandle
 ) {
+    OSHandle* oh = reinterpret_cast<OSHandle*>(pchhandle);
     OSSpec spec;
 
     if (optsCmdLine.verbose > 3) {
         CLPrint("Callback: %s\n", "UCBCachePrecompiledHeader");
     }
 
-#if MWCCPS2
-    if (ShellHandles_Find(context, pchhandle, TRUE) != NULL) {
+#if MWCC_PS2_SHARED
+    if (ShellHandles_Find(context, oh, TRUE) != NULL) {
 #else
-    if (ShellHandles_Find(context, pchhandle, TRUE)) {
+    if (ShellHandles_Find(context, oh, TRUE)) {
 #endif
         spec = *reinterpret_cast<const OSSpec*>(filespec);
-        CacheIncludeFile(&spec, reinterpret_cast<OSHandle*>(pchhandle), TRUE);
-        ShellHandles_Remove(context, pchhandle, TRUE);
+        CacheIncludeFile(&spec, oh, TRUE);
+        ShellHandles_Remove(context, oh, TRUE);
         return cwNoErr;
     }
     return cwErrInvalidParameter;
@@ -88,7 +75,7 @@ CW_CALLBACK UCBLoadObjectData(CWPluginContext context, SInt32 whichfile, CWMemHa
     if (!file->objectdata && file->objectOnDisk && !func_0041C280(file)) {
         return cwErrRequestFailed;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (file->objectdata) {
         *objectdata = reinterpret_cast<CWMemHandle>(file->objectdata);
         if (!ShellHandles_Find(context, file->objectdata, TRUE)) {
@@ -143,20 +130,15 @@ CW_CALLBACK UCBLoadObjectData(CWPluginContext context, SInt32 whichfile, CWMemHa
 }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (25)
 #endif
 #if MWCCPSP
-// 0x428470: UCBFindAndLoadFile with the shell's file info
-extern "C" CW_CALLBACK func_00428470(
-    CWPluginContext context, const char* filename, ShellFileInfo* fileinfo
-);
-
 // 0x42B510
 CW_CALLBACK UCBStoreObjectData(CWPluginContext context, SInt32 whichfile, CWObjectData* object) {
     File* filedata;
-    ShellFileInfo fi;
+    CWFileInfo fi;
 
     if (optsCmdLine.verbose > 3) {
         CLPrint("Callback: %s\n", "UCBStoreObjectData");
@@ -225,7 +207,7 @@ CW_CALLBACK UCBStoreObjectData(CWPluginContext context, SInt32 whichfile, CWObje
             fi.dependencyType = cwNoDependency;
             fi.isdependentoffile = -1;
             fi.suppressload = TRUE;
-            if (func_00428470(context, newname, &fi) == cwNoErr) {
+            if (UCBFindAndLoadFile(context, newname, &fi) == cwNoErr) {
                 filedata->srcfss = fi.filespec;
             } else {
                 char* fnptr = OS_GetFileNamePtr(newname);
@@ -234,7 +216,7 @@ CW_CALLBACK UCBStoreObjectData(CWPluginContext context, SInt32 whichfile, CWObje
                     fi.dependencyType = cwNoDependency;
                     fi.isdependentoffile = -1;
                     fi.suppressload = TRUE;
-                    if (func_00428470(context, fnptr, &fi) == cwNoErr) {
+                    if (UCBFindAndLoadFile(context, fnptr, &fi) == cwNoErr) {
                         filedata->srcfss = fi.filespec;
                     }
                 }
@@ -320,16 +302,13 @@ CW_CALLBACK UCBStoreObjectData(CWPluginContext context, SInt32 whichfile, CWObje
 
     return cwNoErr;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
 #if MWCCPSP
-// 0x41C200: releases a file's object data
-extern "C" void func_0041C200(File* file);
-
 // 0x42B7D0
 CW_CALLBACK UCBFreeObjectData(CWPluginContext context, SInt32 whichfile, CWMemHandle objectdata) {
     File* file;
@@ -391,7 +370,7 @@ CW_CALLBACK UCBDisplayLines(CWPluginContext context, SInt32 nlines) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (35)
 #endif
@@ -405,7 +384,7 @@ CW_CALLBACK UCBBeginSubCompile(
 #if MWCCPSP
     DO_INTERNAL_ERROR(427, "UCBBeginSubCompile not implemented");
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(337, "UCBBeginSubCompile not implemented");
 #else
     DO_INTERNAL_ERROR(372, "UCBBeginSubCompile not implemented");
@@ -413,12 +392,12 @@ CW_CALLBACK UCBBeginSubCompile(
 #endif
     return cwErrRequestFailed;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (35)
 #endif
@@ -430,7 +409,7 @@ CW_CALLBACK UCBEndSubCompile(CWPluginContext subContext) {
 #if MWCCPSP
     DO_INTERNAL_ERROR(439, "UCBEndSubCompile not implemented");
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(349, "UCBEndSubCompile not implemented");
 #else
     DO_INTERNAL_ERROR(384, "UCBEndSubCompile not implemented");
@@ -438,7 +417,7 @@ CW_CALLBACK UCBEndSubCompile(CWPluginContext subContext) {
 #endif
     return cwErrRequestFailed;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -467,10 +446,8 @@ CW_CALLBACK UCBGetPrecompiledHeaderSpec(
 #if MWCCPSP
     OS_ASSERT(475, file != NULL);
 #else
-#if MWCC_CORE && \
-    MWCC_CORE <= MWCC_CORE_B52 && \
-    MWCC_CORE != MWCC_CORE_B011126 // 011126 0x427030: 420
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126 0x427030: 420
+#if OLD_IS(OLD_233)
     OS_ASSERT(420, file != NULL);
 #else
     OS_ASSERT(455, file != NULL);
@@ -554,7 +531,7 @@ CW_CALLBACK UCBGetPrecompiledHeaderSpec(
     return cwNoErr;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (35)
 #endif
@@ -566,7 +543,7 @@ CW_CALLBACK UCBGetResourceFile(CWPluginContext context, CWFileSpec* filespec) {
 #if MWCCPSP
     DO_INTERNAL_ERROR(569, "UCBGetResourceFile not implemented");
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(479, "UCBGetResourceFile not implemented");
 #else
     DO_INTERNAL_ERROR(514, "UCBGetResourceFile not implemented");
@@ -574,12 +551,12 @@ CW_CALLBACK UCBGetResourceFile(CWPluginContext context, CWFileSpec* filespec) {
 #endif
     return cwErrRequestFailed;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (35)
 #endif
@@ -593,7 +570,7 @@ CW_CALLBACK UCBPutResourceFile(
 #if MWCCPSP
     DO_INTERNAL_ERROR(584, "UCBPutResourceFile not implemented");
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(494, "UCBPutResourceFile not implemented");
 #else
     DO_INTERNAL_ERROR(529, "UCBPutResourceFile not implemented");
@@ -601,7 +578,7 @@ CW_CALLBACK UCBPutResourceFile(
 #endif
     return cwErrRequestFailed;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -837,10 +814,8 @@ CW_CALLBACK UCBStoreUnit(
 #if MWCCPSP
         OS_ASSERT(845, srcfile != NULL);
 #else
-#if MWCC_CORE && \
-    MWCC_CORE <= MWCC_CORE_B52 && \
-    MWCC_CORE != MWCC_CORE_B011126 // 011126 0x427930: 791
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126 0x427930: 791
+#if OLD_IS(OLD_233)
         OS_ASSERT(791, srcfile != NULL);
 #else
         OS_ASSERT(826, srcfile != NULL);
@@ -896,8 +871,9 @@ CW_CALLBACK UCBStoreUnit(
 
 #if MWCCPSP
         // 3.0.1: the unit data is an OSHandle; the shell forgets it
-        ShellHandles_Remove(context, unitdata, TRUE);
-        err = OS_NewFileHandle(&sbmspec, (OSHandle*)unitdata, TRUE, &fhand);
+        OSHandle* oh = reinterpret_cast<OSHandle*>(unitdata);
+        ShellHandles_Remove(context, oh, TRUE);
+        err = OS_NewFileHandle(&sbmspec, oh, TRUE, &fhand);
 #else
         UCBSecretDetachHandle(context, unitdata, &h);
         OS_DestroyMacHandle(h, &unithand);
@@ -991,7 +967,7 @@ CW_CALLBACK UCBOSErrorMessage(CWPluginContext context, const char* message, OSEr
     return cwNoErr;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (35)
 #endif
@@ -1006,7 +982,7 @@ CW_CALLBACK UCBGetModifiedFiles(
 #if MWCCPSP
     DO_INTERNAL_ERROR(1002, "CWGetModifiedFiles not implemented!\n");
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(914, "CWGetModifiedFiles not implemented!\n");
 #else
     DO_INTERNAL_ERROR(949, "CWGetModifiedFiles not implemented!\n");
@@ -1014,7 +990,7 @@ CW_CALLBACK UCBGetModifiedFiles(
 #endif
     return cwNoErr;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1027,7 +1003,7 @@ CW_CALLBACK UCBGetSuggestedObjectFileSpec(
     }
 
     File* file;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((file = Files_GetFile(&gTarg->files, whichfile)) == NULL) {
 #else
     if (!(file = Files_GetFile(&gTarg->files, whichfile))) {
@@ -1051,7 +1027,7 @@ CW_CALLBACK UCBGetSuggestedObjectFileSpec(
     return cwNoErr;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (35)
 #endif
@@ -1070,7 +1046,7 @@ CW_CALLBACK UCBGetStoredObjectFileSpec(
 #if MWCCPSP
         DO_INTERNAL_ERROR(1046, "Lost stored object file spec for '%s'\n", file->srcfilename);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         DO_INTERNAL_ERROR(958, "Lost stored object file spec for '%s'\n", file->srcfilename);
 #else
         DO_INTERNAL_ERROR(993, "Lost stored object file spec for '%s'\n", file->srcfilename);
@@ -1090,7 +1066,69 @@ CW_CALLBACK UCBGetStoredObjectFileSpec(
         return cwNoErr;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126 // 011126: no shift
+
+#if MWCCPSP
+CW_CALLBACK UCBGetRuntimeSettings(CWPluginContext context) {
+    CWCompilerLinkerContext* clcontext = static_cast<CWCompilerLinkerContext*>(context);
+    char** envp;
+    char* value;
+    char* args;
+    int count;
+    int length;
+    int i;
+
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBGetRuntimeSettings");
+    }
+
+    if (!clcontext->commandLineArgs) {
+        length = 0;
+        for (i = 0; i < clState.argc; i++) {
+            length += strlen(clState.argv[i]) + 1;
+        }
+        args = static_cast<char*>(xmalloc(NULL, length));
+        clcontext->commandLineArgs = args;
+        args[0] = 0;
+        count = 0;
+        for (i = 0; i < clState.argc; i++) {
+            length = strlen(clState.argv[i]);
+            strncpy(&args[count], clState.argv[i], length);
+            count += length;
+            args[count++] = ' ';
+        }
+        if (count > 0) {
+            args[count - 1] = 0;
+        }
+    }
+
+    if (!clcontext->workingDirectorySpec) {
+        clcontext->workingDirectorySpec =
+            static_cast<CWFileSpec*>(xmalloc(NULL, sizeof(CWFileSpec)));
+        OS_GetCWD(&clcontext->workingDirectorySpec->path);
+        OS_MakeNameSpec("", &clcontext->workingDirectorySpec->name);
+    }
+
+    if (!clcontext->environmentVariables) {
+        envp = clState.envp;
+        for (count = 0; envp[count]; count++) {}
+        clcontext->environmentVariables =
+            static_cast<CWEnvVarInfo*>(xmalloc(NULL, count * sizeof(CWEnvVarInfo)));
+        for (i = 0; i < count; i++) {
+            value = strchr(envp[i], '=');
+            if (value == NULL) {
+                value = &envp[i][strlen(envp[i])];
+            }
+            *value = 0;
+            clcontext->environmentVariables[i].name = xstrdup(envp[i]);
+            clcontext->environmentVariables[i].value = xstrdup(value);
+        }
+        clcontext->numEnvironmentVariables = count;
+    }
+
+    return cwNoErr;
+}
+#endif
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: no shift
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1117,11 +1155,20 @@ CWCompilerLinkerCallbacks sCompilerLinkerCallbacks = {
     UCBGetModifiedFiles,
     UCBGetSuggestedObjectFileSpec,
     UCBGetStoredObjectFileSpec,
+#if MWCCPSP
+    UCBGetRuntimeSettings
+#else
     NULL
+#endif
 };
 
+#if MWCCPSP
+void CWCompilerLinkerContext::init() {
+    CWPluginPrivateContext::init(clState.plugintype, sizeof(CWCompilerLinkerContext));
+#else
 CWCompilerLinkerContext::CWCompilerLinkerContext()
     : CWPluginPrivateContext(clState.plugintype, sizeof(CWCompilerLinkerContext)) {
+#endif
 #if MWCCPSP
     targetinfo = static_cast<PluginTargetInfo*>(xmalloc("context", sizeof(PluginTargetInfo)));
     memset(targetinfo, 0, sizeof(PluginTargetInfo));
@@ -1157,10 +1204,14 @@ CWCompilerLinkerContext::CWCompilerLinkerContext()
     callbacks = &sCompilerLinkerCallbacks;
 }
 
+#if MWCCPSP
+void CWCompilerLinkerContext::term() {
+#else
 CWCompilerLinkerContext::~CWCompilerLinkerContext() {
+#endif
 #if MWCCPSP
     // 3.0.1 also frees what the linker request filled in
-    SInt32 i;
+    int i;
 
     if (commandLineArgs) {
         xfree((void*)commandLineArgs);
@@ -1177,4 +1228,7 @@ CWCompilerLinkerContext::~CWCompilerLinkerContext() {
     }
 #endif
     xfree(targetinfo);
+#if MWCCPSP
+    CWPluginPrivateContext::term();
+#endif
 }

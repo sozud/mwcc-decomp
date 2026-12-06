@@ -3,7 +3,7 @@
 #define COMPILER_IROPTIMIZER_H
 
 #include "compiler/common.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(push, 2)
 #endif
 
@@ -14,10 +14,10 @@ extern "C" {
 extern Boolean DoLinearize;
 extern Boolean VectorPhaseCalledFromUnroll;
 extern Boolean IRO_Log;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
 extern Statement* IRO_Optimizer(Object* func, Statement* statements);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // 3.0.1: the back end hands IRO_Setup a table of 21 hooks (copied into
 // separate globals, see IrOptimizer.c). Only some are identified.
 typedef struct IROAsmOperand {
@@ -134,7 +134,7 @@ extern IROHook IRO_Hook9, IRO_Hook10, IRO_Hook11, IRO_Hook12, IRO_Hook14, IRO_Ho
 extern IROHook IRO_Hook16, IRO_Hook17, IRO_Hook18, IRO_Hook19, IRO_Hook20;
 extern IROAsmEffects IRO_EmptyAsmEffects;
 // b119 does not clear an asm statement's effects before asking the back end
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 #define IRO_ASM_EFFECTS_INIT
 #else
 #define IRO_ASM_EFFECTS_INIT = IRO_EmptyAsmEffects
@@ -154,7 +154,7 @@ extern void CodeGen_UpdateOptimizerOptions(void);
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

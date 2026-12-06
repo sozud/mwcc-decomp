@@ -9,8 +9,8 @@
 #include "compiler/enode.h"
 #include "compiler/objects.h"
 #include "compiler/types.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #include "compiler/CParser.h"
 #endif
 #endif
@@ -195,26 +195,27 @@ void IRO_InitializeIsSubableOpArray(void) {
     IsSubableOp[EDEFINE] = FALSE;
     IsSubableOp[EREUSE] = FALSE;
     IsSubableOp[EASSBLK] = FALSE;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     IsSubableOp[EVECTOR128CONST] = FALSE;
 #endif
     IsSubableOp[ECONDASS] = FALSE;
 }
 #endif
 
+#if !MWCC_ARM // b137's are at the end of the #else
 static int IsSubscript(IROLinear* nd) {
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #include "compiler/IrOptimizer.h"
 #include "compiler/CParser.h"
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern Boolean func_004323D0(CInt64 value); // CodeGen.c: needs more than one instruction
 
-#if MWCC_CORE == MWCC_CORE_B52
-extern Boolean IRO_IsArithmeticOp[]; // IrOptimizer.c
+#if MWCC_OLD_LATE
+#include "compiler/IroLoopVector.h"
 #endif
 // b69 0x4E1B00: b210 moved the operand case into a back-end hook (IRO_Hook0,
 // FEInterface.c's func_004C3EC0); b69 has it here. A constant that takes more
@@ -224,22 +225,22 @@ extern Boolean IRO_IsArithmeticOp[]; // IrOptimizer.c
 #endif
 Boolean IRO_IsSubableExpression(IROLinear* nd) {
     Object* varobj;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     IROLinear* left;
     Object* obj;
     Type* rtype;
 #else
     Boolean result;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     Boolean ok;
 #endif
 #endif
 
     switch (nd->type) {
         case IROLinearOp2Arg:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if ((nd->nodetype == EADD || nd->nodetype == ESUB) &&
                 IRO_IsConstant(nd->u.diadic.right)) {
                 varobj = IRO_IsVariable(nd->u.diadic.left);
@@ -247,8 +248,8 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
 #else
             if (nd->nodetype == EADD || nd->nodetype == ESUB) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
                     if (IRO_IsConstant(nd->u.diadic.right)) {
                         if ((varobj = IRO_IsVariable(nd->u.diadic.left)) &&
                             varobj->datatype == DLOCAL) {
@@ -263,8 +264,8 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
 #endif
                                 return FALSE;
                             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
                         } else {
                             left = nd->u.diadic.left;
                             if (left->type == IROLinearOperand &&
@@ -280,10 +281,10 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
                                 return FALSE;
 #endif
                             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         }
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     return IRO_IsArithmeticOp[nd->nodetype] && !IsSubscript(nd);
 #else
     result = FALSE;
@@ -300,11 +301,11 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
 #else
             result = IsSubableOp[nd->nodetype] && !IsSubscript(nd);
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                     return result;
 #endif
                     case IROLinearOp1Arg:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         if (IRO_IsArithmeticOp[nd->nodetype] && !IsSubscript(nd)) {
 #else
             if (IsSubableOp[nd->nodetype] && !IsSubscript(nd)) {
@@ -330,14 +331,14 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
                                 return FALSE;
                             }
                             return TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         }
                         if (nd->nodetype == ETYPCON) {
                             rtype = nd->rtype;
                             if (IS_TYPE_INT(rtype) &&
                                 TYPE_INTEGRAL(rtype)->integral < 0x11 &&
                                 rtype->size >= nd->u.monadic->rtype->size) {
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
                 // 2.3.3 (0x4ED8E0): only a widening integer cast
             } else if (nd->nodetype == ETYPCON &&
                        nd->rtype->type == TYPEINT &&
@@ -348,27 +349,27 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
                nd->rtype->size >= nd->u.monadic->rtype->size) {
 #endif
                                 return TRUE;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                             } else {
                                 return FALSE;
 #endif
                             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         }
                         return FALSE;
 #endif
                     case IROLinearOperand:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         // 2.3.3 (0x4ED780): no operand is a common subexpression
                         return FALSE;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
                         if (nd->u.node &&
                             nd->u.node->type == EOBJREF &&
                             IRO_Hook12 &&
                             ((Boolean (*)(ENode*))IRO_Hook12)(nd->u.node)) {
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
         if (COPTS_T.irocseglobaladdresses &&
             nd->u.node &&
             nd->u.node->type == EOBJREF &&
@@ -387,7 +388,7 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
 #endif
                             return TRUE;
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         if (copts.opt_pulloutconstants) {
 #endif
                             if (IRO_IsIntConstant(nd) && func_004323D0(nd->u.node->data.intval)) {
@@ -395,7 +396,7 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
                             }
                             if (IRO_IsFloatConstant(nd)) {
                                 return TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             }
 #endif
                         }
@@ -405,6 +406,170 @@ Boolean IRO_IsSubableExpression(IROLinear* nd) {
                         return FALSE;
                 }
             }
+#else
+#include "compiler/CInt64.h"
+#include "compiler/IroLoopVector.h"
+#include "compiler/CParser.h"
+#include "compiler/IrOptimizer.h"
+extern Boolean IRO_IsLocalObject(Object* object); // IroVarCheck.c
+
+// b137 (0x51E970): an address's subscript, a scaled index or a sum with one
+static Boolean IsScaledSubscript(IROLinear* nd) {
+    return nd && (nd->flags & IROLF_Subs) && (nd->nodetype == EMUL || nd->nodetype == ESHL);
+}
+
+static Boolean IsSubscript(IROLinear* nd) {
+    if (!(nd->flags & IROLF_Subs) || nd->type != IROLinearOp2Arg) {
+        return FALSE;
+    }
+    return IsScaledSubscript(nd) ||
+        IsScaledSubscript(nd->u.diadic.left) ||
+        IsScaledSubscript(nd->u.diadic.right);
+}
+
+// b137 (0x51BAF0, IroUtil.c): a float result under #pragma STDC FENV_ACCESS, or a call that may
+// have side effects
+static Boolean IRO_NotSubable(IROLinear* nd) {
+    TypeFunc* functype;
+
+    if (nd->rtype &&
+        nd->rtype->type == TYPEFLOAT &&
+        copts.stdc_fenv_access &&
+        !copts.stdc_fp_contract) {
+        return TRUE;
+    }
+    if (nd->type != IROLinearFunccall) {
+        return FALSE;
+    }
+    functype = nd->u.funccall.functype;
+    return (functype->unk1C & 3) != 3 || (functype->unk1C & 0x10);
+}
+
+#if MWCC_ARM
+// b137's is one function, which IroEval's folding (0x576BC0) calls too
+Boolean IRO_IsNotSubable(IROLinear* nd) {
+    return IRO_NotSubable(nd);
+}
+#endif
+#if MWCC_ARM
+// b137 0x51BB60 (IroUtil.c): is anything in the expression not subable?
+Boolean b137_func_0051BB60(IROLinear* nd) {
+    SInt32 i;
+
+    if (nd->rtype &&
+        nd->rtype->type == TYPEFLOAT &&
+        copts.stdc_fenv_access &&
+        !copts.stdc_fp_contract) {
+        return TRUE;
+    }
+    switch (nd->type) {
+        case IROLinearOperand:
+            return FALSE;
+        case IROLinearOp1Arg:
+            return b137_func_0051BB60(nd->u.monadic);
+        case IROLinearOp2Arg:
+            return b137_func_0051BB60(nd->u.diadic.left) || b137_func_0051BB60(nd->u.diadic.right);
+        case IROLinearOp3Arg:
+            return b137_func_0051BB60(nd->u.args3.a) ||
+                b137_func_0051BB60(nd->u.args3.b) ||
+                b137_func_0051BB60(nd->u.args3.c);
+        case IROLinearScope:
+            return FALSE;
+        case IROLinearInfo:
+            return nd->u.info.operand ? b137_func_0051BB60(nd->u.info.operand) : FALSE;
+        case IROLinearFunccall:
+            if (IRO_NotSubable(nd)) {
+                return TRUE;
+            }
+            if (b137_func_0051BB60(nd->u.funccall.callee)) {
+                return TRUE;
+            }
+            for (i = 0; i < nd->u.funccall.argCount; i++) {
+                if (b137_func_0051BB60(nd->u.funccall.args[i])) {
+                    return TRUE;
+                }
+            }
+            return FALSE;
+        default:
+            CError_Internal("IroUtil.c", 3725);
+            return FALSE;
+    }
+}
+#endif
+
+// b137 (0x51EA60)
+Boolean IRO_IsSubableExpression(IROLinear* nd) {
+    Object* obj;
+    IROLinear* x;
+    CInt64 limit;
+
+    if (IRO_NotSubable(nd)) {
+        return FALSE;
+    }
+    switch (nd->type) {
+        case IROLinearOperand:
+            if (nd->u.node &&
+                nd->u.node->type == EOBJREF &&
+                IRO_Hook12 &&
+                ((Boolean (*)(ENode*))IRO_Hook12)(nd->u.node)) {
+                return TRUE;
+            }
+            if (!copts.opt_pulloutconstants || !IRO_IsIntConstant(nd)) {
+                return FALSE;
+            }
+            CInt64_SetULong(&limit, 0xFF);
+            return CInt64_GreaterU(nd->u.node->data.intval, limit);
+        case IROLinearOp1Arg:
+            if (IRO_IsArithmeticOp[nd->nodetype] && !IsSubscript(nd)) {
+                return TRUE;
+            }
+            if (nd->nodetype == EINDIRECT && !(nd->flags & IROLF_Assigned)) {
+                if (nd->flags & IROLF_Ind) {
+                    x = nd->u.monadic;
+                    if (x->type == IROLinearOperand &&
+                        x->u.node->type == EOBJREF &&
+                        IRO_IsLocalObject(obj = x->u.node->data.objref) &&
+                        obj->u.var.info &&
+                        !obj->u.var.info->noregister) {
+                        return FALSE;
+                    }
+                    return TRUE;
+                }
+                if (!IRO_IsVariable(nd)) {
+                    return TRUE;
+                }
+                obj = nd->u.monadic->u.node->data.objref;
+                return !(IRO_IsLocalObject(obj) && obj->u.var.info && !obj->u.var.info->noregister);
+            }
+            if (nd->nodetype == ETYPCON &&
+                nd->rtype->type == TYPEINT &&
+                nd->rtype->size >= nd->u.monadic->rtype->size) {
+                return TRUE;
+            }
+            return FALSE;
+        case IROLinearOp2Arg:
+            if ((nd->nodetype == EADD || nd->nodetype == ESUB) &&
+                IRO_IsConstant(nd->u.diadic.right)) {
+                if (nd->rtype->type == TYPEPOINTER && TPTR_TARGET(nd->rtype)->type == TYPESTRUCT) {
+                    return FALSE;
+                }
+                if ((obj = IRO_IsVariable(nd->u.diadic.left)) && IRO_IsLocalObject(obj)) {
+                    if (obj->type && obj->type->type == TYPEARRAY) {
+                        return FALSE;
+                    }
+                    if (obj->u.var.info && !obj->u.var.info->noregister) {
+                        return FALSE;
+                    }
+                }
+            }
+            return IRO_IsArithmeticOp[nd->nodetype] && !IsSubscript(nd);
+        case IROLinearFunccall:
+            return TRUE;
+        default:
+            return FALSE;
+    }
+}
+#endif
 
             Boolean IRO_IsVectorTempCandidate(IROLinear * nd) {
                 return (nd->type == IROLinearOp1Arg ||

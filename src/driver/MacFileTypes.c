@@ -5,6 +5,9 @@
 #include "driver/oslib.h"
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 static OSFileTypeMappings* defaultList;
 static OSFileTypeMappings** fmList = &defaultList;
@@ -25,7 +28,7 @@ void __stdcall OS_AddFileTypeMappingList(
     }
 
     *scan = malloc(sizeof(OSFileTypeMappings));
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(43, *scan != NULL);
 #else
     OS_ASSERT(40, *scan != NULL);

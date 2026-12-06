@@ -8,6 +8,7 @@
 #endif
 #include "compiler/IroFlowgraph.h"
 #include "compiler/IroLinearForm.h"
+#include "compiler/IroLoopVector.h"
 #include "compiler/IroMalloc.h"
 #include "compiler/IroPointerAnalysis.h"
 #include "compiler/IroSubable.h"
@@ -51,7 +52,7 @@ static void GetDependsOfIndirect(IROLinear* nd) {
 
     result = FALSE;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (nd && COPTS_T.opt_pointer_analysis && nd->pointsToFunction && FunctionName) {
 #else
     if (nd && copts.opt_pointer_analysis && nd->pointsToFunction && FunctionName) {
@@ -158,7 +159,7 @@ static void GetDependsOfFunctionCallForDataFlow(IROLinear* nd) {
     result = FALSE;
     innernd = nd->u.funccall.callee;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (innernd && COPTS_T.opt_pointer_analysis && innernd->pointsToFunction && FunctionName) {
 #else
     if (innernd && copts.opt_pointer_analysis && innernd->pointsToFunction && FunctionName) {
@@ -298,7 +299,7 @@ static void IRO_DependsOn(IROLinear* linear, Boolean isIndirect) {
                 return;
             }
             inner = linear->u.monadic;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             // 2.3.3 (0x4C1810..0x4C189C): no EBITFIELD look-through, and an
             // address could fault only when it does not have exactly one
             // object base (no test of the other terms, no pointer analysis)
@@ -473,8 +474,13 @@ extern void func_0054FC80(ExceptionAction* action, void (*func)(Object*, void*),
 
 #if MWCCPS2
 #line 443 "IroDependsKills.c" // b210 names this part in its asserts
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroDependsKills.c"
 #endif
-#if MWCCPS2
+#endif
+#if MWCC_PS2_SHARED
 #define CSE_NOINLINE \
     __declspec(noinline) // b210 calls these (IRO_AddExpression, IRO_CommonSubs, func_0058DFE0)
 #else
@@ -492,13 +498,13 @@ void func_00569AC0(BitVector* bv, IROLinear* nd) {
     SInt32 size;
     BitVector** table;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (0) {
 #else
     if (nd->type == IROLinearOp1Arg && nd->nodetype == EINDIRECT && (nd->flags & IROLF_Assigned)) {
 #endif
         size = nd->rtype->size;
-        if (size > 0x400) {
+        if (nd->rtype->size > 0x400) {
             size = 0x400;
         }
         table = IRO_SizeKills;
@@ -575,7 +581,7 @@ static void GetDependsOfIndirect(IROLinear* nd) {
             }
             if (!result) {
                 for (scan = resultList; scan; scan = scan->nextList) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     for (scannd = scan->list.head; scannd != scan->list.tail->next;
                          scannd = scannd->next) {
 #else
@@ -673,7 +679,7 @@ static void GetDependsOfFunctionCall(IROLinear* nd) {
                     break;
                 }
                 foundObjRef = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 for (scannd = scan->list.head; scannd != scan->list.tail->next;
                      scannd = scannd->next) {
 #else
@@ -711,7 +717,7 @@ static void GetDependsOfFunctionCall(IROLinear* nd) {
             }
             if (!result) {
                 for (scan = resultList; scan; scan = scan->nextList) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     for (scannd = scan->list.head; scannd != scan->list.tail->next;
                          scannd = scannd->next) {
 #else
@@ -777,6 +783,13 @@ static void DependsOn(IROLinear* linear, Boolean stop, Boolean recurse) {
     }
 
     switch (linear->type) {
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (DependsOn 0x55EFA5)
+            if (recurse && linear->u.info.operand) {
+                DependsOn(linear->u.info.operand, stop, recurse);
+            }
+            break;
+#endif
         case IROLinearOperand:
         case IROLinearScope:
             break;
@@ -942,19 +955,19 @@ static Boolean IRO_DoesNotHaveVectorOperand(IROLinear* linear) {
 }
 
 #if MWCCPSP
-// 0x4C47F0: the back end's vector-operand check (none on the PSP)
-CSE_NOINLINE Boolean func_004C47F0(IROLinear* linear) {
-    return TRUE;
-}
-
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #line 873 "IroExprs.c" // b210 names this part in its asserts
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroExprs.c"
+#endif
 #endif
 // 0x575FE0: subable is the back end's call (IRO_Hook0)
 static void IRO_AddExpression(IROLinear* linear, IRONode* node, Boolean unused) {
     IROExpr* expr;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if ((linear->flags & IROLF_Reffed) &&
         IRO_Hook0 &&
         ((Boolean (*)(IROLinear*))IRO_Hook0)(linear) &&
@@ -987,7 +1000,7 @@ static void IRO_AddExpression(IROLinear* linear, IRONode* node, Boolean unused) 
 }
 
 extern Boolean data_00625ECA; // IroLinearForm.c
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern Boolean func_00555190(
     IROLinear* a, IROLinear* b
 ); // IroSimplifyIfThenElse.c: same semantically
@@ -1048,7 +1061,7 @@ void func_00575BB0(IROLinear* linear) {
     Boolean unknown = FALSE;
     Boolean found;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (target &&
         target->type == IROLinearOp1Arg &&
         target->nodetype == EINDIRECT &&
@@ -1076,7 +1089,7 @@ void func_00575BB0(IROLinear* linear) {
                     break;
                 }
                 found = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 for (scannd = scan->list.head; scannd != scan->list.tail->next;
                      scannd = scannd->next) {
 #else
@@ -1095,7 +1108,7 @@ void func_00575BB0(IROLinear* linear) {
             }
             if (!unknown) {
                 for (scan = resultList; scan; scan = scan->nextList) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     for (scannd = scan->list.head; scannd != scan->list.tail->next;
                          scannd = scannd->next) {
 #else
@@ -1309,6 +1322,30 @@ void func_00575520(IROLinear* linear) {
     }
 }
 
+#if !MWCC_OLD_LATE
+void IRO_DumpExprs(void) {
+    IROExpr* expr;
+
+    if (!func_00557340()) {
+        return;
+    }
+    IRO_Dump("Expressions\n\n");
+    for (expr = IRO_FirstExpr; expr; expr = expr->next) {
+        IRO_Dump(
+            "%4d: %d FN:%d CE:%d NS:%d ",
+            expr->index,
+            expr->linear->index,
+            expr->node->index,
+            expr->couldError,
+            expr->notSubable
+        );
+        IRO_DumpBits("Depends: ", expr->depends);
+        IRO_Dump("\n");
+    }
+    IRO_Dump("\n");
+}
+#endif
+
 // 0x58E790: available expression classes (3.0.1's IRO_ComputeAvail)
 CSE_NOINLINE void func_0058E790(void) {
     IRONode* node;
@@ -1318,10 +1355,11 @@ CSE_NOINLINE void func_0058E790(void) {
     UInt16 i;
     Boolean changed;
 
+    node = IRO_FirstNode;
     Bv_AllocVector(&IRO_VarKills, IRO_NumVars + 1);
     Bv_AllocVector(&data_0062509C, IRO_NumExprs + 1);
     Bv_AllocVector(&data_006258C4, data_00608CA8);
-    for (node = IRO_FirstNode; node; node = node->nextnode) {
+    for (; node; node = node->nextnode) {
         Bv_AllocVector(&node->in, data_00608CA8);
         if (node->numpred && node != IRO_FirstNode) {
             Bv_Set(node->in);
@@ -1377,7 +1415,7 @@ CSE_NOINLINE void func_0058E790(void) {
 
 // 3.0.1 keeps a CSE state byte where range propagation kept its range
 // (IROLinear +0x28): 0 none, 1 recomputed, 2 first computation
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define CSE_STATE(nd) (*(UInt8*)&(nd)->range)
 #else
 #define CSE_STATE(nd) (*(UInt8*)&(nd)->range)
@@ -1468,7 +1506,7 @@ static inline IROExprUse* AppendUses(IROExprUse* list, IROExprUse* more) {
     IROExprUse* tail;
 
     if (list) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         for (tail = list; tail->next; tail = tail->next) {}
 #else
         for (tail = list; tail->next; tail = tail->next) {}
@@ -1551,7 +1589,7 @@ CSE_NOINLINE void func_0058E240(void) {
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
         for (nd = node->first; nd; nd = nd->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if ((expr = nd->expr) &&
                 CSE_STATE(nd) == 2 &&
                 Bv_IsBitSet(expr->x18, node->in) &&
@@ -1580,9 +1618,7 @@ CSE_NOINLINE void func_0058E240(void) {
     }
 }
 
-extern void func_00552150(IROLinear* nd, Object* obj, IROLinear* after); // IroUtil.c
 extern IROLinear* func_00551ED0(Object* temp, IROLinear* value, IROList* list); // IroUtil.c
-extern void func_00551FC0(IROLinear* nd, IROLinear* replacement); // IroUtil.c
 
 // 0x58E150: the computations a recomputation may come from share one
 // temporary
@@ -1651,7 +1687,7 @@ CSE_NOINLINE void func_0058DFE0(void) {
         for (nd = node->first;; nd = nd->next) {
 #else
         for (nd = node->first; nd; nd = nd->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             // debugging aid: MWCCPS2_CSETRACE=1 lists each expression's class,
             // temporary and first use (as a gdb trace of b52's 0x532866 does)
             if (nd->expr) {
@@ -1680,7 +1716,7 @@ CSE_NOINLINE void func_0058DFE0(void) {
                 if (!expr->temp) {
                     if (expr->use) {
                         from = ((IROExprUse*)expr->use)->expr;
-                        func_00552150(nd, from->temp, nd);
+                        IRO_ReplaceReference(nd, from->temp, nd);
                         IRO_RemoveExpr(nd->expr);
                         IRO_NopOut(nd);
                         IRO_Dump("Replacing common sub at %d\n", nd->index);
@@ -1688,7 +1724,7 @@ CSE_NOINLINE void func_0058DFE0(void) {
                 } else {
                     IRO_InitList(&list);
                     ass = func_00551ED0(expr->temp, expr->linear, &list);
-                    func_00551FC0(expr->linear, ass);
+                    IRO_ReplaceReferenceWithNode(expr->linear, ass);
                     IRO_PasteAfter(list.head, list.tail, expr->linear);
                     if (ass->flags & IROLF_Reffed) {
                         IRO_InitList(&copy);
@@ -1731,7 +1767,7 @@ CSE_NOINLINE void func_0058EA00(void) {
                 found = FALSE;
                 for (i = 0; i < data_00608CA8; i++) {
                     if (data_00608CA4[i] &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         func_00555190(
                             nd->expr->linear, ((IROExpr*)data_00608CA4[i]->element)->linear
                         )) {
@@ -1787,7 +1823,7 @@ void func_0058EB60(void) {
     Bv_AllocVector(&seen, IRO_NumVars + 1);
     for (nd = IRO_FirstLinear; nd; nd = nd->next) {
         nd->expr = NULL;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if ((nd->flags & IROLF_Reffed) &&
             nd->type >= IROLinearOperand &&
             nd->type <= IROLinearFunccall &&
@@ -1885,6 +1921,11 @@ CSE_NOINLINE void IRO_RemoveExpr(IROExpr* expr) {
 }
 #if MWCCPS2
 #line 1685 "IroCSE.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroCSE.c"
+#endif
 #elif MWCCPSP
 #line 1686 "IroCSE.c"
 #endif
@@ -1992,7 +2033,7 @@ static void GetExprKillsByIndirectAssignment(IROLinear* linear) {
         linear->type == IROLinearOp1Arg &&
         linear->nodetype == EINDIRECT &&
         (inner = linear->u.monadic) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         COPTS_T.opt_pointer_analysis &&
 #else
         copts.opt_pointer_analysis &&
@@ -2084,7 +2125,7 @@ static void GetExprKillsByFunctionCall(IROLinear* funccall) {
     result = FALSE;
     innernd = funccall->u.funccall.callee;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (innernd && COPTS_T.opt_pointer_analysis && innernd->pointsToFunction && FunctionName) {
 #else
     if (innernd && copts.opt_pointer_analysis && innernd->pointsToFunction && FunctionName) {
@@ -2512,7 +2553,7 @@ void IRO_CommonSubs(void) {
 
     for (node = IRO_FirstNode; node; node = node->nextnode) {
         for (linear = node->first; linear; linear = linear->next) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             // 2.3.3 (0x4C2B70..0x4C2B81): no side-effect test, so an address
             // of a volatile object (s + 4) is replaced like any other
             if (linear->expr && (linear->flags & IROLF_ReplaceCSE)) {

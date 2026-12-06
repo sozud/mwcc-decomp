@@ -10,6 +10,9 @@
 #define __declspec(x)
 #include "compiler/common.h"
 #include "compiler/win32.h"
+#if MWCCPSP
+#include "compiler/winreg.h"
+#endif
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -19,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <time.h>
@@ -38,7 +42,7 @@ static DWORD last_error;
 
 static DWORD win32_error(int e) {
     switch (e) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case 0:
             return 0;
         case ENOENT:
@@ -58,7 +62,7 @@ static DWORD win32_error(int e) {
             return 4; // ERROR_TOO_MANY_OPEN_FILES
 #endif
         case EACCES:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case EPERM:
             return 5; // ERROR_ACCESS_DENIED
         case EBADF:
@@ -127,10 +131,18 @@ static void windows_path(char* p) {
 }
 
 // MWCC_DRIVE=Z: absolute paths carry that drive letter, as the original sees
-// them under wibo (Z:\...); objects name their source files by such paths
+// them under wibo (Z:\...); objects name their source files by such paths.
+// b52 takes Z: by default (MWCC_DRIVE= for none): its tests compare against
+// the original under wibo
 static void windows_absolute_path(char* p, size_t size) {
     const char* drive = getenv("MWCC_DRIVE");
     size_t n;
+
+#if MWCC_OLD_LATE
+    if (!drive) {
+        drive = "Z";
+    }
+#endif
 
     windows_path(p);
     if (drive && drive[0] && p[0] == '\\' && (n = strlen(p)) + 3 <= size) {
@@ -141,7 +153,7 @@ static void windows_absolute_path(char* p, size_t size) {
 }
 
 // the MSL assertion handler (3.0.1's four-argument form)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void __assertion_failed(
     char const* condition, char const* filename, char const* funcname, int lineno
 ) {
@@ -190,7 +202,7 @@ BOOL __stdcall FreeEnvironmentStringsA(LPSTR lpszEnvironmentBlock) {
 }
 
 HANDLE __stdcall CreateFileA(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     LPCSTR lpFileName,
     DWORD dwDesiredAccess,
     DWORD dwShareMode,
@@ -220,7 +232,7 @@ HANDLE __stdcall CreateFileA(
         flags = O_RDONLY;
     }
     switch (dwCreationDisposition) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case 1:
             flags |= O_CREAT | O_EXCL;
             break; // CREATE_NEW
@@ -261,6 +273,92 @@ HANDLE __stdcall CreateFileA(
     return HANDLE_OF(fd);
 }
 
+// a file mapping is a handle of its own on the file (CloseHandle closes it); its views are mmap'd
+typedef struct MappedView {
+    struct MappedView* next;
+    void* addr;
+    size_t size;
+} MappedView;
+static MappedView* mapped_views;
+
+HANDLE __stdcall CreateFileMappingA(
+    HANDLE hFile,
+    LPSECURITY_ATTRIBUTES lpFileMappingAttributes,
+    DWORD flProtect,
+    DWORD dwMaximumSizeHigh,
+    DWORD dwMaximumSizeLow,
+    LPCSTR lpName
+) {
+    int fd = dup(FD_OF(hFile));
+
+    if (fd < 0) {
+        fail();
+        return NULL;
+    }
+    last_error = 0;
+    return HANDLE_OF(fd);
+}
+
+LPVOID __stdcall MapViewOfFile(
+    HANDLE hFileMappingObject,
+    DWORD dwDesiredAccess,
+    DWORD dwFileOffsetHigh,
+    DWORD dwFileOffsetLow,
+    DWORD dwNumberOfBytesToMap
+) {
+    MappedView* view;
+    struct stat st;
+    size_t size;
+    void* p;
+
+    size = dwNumberOfBytesToMap;
+    if (!size) {
+        if (fstat(FD_OF(hFileMappingObject), &st) < 0) {
+            fail();
+            return NULL;
+        }
+        size = st.st_size - dwFileOffsetLow;
+    }
+    // FILE_MAP_WRITE (2) maps the file shared and writable
+    p = mmap(
+        NULL,
+        size ? size : 1,
+        (dwDesiredAccess & 2) ? PROT_READ | PROT_WRITE : PROT_READ,
+        (dwDesiredAccess & 2) ? MAP_SHARED : MAP_PRIVATE,
+        FD_OF(hFileMappingObject),
+        dwFileOffsetLow
+    );
+    if (p == MAP_FAILED || !(view = malloc(sizeof(MappedView)))) {
+        if (p != MAP_FAILED) {
+            munmap(p, size ? size : 1);
+        }
+        fail();
+        return NULL;
+    }
+    view->addr = p;
+    view->size = size ? size : 1;
+    view->next = mapped_views;
+    mapped_views = view;
+    last_error = 0;
+    return p;
+}
+
+BOOL __stdcall UnmapViewOfFile(LPCVOID lpBaseAddress) {
+    MappedView** link;
+    MappedView* view;
+
+    for (link = &mapped_views; (view = *link); link = &view->next) {
+        if (view->addr == lpBaseAddress) {
+            *link = view->next;
+            munmap(view->addr, view->size);
+            free(view);
+            return TRUE;
+        }
+    }
+    last_error = ERROR_INVALID_PARAMETER;
+    return FALSE;
+}
+
 BOOL __stdcall CloseHandle(HANDLE hObject) {
     if (close(FD_OF(hObject)) < 0) {
         return fail();
@@ -269,7 +367,7 @@ BOOL __stdcall CloseHandle(HANDLE hObject) {
 }
 
 BOOL __stdcall ReadFile(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     HANDLE hFile,
     LPVOID lpBuffer,
     DWORD nNumberOfBytesToRead,
@@ -297,7 +395,7 @@ BOOL __stdcall ReadFile(
 }
 
 BOOL __stdcall WriteFile(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     HANDLE hFile,
     LPCVOID lpBuffer,
     DWORD nNumberOfBytesToWrite,
@@ -336,7 +434,7 @@ DWORD __stdcall GetFileSize(HANDLE hFile, LPDWORD lpFileSizeHigh) {
     return (DWORD)st.st_size;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 DWORD __stdcall SetFilePointer(
     HANDLE hFile, LONG lDistanceToMove, PLONG lpDistanceToMoveHigh, DWORD dwMoveMethod
 ) {
@@ -351,7 +449,7 @@ DWORD __stdcall SetFilePointer(
     if (lpDistanceToMoveHigh) {
         off = ((off_t)*lpDistanceToMoveHigh << 32) | (UInt32)lDistanceToMove;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     r = lseek(
         FD_OF(hFile),
         off,
@@ -416,7 +514,7 @@ BOOL __stdcall GetFileTime(
 }
 
 BOOL __stdcall SetFileTime(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     HANDLE hFile,
     const FILETIME* lpCreationTime,
     const FILETIME* lpLastAccessTime,
@@ -530,7 +628,7 @@ static void collapse_dots(char* path) {
     strcpy(path, out);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 DWORD __stdcall GetFullPathNameA(
     LPCSTR lpFileName, DWORD nBufferLength, LPSTR lpBuffer, LPSTR* lpFilePart
 ) {
@@ -597,7 +695,7 @@ static BOOL find_next(FindState* fs, LPWIN32_FIND_DATAA data) {
         memset(data, 0, sizeof(*data));
         snprintf(full, sizeof(full), "%s/%s", fs->dirpath, de->d_name);
         if (stat(full, &st) == 0) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             data->dwFileAttributes =
                 S_ISDIR(st.st_mode) ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL;
 #else
@@ -664,7 +762,7 @@ static HANDLE std_handles[3] = {HANDLE_OF(0), HANDLE_OF(1), HANDLE_OF(2)};
 
 HANDLE __stdcall GetStdHandle(DWORD nStdHandle) {
     switch ((int)nStdHandle) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case -10:
             return std_handles[0];
         case -11:
@@ -698,7 +796,7 @@ BOOL __stdcall SetStdHandle(DWORD nStdHandle, HANDLE hHandle) {
     return TRUE;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BOOL __stdcall GetConsoleScreenBufferInfo(
     HANDLE hConsoleOutput, PCONSOLE_SCREEN_BUFFER_INFO lpConsoleScreenBufferInfo
 ) {
@@ -771,6 +869,35 @@ BOOL __stdcall FileTimeToSystemTime(const FILETIME* lpFileTime, LPSYSTEMTIME lpS
 }
 
 // memory: GMEM_FIXED blocks are plain pointers (MsDos.c's OS handles)
+#if MWCC_ARM
+// mwccarm's xmalloc and xcalloc (MemUtils.c) and OS handles take zero-filled blocks
+// (GMEM_ZEROINIT), and a grown block's new bytes are zero too; the size is kept before the block
+HGLOBAL __stdcall GlobalAlloc(UINT uFlags, SIZE_T dwBytes) {
+    size_t* p = calloc(1, sizeof(size_t) * 2 + (dwBytes ? dwBytes : 1));
+    if (!p) {
+        last_error = 8;
+        return NULL;
+    }
+    p[0] = dwBytes;
+    return p + 2;
+}
+
+HGLOBAL __stdcall GlobalReAlloc(HGLOBAL hMem, SIZE_T dwBytes, UINT uFlags) {
+    size_t* p = (size_t*)hMem - 2;
+    size_t old = p[0];
+
+    p = realloc(p, sizeof(size_t) * 2 + (dwBytes ? dwBytes : 1));
+    if (!p) {
+        last_error = 8;
+        return NULL;
+    }
+    if (dwBytes > old) {
+        memset((char*)(p + 2) + old, 0, dwBytes - old);
+    }
+    p[0] = dwBytes;
+    return p + 2;
+}
+#else
 HGLOBAL __stdcall GlobalAlloc(UINT uFlags, SIZE_T dwBytes) {
     void* p = malloc(dwBytes ? dwBytes : 1);
     if (!p) {
@@ -786,19 +913,26 @@ HGLOBAL __stdcall GlobalReAlloc(HGLOBAL hMem, SIZE_T dwBytes, UINT uFlags) {
     }
     return p;
 }
+#endif
 
 UINT __stdcall GlobalFlags(HGLOBAL hMem) {
     return hMem ? 0 : GMEM_INVALID_HANDLE;
 }
 
 HGLOBAL __stdcall GlobalFree(HGLOBAL hMem) {
+#if MWCC_ARM
+    if (hMem) {
+        free((size_t*)hMem - 2);
+    }
+#else
     free(hMem);
+#endif
     return NULL;
 }
 
 // processes, resources, version info and messages: not available natively
 BOOL __stdcall CreateProcessA(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     LPCSTR lpApplicationName,
     LPSTR lpCommandLine,
     LPSECURITY_ATTRIBUTES lpProcessAttributes,
@@ -891,11 +1025,55 @@ int __stdcall LoadStringA(HINSTANCE hInstance, UINT uID, LPSTR lpBuffer, int cch
     return n;
 }
 
+#if MWCC_ARM
+// mwccarm: the exe's version resource (VS_FIXEDFILEINFO and its first string table), generated
+// into gen/version.c by tools/mwccarm/native_build.py, for GetToolVersionInfo (CLPlugins.c)
+typedef struct NativeVersionString {
+    const char* key;
+    const char* value;
+} NativeVersionString;
+extern const unsigned int native_version_fixed[13];
+extern const NativeVersionString native_version_strings[];
+extern const unsigned int native_version_string_count;
+
+DWORD __stdcall GetFileVersionInfoSizeA(LPCSTR lptstrFilename, LPDWORD lpdwHandle) {
+    *lpdwHandle = 0;
+    return 16;
+}
+
+BOOL __stdcall GetFileVersionInfoA(
+    LPCSTR lptstrFilename, DWORD dwHandle, DWORD dwLen, LPVOID lpData
+) {
+    return TRUE;
+}
+
+BOOL __stdcall VerQueryValueA(LPCVOID pBlock, LPCSTR lpSubBlock, LPVOID* lplpBuffer, UINT* puLen) {
+    static const char prefix[] = "\\StringFileInfo\\040904B0\\";
+    unsigned int i;
+
+    if (!strcmp(lpSubBlock, "\\")) {
+        *lplpBuffer = (LPVOID)native_version_fixed;
+        *puLen = sizeof(native_version_fixed);
+        return TRUE;
+    }
+    if (strncmp(lpSubBlock, prefix, sizeof(prefix) - 1)) {
+        return FALSE;
+    }
+    for (i = 0; i < native_version_string_count; i++) {
+        if (!strcmp(lpSubBlock + sizeof(prefix) - 1, native_version_strings[i].key)) {
+            *lplpBuffer = (LPVOID)native_version_strings[i].value;
+            *puLen = (UINT)strlen(native_version_strings[i].value) + 1;
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+#else
 DWORD __stdcall GetFileVersionInfoSizeA(LPCSTR lptstrFilename, LPDWORD lpdwHandle) {
     return 0;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BOOL __stdcall GetFileVersionInfoA(
     LPCSTR lptstrFilename, DWORD dwHandle, DWORD dwLen, LPVOID lpData
 ) {
@@ -910,9 +1088,10 @@ BOOL __stdcall GetFileVersionInfoA(
 BOOL __stdcall VerQueryValueA(LPCVOID pBlock, LPCSTR lpSubBlock, LPVOID* lplpBuffer, UINT* puLen) {
     return FALSE;
 }
+#endif
 
 DWORD __stdcall FormatMessageA(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     DWORD dwFlags,
     LPCVOID lpSource,
     DWORD dwMessageId,
@@ -949,6 +1128,29 @@ UINT __stdcall GetWindowsDirectoryA(LPSTR lpBuffer, UINT uSize) {
     return (UINT)snprintf(lpBuffer, uSize, "/");
 }
 
+#if MWCCPSP
+LONG __stdcall RegOpenKeyExA(
+    HKEY hKey, LPCSTR lpSubKey, DWORD ulOptions, REGSAM samDesired, HKEY* phkResult
+) {
+    return ERROR_FILE_NOT_FOUND;
+}
+
+LONG __stdcall RegQueryValueExA(
+    HKEY hKey,
+    LPCSTR lpValueName,
+    LPDWORD lpReserved,
+    LPDWORD lpType,
+    LPBYTE lpData,
+    LPDWORD lpcbData
+) {
+    return ERROR_FILE_NOT_FOUND;
+}
+
+LONG __stdcall RegCloseKey(HKEY hKey) {
+    return ERROR_SUCCESS;
+}
+#endif
+
 // the Win32 calls src/host/ShiftJIS.c (the native sjiswrap: MWCC_SJIS=1) makes
 LPVOID __stdcall VirtualAlloc(
     LPVOID lpAddress, SIZE_T dwSize, DWORD flAllocationType, DWORD flProtect
@@ -968,11 +1170,15 @@ BOOL __stdcall IsDBCSLeadByte(BYTE TestChar) {
     return FALSE; // the driver's code page has no lead bytes unless MWCC_SJIS is set
 }
 
-#if MWCCPS2
-// b210's RegisterResource (ClientGlue.c) loads the exe as a library to read
+#if MWCCPS2 || MWCC_ARM
+// b210's (and mwccarm's) RegisterResource (ClientGlue.c) loads the exe as a library to read
 // its string table (LoadStringA above serves it from src/native/ps2/strings.c)
 DWORD __stdcall GetModuleFileNameA(HMODULE hModule, LPSTR lpFilename, DWORD nSize) {
+#if MWCC_ARM
+    return (DWORD)snprintf(lpFilename, nSize, "mwccarm.exe");
+#else
     return (DWORD)snprintf(lpFilename, nSize, "mwccps2.exe");
+#endif
 }
 
 HMODULE __stdcall LoadLibraryA(LPCSTR lpLibFileName) {

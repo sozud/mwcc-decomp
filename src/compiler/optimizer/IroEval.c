@@ -3,7 +3,7 @@
 #include "compiler/CScope.h"
 #include <string.h>
 #include <stdlib.h>
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // the b69 tree's stdlib.h has no bsearch (MSL's)
 extern void* bsearch(
     const void* key,
@@ -211,7 +211,7 @@ void IRO_InitializeIsAssociativeENodeTypeArray(void) {
     IsAssociativeENodeType[EDEFINE] = FALSE;
     IsAssociativeENodeType[EREUSE] = FALSE;
     IsAssociativeENodeType[EASSBLK] = FALSE;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     IsAssociativeENodeType[EVECTOR128CONST] = FALSE;
 #endif
     IsAssociativeENodeType[ECONDASS] = FALSE;
@@ -653,7 +653,14 @@ static inline Boolean IsIntConst301(IROLinear* nd) {
         return FALSE;
     }
     type = nd->rtype;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+    // b137 (0x576B80): an int or enum constant; a pointer-typed one is not folded
+    if (!(type->type == TYPEINT || type->type == TYPEENUM)) {
+        return FALSE;
+    }
+    return nd->u.node && nd->u.node->type == EINTCONST;
+#endif
+#if MWCC_OLD_LATE
     if (!((type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < IT_17) ||
           type->type == TYPEPOINTER ||
 #else
@@ -674,6 +681,170 @@ static inline void ReplaceByConstant(IROLinear* nd, ENode* expr) {
     nd->u.node = expr;
 }
 
+#if MWCC_ARM
+#include "arm/CMiddleLayer.h"
+#include "compiler/CInit.h"
+
+extern Boolean IRO_IsNotSubable(IROLinear* nd);
+
+// b137 (0x576680): nd (an indirection) reads `obj` or `obj + c` (c an integer constant): its
+// operand for obj and the offset c
+static Boolean IRO_ConstDataAddress(IROLinear* nd, IROLinear** objlin, CInt64* offset) {
+    IROLinear* addr;
+    IROLinear* left;
+    IROLinear* right;
+    ENode* c;
+
+    addr = nd->u.monadic;
+    if (addr->type == IROLinearOperand && addr->nodetype == EOBJREF) {
+        *objlin = addr;
+        *offset = cint64_zero;
+        return TRUE;
+    }
+    if (addr->type != IROLinearOp2Arg || addr->nodetype != EADD) {
+        return FALSE;
+    }
+    left = addr->u.diadic.left;
+    right = addr->u.diadic.right;
+    if (left->type != IROLinearOperand ||
+        !left->u.node ||
+        right->type != IROLinearOperand ||
+        !right->u.node) {
+        return FALSE;
+    }
+    if (left->nodetype == EOBJREF &&
+        right->nodetype == EINTCONST &&
+        right->rtype->type == TYPEINT) {
+        *objlin = left;
+        c = right->u.node;
+    } else if (right->nodetype == EOBJREF &&
+               left->nodetype == EINTCONST &&
+               left->rtype->type == TYPEINT) {
+        *objlin = right;
+        c = left->u.node;
+    } else {
+        return FALSE;
+    }
+    *offset = c->data.intval;
+    return TRUE;
+}
+
+// b137 (0x576760): a relocation of the initializer overlaps the bytes start..end
+static Boolean IRO_ConstDataHasReloc(OLinkList* refs, CInt64 start, CInt64 end) {
+    CInt64 rstart;
+    CInt64 rend;
+
+    for (; refs; refs = refs->next) {
+        if (!refs->obj) {
+            continue;
+        }
+        CInt64_SetLong(&rstart, refs->offset);
+        CInt64_SetLong(&rend, func_0055A650(refs->obj->type)->size); // IRO_TypeSize (0x4724A0)
+        rend = CInt64_Add(rstart, rend);
+        if (CInt64_GreaterEqualU(rstart, rend)) {
+            return TRUE;
+        }
+        if (CInt64_GreaterU(end, rstart) && CInt64_LessEqualU(end, rend)) {
+            return TRUE;
+        }
+        if (CInt64_GreaterEqualU(start, rstart) && CInt64_LessU(start, rend)) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+// b137 (0x576870): nd reads offset..offset+size of obj's read-only initializer, inside it and
+// clear of its relocations, as an integer, enum, float or pointer
+static Boolean IRO_CanReadConstData(IROLinear* nd, Object* obj, CInt64* offset) {
+    CMiddleLayerDataInit* init;
+    CInt64 size;
+    CInt64 total;
+    CInt64 off;
+    CInt64 end;
+    CInt64 check;
+
+    if (obj->flags & 0x100) {
+        return FALSE;
+    }
+    if (obj->datatype != DDATA) {
+        return FALSE;
+    }
+    init = CMiddleLayer_GetDataInit(obj);
+    if (!init || !init->is_readonly || !init->data) {
+        return FALSE;
+    }
+    CInt64_SetLong(&size, nd->rtype->size);
+    total = IRO_MakeULong(init->size);
+    off = *offset;
+    end = CInt64_Add(off, size);
+    CInt64_SetLong(&check, CInt64_GetULong(&off));
+    if (!CInt64_Equal(off, check) ||
+        !CInt64_LessU(off, total) ||
+        !CInt64_Greater(size, cint64_zero) ||
+        !CInt64_LessU(off, end) ||
+        !CInt64_LessEqualU(end, total) ||
+        IRO_ConstDataHasReloc(init->refs, off, end)) {
+        return FALSE;
+    }
+    switch (nd->rtype->type) {
+        case TYPEINT:
+        case TYPEFLOAT:
+        case TYPEENUM:
+        case TYPEPOINTER:
+            return TRUE;
+    }
+    return FALSE;
+}
+
+// b137 (0x576A20): replace the read nd by the constant at offset in obj's initializer
+static void IRO_ReadConstData(IROLinear* nd, Object* obj, CInt64* offset) {
+    char* mem;
+    CInt64 val;
+    Type* type;
+    ENode* expr;
+
+    mem = (char*)CMiddleLayer_GetDataInit(obj)->data + CInt64_GetULong(offset);
+    switch (nd->rtype->type) {
+        case TYPEINT:
+        case TYPEENUM:
+            val = CMach_MemIntValue(nd->rtype, mem);
+            IRO_TruncateValueToType(&val, nd->rtype);
+            expr = IRO_NewIntConstENode(val, nd->rtype);
+            nd->nodetype = expr->type;
+            IRO_NopOut(nd->u.monadic);
+            nd->type = IROLinearOperand;
+            nd->u.node = expr;
+            break;
+        case TYPEPOINTER:
+            // a pointer is read as an integer of its size, then converted
+            type = func_0055A650(TPTR_TARGET(nd->rtype));
+            val = CMach_MemIntValue(type, mem);
+            IRO_TruncateValueToType(&val, type);
+            expr = IRO_NewIntConstENode(val, type);
+            nd->u.monadic->nodetype = expr->type;
+            if (nd->u.monadic->type == IROLinearOp2Arg) {
+                IRO_NopOut(nd->u.monadic->u.diadic.left);
+                IRO_NopOut(nd->u.monadic->u.diadic.right);
+            }
+            nd->u.monadic->type = IROLinearOperand;
+            nd->u.monadic->rtype = IRO_UnqualifiedType(type);
+            nd->u.monadic->u.node = expr;
+            nd->nodetype = ETYPCON;
+            break;
+        case TYPEFLOAT:
+            expr = func_00551500(CMach_MemFloatValue(nd->rtype, mem), nd->rtype);
+            nd->nodetype = expr->type;
+            IRO_NopOut(nd->u.monadic);
+            nd->type = IROLinearOperand;
+            nd->u.node = expr;
+            break;
+        default:
+            CError_Internal("IroEval.c", 272);
+    }
+}
+#endif
+
 // 0x58C570: fold nd if its operands are constants (3.0.1 also folds
 // floating operations, min and max)
 void func_0058C570(IROLinear* nd) {
@@ -689,6 +860,26 @@ void func_0058C570(IROLinear* nd) {
     Float f2;
     Boolean folded;
     Boolean isInt;
+#if MWCC_ARM
+    IROLinear* objlin;
+    Object* obj;
+    CInt64 offset;
+
+    // b137: an expression whose value may not be computed early stays; a read of constant data
+    // becomes the constant
+    if (nd->type >= IROLinearOperand && nd->type <= IROLinearFunccall && IRO_IsNotSubable(nd)) {
+        return;
+    }
+    if (nd &&
+        nd->type == IROLinearOp1Arg &&
+        nd->nodetype == EINDIRECT &&
+        IRO_ConstDataAddress(nd, &objlin, &offset)) {
+        obj = objlin->u.node->data.objref;
+        if (IRO_CanReadConstData(nd, obj, &offset)) {
+            IRO_ReadConstData(nd, obj, &offset);
+        }
+    }
+#endif
 
     switch (nd->type) {
         case IROLinearOp1Arg:
@@ -700,7 +891,7 @@ void func_0058C570(IROLinear* nd) {
             expr = NULL;
             if (nd->nodetype == ETYPCON && nd->rtype->type == TYPEFLOAT) {
                 if (copts.opt_convertfpconsts) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     expr = func_00551500(
                         CMach_CalcFloatConvertFromInt(operand->rtype, val),
                         IRO_UnqualifiedType(nd->rtype)
@@ -745,7 +936,7 @@ void func_0058C570(IROLinear* nd) {
             break;
 
         case IROLinearOp2Arg:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (IsIntConst301(nd->u.diadic.left) &&
                 !IsIntConst301(nd->u.diadic.right) &&
 #else
@@ -765,7 +956,7 @@ void func_0058C570(IROLinear* nd) {
                     nd->u.diadic.right->u.node->data.intval = val;
                 } else {
                     nd->u.diadic.right->u.node->data.floatval = CMach_CalcFloatMonadic(
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         nd->u.diadic.right->rtype, '-', nd->u.diadic.right->u.node->data.floatval
                     );
 #else
@@ -774,7 +965,7 @@ void func_0058C570(IROLinear* nd) {
 #endif
                 }
             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             // b52 (0x529D39): the types must be the same objects (no
             // IRO_TypesEqual), and the inner node takes its left side's type
             // as it is
@@ -802,7 +993,7 @@ void func_0058C570(IROLinear* nd) {
                 nd->u.diadic.left = inner->u.diadic.left;
                 inner->u.diadic.left = inner->u.diadic.right;
                 inner->u.diadic.right = nd->u.diadic.right;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 inner->rtype = inner->u.diadic.left->rtype;
 #else
                 inner->rtype = IRO_UnqualifiedType(inner->u.diadic.left->rtype);
@@ -860,7 +1051,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = TRUE;
                         break;
                     case ELESS:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val,
                             is_unsigned(nd->u.diadic.left->rtype) ? CInt64_LessU(v1, v2)
@@ -876,7 +1067,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = TRUE;
                         break;
                     case EGREATER:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val,
                             is_unsigned(nd->u.diadic.left->rtype) ? CInt64_GreaterU(v1, v2)
@@ -892,7 +1083,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = TRUE;
                         break;
                     case ELESSEQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val,
                             is_unsigned(nd->u.diadic.left->rtype) ? CInt64_LessEqualU(v1, v2)
@@ -908,7 +1099,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = TRUE;
                         break;
                     case EGREATEREQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val,
                             is_unsigned(nd->u.diadic.left->rtype) ? CInt64_GreaterEqualU(v1, v2)
@@ -985,7 +1176,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = isInt = TRUE;
                         break;
                     case ELESSEQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val, CMach_CalcFloatDiadicBool(nd->rtype, f1, TK_LESS_EQUAL, f2)
                         );
@@ -997,7 +1188,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = isInt = TRUE;
                         break;
                     case EGREATEREQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val, CMach_CalcFloatDiadicBool(nd->rtype, f1, TK_GREATER_EQUAL, f2)
                         );
@@ -1009,7 +1200,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = isInt = TRUE;
                         break;
                     case EEQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val, CMach_CalcFloatDiadicBool(nd->rtype, f1, TK_LOGICAL_EQ, f2)
                         );
@@ -1021,7 +1212,7 @@ void func_0058C570(IROLinear* nd) {
                         folded = isInt = TRUE;
                         break;
                     case ENOTEQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         CInt64_SetULong(
                             &val, CMach_CalcFloatDiadicBool(nd->rtype, f1, TK_LOGICAL_NE, f2)
                         );
@@ -1084,14 +1275,14 @@ void IRO_ConstantFolding(void) {
 static Boolean evalconst301(IROLinear* nd) {
     Type* t;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return IRO_IsIntConstant(nd);
 #endif
     if (nd->type != IROLinearOperand || !nd->u.node || nd->u.node->type != EINTCONST) {
         return FALSE;
     }
     t = nd->rtype;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return (t->type == TYPEINT && TYPE_INTEGRAL(t)->integral < IT_17) ||
         t->type == TYPEPOINTER ||
         t->type == TYPEENUM;
@@ -1102,7 +1293,7 @@ static Boolean evalconst301(IROLinear* nd) {
 #endif
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (0x52A930): integers only (IRO_IsIntConstant); the truth is taken
 // before the condition is nopped; a switch keeps the value and the case list
 // first and matches a case's range; only the edges and dominators are redone
@@ -1112,11 +1303,11 @@ extern void IRO_ComputeDom(void);
 Boolean IRO_EvaluateConditionals(void) {
     IRONode* fnode;
     IROLinear* nd;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     IROLinear* cond;
 #endif
     Boolean changed = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     int isTrue;
 #else
     Boolean isZero;
@@ -1131,7 +1322,7 @@ Boolean IRO_EvaluateConditionals(void) {
         switch (nd->type) {
             case IROLinearIf:
             case IROLinearIfNot:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (IRO_IsIntConstant(nd->u.label.cond)) {
                     isTrue = !CInt64_IsZero(&nd->u.label.cond->u.node->data.intval);
                     IRO_NopOut(nd->u.label.cond);
@@ -1152,7 +1343,7 @@ Boolean IRO_EvaluateConditionals(void) {
                 }
                 break;
             case IROLinearSwitch:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (IRO_IsIntConstant(nd->u.swtch.cond)) {
                     val = nd->u.swtch.cond->u.node->data.intval;
 #else
@@ -1161,7 +1352,7 @@ Boolean IRO_EvaluateConditionals(void) {
                     val = cond->u.node->data.intval;
 #endif
                     switchInfo = nd->u.swtch.info;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     swcase = switchInfo->cases;
                     IRO_NopOut(nd->u.swtch.cond);
 #else
@@ -1169,20 +1360,26 @@ Boolean IRO_EvaluateConditionals(void) {
 #endif
                     nd->type = IROLinearGoto;
                     found = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     while (swcase) {
                         if (CInt64_GreaterEqual(val, swcase->min) &&
                             CInt64_LessEqual(val, swcase->max)) {
 #else
                     for (swcase = switchInfo->cases; swcase; swcase = swcase->next) {
+#if MWCC_ARM
+                        if (CInt64_Equal(
+                                swcase->min, val
+                            )) { // b137 (0x577D35): a case is one value
+#else
                         if (CInt64_GreaterEqual(val, swcase->min) &&
                             CInt64_LessEqual(val, swcase->max)) {
+#endif
 #endif
                             found = TRUE;
                             nd->u.label.label = swcase->label;
                             break;
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         swcase = swcase->next;
 #endif
                     }
@@ -1192,7 +1389,7 @@ Boolean IRO_EvaluateConditionals(void) {
                     changed = TRUE;
                 }
                 break;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
             default:
                 break;
 #endif
@@ -1200,7 +1397,7 @@ Boolean IRO_EvaluateConditionals(void) {
     }
 
     if (changed) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         IRO_ComputeSuccPred();
         IRO_ComputeDom();
 #else
@@ -1343,7 +1540,7 @@ static int checkNode(IRONode* fnode) {
 }
 
 static int checkLabel(CLabel* label, IRONode* fnode) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     UInt16 i;
 #endif
     switch (fnode->last->type) {
@@ -1352,7 +1549,7 @@ static int checkLabel(CLabel* label, IRONode* fnode) {
                 return TRUE;
             }
             break;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         case IROLinearIfNot:
             // 2.3.3 (0x4C6E70): an IfNot whose other way, a successor that
             // starts with the label, is where the run's Ifs go
@@ -1635,17 +1832,20 @@ static int ReduceConsecutiveIf(IRONode* startnode, IRONode* endnode) {
 }
 
 #if MWCCPSP
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 // 3.0.1 (0x58BC10..0x58C350): a run of nodes that each branch on the same
 // variable being equal to one of a set of consecutive constants becomes one
 // unsigned range test on the last node.
-extern Type* func_0055CA90(Type* type); // the unsigned type of the same size
+#if MWCC_OLD_LATE
+extern Type* func_0055CA90(Type* type);
+#define IRO_UnsignedType func_0055CA90
+#endif
 
 #endif
 #if MWCCPS2 // IroUtil.c has b210's copy (0x566620)
 extern Object* func_00554070(IROLinear* nd);
 #else
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 // 0x554070: cond is `var == c` (c an integer constant of a small int type);
 // the variable, else NULL
 Object* func_00554070(IROLinear* cond) {
@@ -1674,18 +1874,18 @@ Object* func_00554070(IROLinear* cond) {
 }
 #endif
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 
 // the node holds nothing but nops and labels before its condition
 #endif
 #if MWCCPS2
 static inline Boolean condonly(IRONode* fnode) { // b210 inlines it (0x58C000, 0x58C140)
 #else
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 static Boolean condonly(IRONode* fnode) {
 #endif
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     IROLinear* nd;
 
     if (fnode->numpred > 1) {
@@ -1726,7 +1926,7 @@ void func_0058BC80(IRONode* fnode, CInt64 max, CInt64 min) {
     cond->nodetype = ELESSEQU;
     diff = CInt64_Sub(max, min);
     CInt64_SetULong(&fnode->last->u.label.cond->u.diadic.right->u.node->data.intval, diff.lo);
-    utype = func_0055CA90(fnode->last->u.label.cond->u.diadic.left->rtype);
+    utype = IRO_UnsignedType(fnode->last->u.label.cond->u.diadic.left->rtype);
     if (utype != fnode->last->u.label.cond->u.diadic.left->rtype) {
         tc1 = IRO_NewLinear(IROLinearOp1Arg);
         tc1->nodetype = ETYPCON;
@@ -1920,15 +2120,15 @@ IRONode* func_0058C260(IRONode* fnode) {
 
 // 0x58BC10
 #endif
-int IRO_SimplifyConditionals(void) {
+Boolean IRO_SimplifyConditionals(void) {
     IRONode* fnode;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     IRONode* start;
 #endif
     IRONode* end;
-    int changed = FALSE;
+    Boolean changed = FALSE;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     for (fnode = IRO_FirstNode; fnode; fnode = fnode->nextnode) {
         if (fnode->last->type == IROLinearIf) {
             start = end = fnode;
@@ -1943,14 +2143,14 @@ int IRO_SimplifyConditionals(void) {
                 func_0058BE70(fnode, end)) {
 #endif
                 changed = TRUE;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 fnode = end->nextnode;
             } else {
                 fnode = fnode->nextnode;
 #endif
             }
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     }
 
 #endif
@@ -1969,7 +2169,7 @@ int IRO_SimplifyConditionals(void) {
     int changed = FALSE;
 
     for (fnode = IRO_FirstNode; fnode; fnode = fnode->nextnode) {
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4C75F0): runs of If or IfNot
+#if OLD_IS(OLD_233) // 2.3.3 (0x4C75F0): runs of If or IfNot
         if (fnode->last->type == IROLinearIf || fnode->last->type == IROLinearIfNot) {
             start = end = fnode;
             while (fnode->nextnode &&
@@ -2008,7 +2208,7 @@ Boolean IRO_EvaluateDefinitePointers(Object* func) {
     IROListNode* scan;
     IROListNode* list;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (!COPTS_T.opt_pointer_analysis) {
 #else
     if (!copts.opt_pointer_analysis) {
@@ -2084,7 +2284,6 @@ typedef struct IROStdFunc {
     Boolean (*evaluate)(IROLinear* call, IROList* result);
 } IROStdFunc;
 extern IROStdFunc IRO_StdFuncs[480];
-extern Boolean IRO_IsFunctionObject(Object* obj);
 extern void IRO_ResetList(IROList* list);
 extern Boolean CScope_IsStdNameSpace(NameSpace* nspace);
 
@@ -2092,6 +2291,7 @@ static int StdFuncCompare(const void* key, const void* elem) {
     return strcmp((const char*)key, ((const IROStdFunc*)elem)->name);
 }
 
+#if !MWCC_ARM // b137's is BackEndMacros.c's
 void IRO_EvaluateStandardFunctionCalls(IROLinear* linear) {
     Object* obj;
     char* name;
@@ -2099,17 +2299,17 @@ void IRO_EvaluateStandardFunctionCalls(IROLinear* linear) {
     IROList list;
 
     for (; linear; linear = linear->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (linear->type == IROLinearFunccall &&
             !(linear->u.funccall.functype->flags & FUNC_INTRINSIC) &&
 #else
-            if (linear->type == IROLinearFunccall &&
-                !(linear->u.funccall.functype->flags & FUNC_INTRINSIC) &&
+        if (linear->type == IROLinearFunccall &&
+            !(linear->u.funccall.functype->flags & FUNC_INTRINSIC) &&
 #endif
             linear->u.funccall.callee->type == IROLinearOperand &&
             linear->u.funccall.callee->u.node->type == EOBJREF &&
             (obj = linear->u.funccall.callee->u.node->data.objref)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (!obj ||
                 !obj->name ||
                 !IRO_IsFunctionObject(obj) ||
@@ -2119,14 +2319,14 @@ void IRO_EvaluateStandardFunctionCalls(IROLinear* linear) {
                  !CScope_IsStdNameSpace(obj->nspace) &&
                  obj->nspace != cscope_root)) {
 #else
-                if (!obj ||
-                    !obj->name ||
-                    !IRO_IsFunctionObject(obj) ||
-                    (obj->sclass != 0 && obj->sclass != TK_EXTERN) ||
-                    (obj->qual & 0x80000) ||
-                    (copts.cplusplus &&
-                     !CScope_IsStdNameSpace(obj->nspace) &&
-                     obj->nspace != cscope_root)) {
+            if (!obj ||
+                !obj->name ||
+                !IRO_IsFunctionObject(obj) ||
+                (obj->sclass != 0 && obj->sclass != TK_EXTERN) ||
+                (obj->qual & 0x80000) ||
+                (copts.cplusplus &&
+                 !CScope_IsStdNameSpace(obj->nspace) &&
+                 obj->nspace != cscope_root)) {
 #endif
                 name = NULL;
             } else {
@@ -2152,6 +2352,7 @@ void IRO_EvaluateStandardFunctionCalls(IROLinear* linear) {
         }
     }
 }
+#endif
 
 // The variable C library functions set on error (errno), named by a pragma.
 extern char data_00608B58[256];
@@ -2164,7 +2365,7 @@ VarRecord* func_0057B6C0(void) {
     Object* obj;
 
     for (var = IRO_FirstVar; var; var = var->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if ((obj = var->object) &&
             (obj->datatype == DDATA || obj->datatype == DABSOLUTE) &&
 #else
@@ -2172,7 +2373,7 @@ VarRecord* func_0057B6C0(void) {
                 (obj->datatype == DDATA || obj->datatype == DABSOLUTE) &&
 #endif
             obj->sclass != TK_STATIC &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             (!copts.cplusplus ||
              CScope_IsStdNameSpace(obj->nspace) ||
              obj->nspace == cscope_root) &&
@@ -2201,7 +2402,7 @@ Boolean func_0057B7A0(Object* obj) {
     char* name;
     IROStdFunc* entry;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x53AAB0) has the same lookup on its own table (0x5720E0, 480
     // entries, errno-only handler 0x53ABE0), but the headers' enabled bytes
     // (0x572050.., 15 of them) are 0 in the image and no b52 code writes them
@@ -2225,7 +2426,7 @@ Boolean func_0057B7A0(Object* obj) {
         name = obj->name->name;
     }
     entry = name ? bsearch(name, IRO_StdFuncs, 480, sizeof(IROStdFunc), StdFuncCompare) : NULL;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (entry &&
         entry->header &&
         entry->header->enabled &&

@@ -11,8 +11,10 @@
 #include <stdio.h>
 #include <string.h>
 
+#if !MWCCPSP
 static SInt32 pp_text_depth;
 static char* pp_text_start;
+#endif
 
 void CPrep_PreprocessDumpNewLine(void) {
     if (copts.line_prepdump && pplist.data && filesp >= 0) {
@@ -20,7 +22,7 @@ void CPrep_PreprocessDumpNewLine(void) {
     }
 }
 
-#if MWCCPSP && MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD
 extern const char* COS_GetFileName(const char* path); // COSToolsCLT.c
 #define CPREP_DUMP_301 1 // 3.0.1: the name from COS_GetFileName, a spec's into linebuf
 #else
@@ -215,6 +217,7 @@ static void CPrep_DumpString(UInt8* str, short len) {
     }
 }
 
+#if !MWCCPSP
 void CPrep_PreprocessDumpDirective(char* directive, char* name) {
     if (!copts.line_prepdump && nlflag && pplist.size > 0) {
         AppendGListName(&pplist, "\r\n");
@@ -233,6 +236,7 @@ void CPrep_PreprocessDumpDirectiveEnd(void) {
         AppendGListData(&pplist, pp_text_start, pos - pp_text_start);
     }
 }
+#endif
 
 #if MWCCPS2 // b210/b198 (0x4D39A0): pplist set up by the caller; spaces between tokens that
 // would run together; asm blocks keep the comment options
@@ -1230,7 +1234,7 @@ void CPrep_Preprocess(void) {
                             AppendGListData(&pplist, "__restrict", 10);
                         }
                         break;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     case TK_UU_VEC2X32FLOAT_UU:
                         AppendGListData(&pplist, "__vec2x32float__", 16);
                         break;

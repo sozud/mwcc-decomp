@@ -31,14 +31,14 @@ enum {
     CheckResult_Promotion,
     CheckResult_Conversion,
     CheckResult_UserConversion
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 };
 
 #pragma pack(push, 2)
 #else
 };
 
-#if !MWCCPSP // 3.0.1: natural alignment
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment
 #pragma pack(push, 2)
 #endif
 #endif
@@ -54,14 +54,14 @@ struct ArgMatch {
     ComparisonValues standard;
     SInt16 userconversions;
     ComparisonValues userStandard;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     struct ObjectList* list;
 };
 #pragma pack(pop)
 #else
     struct ObjectList* list;
 };
-#if !MWCCPSP // 3.0.1: natural alignment
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment
 #pragma pack(pop)
 #endif
 #endif
@@ -100,7 +100,7 @@ extern ENode* CExpr_New_EBINNOT_Node(ENode* input);
 extern ENode* unary_expression(void);
 extern ENode* do_castnullcheck(ENode* condexpr, ENode* nullcheckexpr);
 extern ENode* CExpr_SafeClassPointerCast(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ENode* expr, TypeClass* a, TypeClass* b, Boolean typconflag, Boolean pathcheckflag
 );
 extern ENode* PointerToMemberCast(
@@ -198,14 +198,14 @@ extern void CExpr_MatchCV(Type* t1, UInt32 q1, Type* t2, UInt32 q2, ArgMatch* ma
 extern ENode* CExpr_FuncCallSix(
     Object* func, ENode* arg1, ENode* arg2, ENode* arg3, ENode* arg4, ENode* arg5, ENode* arg6
 );
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern ENode* funccallexpr(Object* func, ENode* arg1, ENode* arg2, ENode* arg3, ENode* arg4);
 extern ENode* CExpr_AdjustFunctionCall(ENode* expr);
 extern ENode* CExpr_IsTempConstruction(ENode* expr, Type* type, ENode** resultexpr);
 #else
 extern ENode* funccallexpr(Object* func, ENode* arg1, ENode* arg2, ENode* arg3, ENode* arg4);
 extern ENode* CExpr_AdjustFunctionCall(ENode* expr);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 extern Boolean CExpr_IsTempConstruction(ENode* expr, Type* type, ENode** resultexpr);
 #else
 extern ENode* CExpr_IsTempConstruction(ENode* expr, Type* type, ENode** resultexpr);
@@ -215,7 +215,7 @@ extern ENode* create_objectnode2(Object* obj);
 extern ENode* create_objectrefnode(Object* obj);
 extern ENode* CExpr_MakeObjRefNode(Object* obj, Boolean markUsed);
 extern Boolean CExpr_IsLValue(ENode* expr);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern ENode* CExpr_TempModifyExpr(ENode* expr);
 extern ENode* promote(ENode* expr, Type* type);
 extern void CExpr_ArithmeticConversion(ENode** left, ENode** right);
@@ -241,11 +241,12 @@ extern ENode* makediadicnode(ENode* left, ENode* right, UInt8 ty);
 extern ENode* CExpr_BinaryFloatExpression(ENode* expr);
 extern ENode* CExpr_UnaryFloatExpression(ENode* expr);
 extern ENode* CExpr_NewENode(ENodeType ty);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern ENode* CExpr_CopyENode(ENode* expr);
+#define CEXPR_COPYENODE(expr) CExpr_CopyENode(expr)
 #endif
 extern ENode* nullnode(void);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 // 3.0.1 (0x52A990): a copy of an expression node (2.4.7 copied inline)
 extern ENode* CExpr_CopyENode(ENode* expr);
@@ -254,7 +255,7 @@ extern ENode* CExpr_CopyENode(ENode* expr);
 #endif
 extern ENode* CExpr_NewETEMPNode(Type* type, Boolean assign_id);
 extern ENode* CExpr_NewTemplDepENode(TemplDepSubType t);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern ENode* forceintegral(ENode* expr);
 extern Boolean CExpr_AllBitsSet(ENode* expr);
 extern void CExpr_SearchExprTree(ENode* expr, CExprSearchCB callback, SInt32 count, ...);
@@ -284,6 +285,16 @@ extern ENode* CExpr_GenericFuncCall(
     Boolean isAmbiguous,
     Boolean checkAccess
 );
+#if MWCCPS2
+extern ENode* ps2_CExpr_FuncCall_533660(
+    TypeClass* tclass,
+    ENode* objexpr,
+    Object* func,
+    NameSpaceObjectList* list,
+    ENodeList* args,
+    Boolean checkAccess
+);
+#endif
 extern short user_assign_check(
     ENode* expr,
     Type* type,

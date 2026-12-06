@@ -1,6 +1,11 @@
 #include "compiler/mwcc_core.h"
 #if MWCCPS2 // the original unit is DWARF.c (its assert messages name it)
 #line 4 "DWARF.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "DWARF.c"
+#endif
 #endif
 // mwccpsp 3.0.1 DWARF.c (0x531730..0x535110): DWARF 1 debug information
 // (.debug and .line sections, one pair per function) for the MIPS ELF
@@ -114,9 +119,9 @@ typedef struct DwSavedRegs {
 } DwSavedRegs;
 
 static SInt32 dw_active; // 0x604840 set up for this file
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198) || MWCC_OLD
 #define DW_ACTIVE 1 // b145 has no dw_active: every test of it is gone
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define DW_SET_ACTIVE() ((void)0)
 #else
 #define DW_SET_ACTIVE() ((void)0)
@@ -148,7 +153,12 @@ extern ObjectList* data_006242D4; // the function's static locals
 
 void func_00535220(int kind); // begin a unit (dw_unit)
 void* func_00535110(Type* type); // the type's reference
-SInt32* func_00532800(SInt32 base, SInt32 size);
+typedef struct DwLine {
+    SInt32 line;
+    SInt32 offset;
+} DwLine;
+
+DwLine* func_00532800(SInt32 base, SInt32 size);
 SInt32 func_005328B0(DwNode* unit);
 void func_00532990(DwNode* node);
 SInt32 func_005331C0(DwNode* node);
@@ -190,7 +200,7 @@ void func_00531730(Object* obj) {
     DwFuncRef* prev;
     DwFuncRef* ref;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.mips_option132 != 1) {
 #else
     if (copts.mips_option132 != 1) {
@@ -318,8 +328,17 @@ void func_00531A60(void) {
 
     if (copts.absolutepath) {
         COS_FileGetPathName(dw_filename, &cparamblkptr->sourcefile, NULL);
+#if MWCC_OLD_011126_LINE && MWCCPSP_NATIVE
+        // the original runs under wibo, where a full path starts with its drive
+        // ("Z:\"); the native's start at the separator
+        if (dw_filename[0] == '\\' && strlen(dw_filename) + 2 < sizeof(dw_filename)) {
+            memmove(dw_filename + 2, dw_filename, strlen(dw_filename) + 1);
+            dw_filename[0] = 'Z';
+            dw_filename[1] = ':';
+        }
+#endif
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         COS_FileGetFSSpecInfo(&cparamblkptr->sourcefile, NULL, NULL, (StringPtr)dw_filename);
 #else
         COS_FileGetFSSpecInfo(&cparamblkptr->sourcefile, NULL, 0x104, dw_filename, 0x100);
@@ -366,7 +385,7 @@ void func_00531C10(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
         Boolean inreg;
 
         a2 = addr;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (a2.basereg == -1 &&
             COPTS_X.mips_option43 &&
             obj->datatype == DDATA &&
@@ -374,7 +393,7 @@ void func_00531C10(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
             (vi->reg != 0 ||
              VI_B210_CLASS(vi) == 5 ||
              (VI_B210_2F(vi) != 0 && VI_B210_CLASS(vi) == 0))) {
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
         if (a2.basereg == -1 &&
             COPTS_X.mips_option43 &&
             obj->datatype == DDATA &&
@@ -394,9 +413,9 @@ void func_00531C10(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
             inreg = FALSE;
         }
         if (inreg) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             switch (VI_B210_CLASS(OBJ_DATA_INFO(obj))) {
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
             switch (VI_B210_CLASS(obj->u.data.info)) {
 #else
             switch (obj->u.data.info->unk24[2]) {
@@ -467,6 +486,8 @@ void func_00531C10(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
 #define CError_B145_SHIFT -2 // b145 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
 void func_00531D90(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
     ObjAddress addr;
     DwNode* block;
@@ -533,7 +554,7 @@ void func_00531D90(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
     debugname = galloc(strlen(((HashNameNode*)func->f24)->name) + 9);
     strcpy(debugname, ".debug_");
     strcpy(debugname + 7, ((HashNameNode*)func->f24)->name);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     dw_current->f24 =
         ELF_NewUndefinedSymbol(debugname, ((ELFSection*)dw_current->f14)->index, 0, 3, 0, 0);
     dw_current->f28 =
@@ -600,7 +621,7 @@ void func_00531D90(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
         o = list->object;
         if (!o->debugInfo.entry) {
             node = DW_NewNode(0xC);
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
             // 011126 (0x502920): the name and type are set first too
             node->f20 = o->name;
             node->f28 = func_00535110(o->type);
@@ -637,6 +658,8 @@ void func_00531D90(Object* obj, Boolean global, ELFSymbol* sym, SInt32 size) {
     DW_S16(func, 0x2C) = numparams;
     cu->f20 = func;
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #undef CError_B145_SHIFT
@@ -668,7 +691,7 @@ void func_00535220(int kind) {
         ELF_SetRelSection(unit->f1C, unit->f20);
         ((ELFSection*)unit->f1C)->shdr.sh_addralign = 0;
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         unit->f24 =
             ELF_NewUndefinedSymbol(".debug", (UInt16)((ELFSection*)unit->f14)->index, 0, 3, 0, 0);
 #else
@@ -690,13 +713,13 @@ void func_00535220(int kind) {
 // types it refers to) the first time it is asked for
 void* func_00535110(Type* type) {
     DwType* rec;
+    UInt32 hash;
     StructMember* member;
     ClassList* base;
     ObjMemberVar* ivar;
     FuncArg* arg;
-    int hash;
 
-    hash = ((PtrInt)type >> 2) & 0x3FF;
+    hash = ((UInt32)type >> 2) & 0x3FF;
     for (rec = dw_types[hash]; rec; rec = rec->next) {
         if (rec->unk04 == type) {
             return rec;
@@ -710,6 +733,12 @@ void* func_00535110(Type* type) {
     rec->unk08 = NULL;
     dw_changed = TRUE;
     switch (type->type) {
+        case TYPEARRAY:
+            func_00535110(TPTR_TARGET(type));
+            break;
+        case TYPEPOINTER:
+            func_00535110(TPTR_TARGET(type));
+            break;
         case TYPESTRUCT:
             for (member = TYPE_STRUCT(type)->members; member; member = member->next) {
                 func_00535110(member->type);
@@ -725,22 +754,20 @@ void* func_00535110(Type* type) {
             break;
         case TYPEFUNC:
             func_00535110(TYPE_FUNC(type)->functype);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-            for (arg = TYPE_FUNC(type)->args; arg && arg != &elipsis && arg != &oldstyle;
-                 arg = arg->next) {
-#else
-            for (arg = TYPE_FUNC(type)->args; arg && arg != &elipsis && arg != &oldstyle;
-                 arg = arg->next) {
-#endif
+            for (arg = TYPE_FUNC(type)->args; arg; arg = arg->next) {
+                if (arg == &elipsis || arg == &oldstyle) {
+                    break;
+                }
                 func_00535110(arg->type);
             }
             break;
         case TYPEBITFIELD:
             func_00535110(TYPE_BITFIELD(type)->bitfieldtype);
             break;
-        case TYPEPOINTER:
-        case TYPEARRAY:
-            func_00535110(TPTR_TARGET(type));
+        case TYPEVOID:
+        case TYPEINT:
+        case TYPEFLOAT:
+        case TYPEENUM:
             break;
         default:
             break;
@@ -1031,6 +1058,12 @@ extern void func_00531460(ELFSection* section, SInt32 offset, UInt32 value); // 
 // zero word to be filled in); its size
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT -6 // b210 and b198 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -6 // b95 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -2 // b151 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
 SInt32 func_005342D0(DwTypeDesc* desc) {
     SInt32 size;
     UInt32 i;
@@ -1067,22 +1100,36 @@ SInt32 func_005342D0(DwTypeDesc* desc) {
             return 0;
     }
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
 
 // fundamental type codes of the integral types (IT_*)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static const UInt16 dw_fundtypes[20] = {3,   1,   2,   3,   8,      5,      6,
                                         8,   9,   0xB, 0xC, 0x8108, 0x8208, 0xE,
                                         0xF, 0xF, 0xF, 0xE, 0xA510, 0xA408};
 #else
-static const UInt16 dw_fundtypes[20] = {3,   1,   2,   3,   8,      5,      6,
-                                        8,   9,   0xB, 0xC, 0x8108, 0x8208, 0xE,
-                                        0xF, 0xF, 0xF, 0xE, 0xA510, 0xA408};
+enum {
+    MOD_pointer_to = 1,
+    MOD_reference_to = 2
+};
 #endif
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -2 // b151 asserts
 // 0x534F60: describe a type as an attribute: pointers and references become
 // modifiers of their target, a function's pointer refers to the function
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
+#if MWCC_OLD
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -4 // b87 asserts
 void func_00534F60(DwType* rec, DwTypeDesc* desc) {
     Type* type;
     DwNode* ref;
@@ -1138,8 +1185,153 @@ void func_00534F60(DwType* rec, DwTypeDesc* desc) {
         desc->attr = desc->attr == 0x55 ? 0x63 : 0x83;
     }
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#else
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -4 // b95 asserts
+void func_00534F60(DwType* rec, DwTypeDesc* desc) {
+    Type* type;
+    DwNode* ref;
+    int fund;
+
+    ref = NULL;
+    type = rec->unk04;
+    desc->count = 0;
+    for (;;) {
+        switch (type->type) {
+            case TYPEPOINTER:
+                desc->mods[desc->count++] =
+                    (TPTR_QUAL(type) & Q_REFERENCE) ? MOD_reference_to : MOD_pointer_to;
+                type = TPTR_TARGET(type);
+                if (type->type == TYPEFUNC) {
+                    ref = rec->unk08;
+                }
+                rec = func_00535110(type);
+                continue;
+            case TYPEVOID:
+            case TYPEMEMBERPOINTER:
+                desc->attr = 0x55;
+                desc->fundtype = 0x14;
+                desc->size = 4;
+                break;
+            case TYPEINT:
+            case TYPEFLOAT:
+                switch (TYPE_INTEGRAL(type)->integral) {
+                    case IT_BOOL:
+                        fund = 3;
+                        break;
+                    case IT_CHAR:
+                        fund = 1;
+                        break;
+                    case IT_SCHAR:
+                        fund = 2;
+                        break;
+                    case IT_UCHAR:
+                        fund = 3;
+                        break;
+                    case IT_WCHAR_T:
+#if V301_BEFORE(219) // b210 (PS2 and PSP): an unsigned short
+                        fund = 6;
+#else
+                        fund = 8;
+#endif
+                        break;
+                    case IT_SHORT:
+                        fund = 5;
+                        break;
+                    case IT_USHORT:
+                        fund = 6;
+                        break;
+                    case IT_INT:
+                        fund = 8;
+                        break;
+                    case IT_UINT:
+                        fund = 9;
+                        break;
+                    case IT_LONG:
+                        fund = 0xB;
+                        break;
+                    case IT_ULONG:
+                        fund = 0xC;
+                        break;
+                    case IT_LONGLONG:
+                        fund = 0x8108;
+                        break;
+                    case IT_ULONGLONG:
+                        fund = 0x8208;
+                        break;
+                    case IT_FLOAT:
+                        fund = 0xE;
+                        break;
+                    case IT_SHORTDOUBLE:
+                        fund = 0xF;
+                        break;
+                    case IT_DOUBLE:
+                        fund = 0xF;
+                        break;
+                    case IT_LONGDOUBLE:
+                        fund = 0xF;
+                        break;
+#if MWCCPS2
+                    case IT_17:
+                        fund = 0xA408;
+                        break;
+                    case IT_18:
+                        fund = 0xA510;
+                        break;
+#else
+                    case IT_VEC2X32FLOAT:
+                        fund = 0xA408;
+                        break;
+                    case IT_18:
+                        fund = 0xA510;
+                        break;
+                    case IT_17:
+                        fund = 0xE;
+                        break;
+#endif
+                    default:
+                        CError_FATAL(337);
+                        break;
+                }
+                desc->attr = 0x55;
+                desc->fundtype = fund;
+                desc->size = 4;
+                break;
+            case TYPEENUM:
+            case TYPESTRUCT:
+            case TYPECLASS:
+            case TYPEFUNC:
+            case TYPEARRAY:
+                desc->attr = 0x72;
+                if (ref) {
+                    desc->ref = ref;
+                } else {
+                    desc->ref = rec->unk08;
+                }
+                desc->size = 6;
+                break;
+            default:
+                CError_FATAL(362);
+                break;
+        }
+        break;
+    }
+    if (desc->count) {
+        desc->size += desc->count + 2;
+        desc->attr = desc->attr == 0x55 ? 0x63 : 0x83;
+    }
+}
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#endif
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 
 // a location as the backend records it for the frame and each saved register
 // (BE_macro.c SavedReg): how, the register, an offset and the base register
@@ -1152,8 +1344,20 @@ typedef struct DwLoc {
     UInt8 pad2[7];
 } DwLoc;
 
+// b69 and 011126 describe a saved GPR (and the 0x2013 location) as 8 bytes, so
+// DEREF 0x82 (011126 0x501C46, b69 0x501916)
+#if MWCC_OLD_EARLY && !OLD_IS(OLD_233)
+#define DW_GPR_SAVE 8
+#else
+#define DW_GPR_SAVE 4
+#endif
+
 // 0x533F30: write a location attribute (attr) to .debug; deref is the size of
 // the value at a frame address; the size written, 0 for no location
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -4 // b95 asserts
 SInt32 func_00533F30(DwLoc* loc, UInt16 attr, int deref) {
     ELFSection* sec;
     SInt32 size;
@@ -1176,7 +1380,7 @@ SInt32 func_00533F30(DwLoc* loc, UInt16 attr, int deref) {
                 func_005314F0(sec, 7);
                 size += 6;
             }
-#if MWCCPS2 // b210/b198: the opcode in a byte
+#if MWCC_PS2_SHARED // b210/b198: the opcode in a byte
             {
                 UInt8 op;
                 if (deref == 4) {
@@ -1217,10 +1421,15 @@ SInt32 func_00533F30(DwLoc* loc, UInt16 attr, int deref) {
             return 0;
     }
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 // 0x5340F0: write a variable's location attribute to .debug from what
 // DW_SET_LOCATION recorded; its size
-#if MWCCPS2 && !MWCCPSP_NATIVE // b210/b198: the variable's location read as fields
+// b210/b198: the variable's location read as fields
+#if MWCC_PS2_SHARED && !MWCCPSP_NATIVE
 typedef struct DwVarLoc {
     UInt8 pad[0x2C];
     UInt16 kind; // +0x2C
@@ -1230,6 +1439,8 @@ typedef struct DwVarLoc {
     SInt32 offset; // +0x34
     SInt32 gprel; // +0x38
 } DwVarLoc;
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -4 // b95 asserts
 SInt32 func_005340F0(DwNode* node) {
     ELFSection* sec;
     SInt32 size;
@@ -1287,7 +1498,13 @@ SInt32 func_005340F0(DwNode* node) {
             return 0;
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #else
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -4 // b87 asserts
 SInt32 func_005340F0(DwNode* node) {
     ELFSection* sec;
     SInt32 size;
@@ -1343,52 +1560,64 @@ SInt32 func_005340F0(DwNode* node) {
             return 0;
     }
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #endif
-#undef CError_PS2_SHIFT
-#define CError_PS2_SHIFT 0
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -2 // b151 asserts
 // 0x5328B0: the function's .line table: its length, the base address (a
 // relocation), each (line, position, offset), and an end entry at the code
 // size; the offset of the length
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
 SInt32 func_005328B0(DwNode* unit) {
-    DwNode* func;
+    DwLine* table;
     ELFSection* line;
-    SInt32* table;
-    SInt32 count;
+    int i;
     SInt32 offset;
-    SInt32 i;
+    DwNode* func;
+    SInt32 count;
 
-    func = unit->first->next;
     line = unit->f1C;
+    func = unit->first->next;
     CError_ASSERT(2173, func && (func->tag == 0x14 || func->tag == 6));
     table = DW_PTR(func, 0x40);
-    count = table[0];
+    count = table->line;
     offset = func_00531580(line, (count + 1) * 10 + 8);
     func_00531580(line, 0);
     for (i = 1; i <= count; i++) {
-        func_00531580(line, table[i * 2]);
+        func_00531580(line, table[i].line);
         func_00531520(line, 0xFFFF);
-        func_00531580(line, table[i * 2 + 1]);
+        func_00531580(line, table[i].offset);
     }
     func_00531580(line, 0);
     func_00531520(line, 0xFFFF);
-    func_00531580(line, table[1]);
+    func_00531580(line, table->offset);
     return offset;
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
 
 extern MPCodeBlock* data_00624FD0; // the function's first block
 
 // 0x532800: the function's line table: a count and the code size, then a
 // (line, offset) pair at each change of source line
-SInt32* func_00532800(SInt32 base, SInt32 size) {
+DwLine* func_00532800(SInt32 base, SInt32 size) {
     MPCodeBlock* block;
     MPCode* pc;
-    SInt32* table;
-    SInt32* entry;
+    DwLine* table;
+    DwLine* entry;
     SInt32 count;
     SInt32 last;
 
@@ -1402,18 +1631,18 @@ SInt32* func_00532800(SInt32 base, SInt32 size) {
             }
         }
     }
-    table = galloc((count + 1) * 8);
-    table[0] = count;
-    table[1] = size;
+    table = galloc((count + 1) * sizeof(DwLine));
+    table->line = count;
+    table->offset = size;
     entry = table;
     last = -1;
     for (block = data_00624FD0; block; block = block->next) {
         for (pc = block->first; pc; pc = pc->next) {
             if (!(pc->flags & 0x40000000) && pc->unk20 > 0 && pc->unk20 != last) {
-                entry += 2;
+                entry++;
                 last = pc->unk20;
-                entry[0] = last;
-                entry[1] = pc->offset + base;
+                entry->line = last;
+                entry->offset = pc->offset + base;
             }
         }
     }
@@ -1458,6 +1687,8 @@ SInt32* func_00532800(SInt32 base, SInt32 size) {
 #define CError_B145_SHIFT -2 // b145 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
 SInt32 func_005331C0(DwNode* node) {
     DwTypeDesc desc;
     ELFSection* sec;
@@ -1558,7 +1789,7 @@ SInt32 func_005331C0(DwNode* node) {
             }
             for (oec = DW_PTR(node, 0x2C); oec; oec = oec->next) {
                 switch (elemsize) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     case 1:
                         func_005314F0(sec, oec->val.lo);
                         break;
@@ -1649,13 +1880,13 @@ SInt32 func_005331C0(DwNode* node) {
                     attr = 0x20C3;
                 } else if (i == 0x1F) {
                     if (loc[i].kind) {
-                        size += func_00533F30(&loc[i], 0x2A3, 4);
+                        size += func_00533F30(&loc[i], 0x2A3, DW_GPR_SAVE);
                     }
                     continue;
                 } else {
                     continue;
                 }
-                size += func_00533F30(&loc[i], attr, 4);
+                size += func_00533F30(&loc[i], attr, DW_GPR_SAVE);
             }
             // the saved FP registers: f20-f30
             loc = (DwLoc*)DW_ADDR(node, 0x858);
@@ -1665,7 +1896,7 @@ SInt32 func_005331C0(DwNode* node) {
                 }
             }
             if (DW_S32(node, 0x4C)) {
-                size += func_00533F30((DwLoc*)DW_ADDR(node, 0x48), 0x2013, 4);
+                size += func_00533F30((DwLoc*)DW_ADDR(node, 0x48), 0x2013, DW_GPR_SAVE);
             }
             DW_NAME_ATTR(node->f20, size);
             DW_MANGLED_ATTR(node, size);
@@ -1725,6 +1956,8 @@ SInt32 func_005331C0(DwNode* node) {
     func_00531460(sec, (SInt32)(PtrInt)node->f14, size);
     return size;
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #undef CError_B145_SHIFT
@@ -1796,7 +2029,7 @@ typedef struct DwUnk605C64 {
 // for none
 static inline SInt32 DW_LocAddrPos(DwNode* node) {
     switch (DW_S16(node, 0x2C)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case 3:
             return 5;
         case 4:
@@ -1820,6 +2053,8 @@ static inline SInt32 DW_LocAddrPos(DwNode* node) {
 #define CError_B145_SHIFT -2 // b145 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -2 // b119 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
 void func_00532990(DwNode* node) {
     DwTypeDesc desc;
     SInt32 pos;
@@ -1923,7 +2158,7 @@ void func_00532990(DwNode* node) {
                 for (u = DW_PTR(dw_current, 0x30); u; u = u->next) {
                     at = size + 0x1C + i;
                     DW_ENTRY_WORD(node, at) = u->offset;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     ELF_AddReloc(
                         2, node->parent->f24, node->offset + at, DW_PTR(dw_unk605C5C, 0x30), 0
                     );
@@ -1945,6 +2180,8 @@ void func_00532990(DwNode* node) {
             break;
     }
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #undef CError_B145_SHIFT

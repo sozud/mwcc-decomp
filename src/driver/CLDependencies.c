@@ -119,9 +119,13 @@ static Boolean _FindFileInPath(Path* path, const char* filename, Path** thepath,
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-9)
+#endif
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 9
 #endif
 static Boolean FindFileInPaths(Paths* paths, const char* filename, Path** thepath, OSSpec* spec) {
     UInt16 idx;
@@ -132,7 +136,7 @@ static Boolean FindFileInPaths(Paths* paths, const char* filename, Path** thepat
 #if MWCCPSP
         OS_ASSERT(166, path);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         OS_ASSERT(176, path);
 #else
         OS_ASSERT(175, path);
@@ -145,7 +149,7 @@ static Boolean FindFileInPaths(Paths* paths, const char* filename, Path** thepat
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -346,7 +350,7 @@ int Deps_ChangeSpecialAccessPath(OSSpec* srcfss, Boolean initialize) {
                 482, "Unhandled include file search type (%d)\n", optsCompiler.includeSearch
             );
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             DO_INTERNAL_ERROR(
                 453, "Unhandled include file search type (%d)\n", optsCompiler.includeSearch
             );
@@ -369,7 +373,27 @@ Path* Deps_GetSpecialAccessPath(void) {
     return specialAccessPath;
 }
 
-#if MWCCPSP
+#if MWCC_ARM
+extern CWFileSpec* (*b137_data_0063A824)(void); // CPrepLexer.c: the file an #include is read in
+
+// 0x43C6C0: b137's preprocessor names the including file itself (no include stack)
+static void SetSpecialAccessPathFromIncludeStackTOS(SInt32 specFormat) {
+    OSSpec spec;
+    CWFileSpec* file;
+
+    if (optsCompiler.includeSearch == IncludeSearch_Include) {
+        file = b137_data_0063A824 ? b137_data_0063A824() : NULL;
+        if (file) {
+            func_004246A0(specFormat, file, &spec);
+            if (!specialAccessPath || !OS_EqualPathSpec(&spec.path, specialAccessPath->spec)) {
+                Deps_ChangeSpecialAccessPath(&spec, FALSE);
+            }
+        } else {
+            Deps_ChangeSpecialAccessPath(NULL, FALSE);
+        }
+    }
+}
+#elif MWCCPSP
 // 0x42E070
 static void SetSpecialAccessPathFromIncludeStackTOS(SInt32 specFormat) {
     OSSpec spec;
@@ -510,7 +534,7 @@ static char* EscapeName(Boolean spaces, char* escbuf, char* path) {
     return ret;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // the native tool writes POSIX names (the specs keep Windows separators)
 static char* DepsName(char* buf, const char* name) {
     char* p = buf;
@@ -577,7 +601,7 @@ void Deps_ListDependencies(Incls* incls, File* file, OSHandle* h) {
 #if MWCCPSP
             LIST_DEP("%s%s%s%s ", DEPS_NAME(path, outfilename), ":");
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             LIST_DEP("%s%s%s%s ", DEPS_NAME(path, outfilename), ":");
 #else
             LIST_DEP("%s%s%s%s ", outfilename, ":");
@@ -587,7 +611,7 @@ void Deps_ListDependencies(Incls* incls, File* file, OSHandle* h) {
 #if MWCCPSP
             LIST_DEP("%s%s%s %s\n", DEPS_NAME(path, file->srcfilename), totdeps ? "\\" : "");
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             LIST_DEP("%s%s%s %s\n", DEPS_NAME(path, file->srcfilename), totdeps ? "\\" : "");
 #else
             LIST_DEP("%s%s%s %s\n", file->srcfilename, totdeps ? "\\" : "");
@@ -598,7 +622,7 @@ void Deps_ListDependencies(Incls* incls, File* file, OSHandle* h) {
 #if MWCCPSP
             LIST_DEP("%s%s%s%s %s\n", DEPS_NAME(path, file->srcfilename), ":", totdeps ? "\\" : "");
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             LIST_DEP("%s%s%s%s %s\n", DEPS_NAME(path, file->srcfilename), ":", totdeps ? "\\" : "");
 #else
             LIST_DEP("%s%s%s%s %s\n", file->srcfilename, ":", totdeps ? "\\" : "");
@@ -614,7 +638,7 @@ void Deps_ListDependencies(Incls* incls, File* file, OSHandle* h) {
 #if MWCCPSP
             LIST_DEP("\t%s%s%s %s\n", DEPS_NAME(path, path), totdeps ? "\\" : "");
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             LIST_DEP("\t%s%s%s %s\n", DEPS_NAME(path, path), totdeps ? "\\" : "");
 #else
             LIST_DEP("\t%s%s%s %s\n", path, totdeps ? "\\" : "");

@@ -3,7 +3,7 @@
 #define PSP_BE_H
 
 #include "compiler/common.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #include "psp/OpcodesB52.h"
 #endif
 #include <stddef.h>
@@ -29,7 +29,7 @@ typedef enum RegClass301 {
 
 // 1 << n as x86 computes it (the count taken mod 32; register masks shift by
 // VFPU register numbers up to 127)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #include <stdio.h>
 #include <stdlib.h>
 #define BE_TRACE(args) \
@@ -62,9 +62,51 @@ typedef long PtrInt;
 typedef SInt32 PtrInt;
 #endif
 
+// the opcode parameter of mips.c's instruction makers: b95's are int (they pass a UInt16 opcode
+// on without extending it; the other units' declarations keep UInt16), b119's UInt16
+#if PS2_BEFORE(103)
+typedef int MipsOp;
+#else
+typedef UInt16 MipsOp;
+#endif
+// vformatpcode's (func_00490400) opcode: signed in b95
+#if PS2_BEFORE(103)
+typedef SInt16 FormatOp;
+#else
+typedef UInt16 FormatOp;
+#endif
+
 // number of back-end opcodes (data_006115F8[]): mwccps2 b210 has fewer
 // (no VFPU); BE_EncodeAll compares against 0x40A where mwccpsp has 0x518
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+// 2.3.3 numbers its opcodes on its own (tools/mwccps2/b233/re/gen_op233.py pairs its table, built
+// at 0x48A600, with ours by name): ours less nop.bl (0xBB), less 0x28 numbers ours leaves free at
+// 0x126..0x14D, less two macros (l.s 0x461, s.s 0x484). OP233(n) is 2.3.3's number for our n; an
+// opcode 2.3.3 lacks gets a number outside its range. The matching build writes every opcode literal
+// with it (PS2_OP, OPC, MACRO_OP); the native keeps our numbering and table (and translates for its
+// scheduler through op233_of[], src/psp/backend/OpMap233.c).
+#if OLD_IS(OLD_233) && !MWCCPSP_NATIVE
+#define B233_OPS 1
+#define OP233(n) \
+    ((n) < 0xBB         ? (n) \
+         : (n) == 0xBB  ? 0x7E00 + (n) \
+         : (n) < 0x14E  ? (n) - 1 \
+         : (n) < 0x40A  ? (n) - 0x29 \
+         : (n) < 0x461  ? (n) - 0x4D \
+         : (n) == 0x461 ? 0x7E00 + (n) \
+         : (n) < 0x484  ? (n) - 0x4E \
+         : (n) == 0x484 ? 0x7E00 + (n) \
+         : (n) < 0x4AF  ? (n) - 0x4F \
+                        : (n))
+#else
+#define B233_OPS 0
+#endif
+#if B233_OPS
+#define BE_NUM_OPCODES 0x3BD // 2.3.3: its macros start here (0x48A550's first)
+#elif PS2_BEFORE(95)
+#define BE_NUM_OPCODES 0x3BD // b87: 0x36 fewer than b95 (OpcodeTablePS2B87.c)
+#elif PS2_BEFORE(103)
+#define BE_NUM_OPCODES 0x3F3 // b95: 0x16 fewer than b103/b119 (OpcodeTablePS2B95.c)
+#elif PS2_BEFORE(120)
 #define BE_NUM_OPCODES 0x409 // b119 has no nop.bl (0xBB)
 #elif MWCCPS2
 #define BE_NUM_OPCODES 0x40A
@@ -73,14 +115,49 @@ typedef SInt32 PtrInt;
 #endif
 // b119 has no nop.bl (b145/b210 0xBB): every real opcode above it is one
 // lower; tools/mwccps2/re/b119_ops.py writes such literals as PS2_OP(n)
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(103)
+// b95 (tools/mwccps2/b95/re/opnames.py): b119's numbers below 0x3E5 stay; b119's 0x3E5..0x408
+// are empty slots (nothing defines them in any PS2 build), where b95 defines madd .. wait
+// (0x3E5..0x3EE), so they map to unique numbers no opcode has; from 0x409 on b95 is 0x16 lower
+#define PS2_OP_B119_B95(m) ((m) < 0x3E5 ? (m) : (m) >= 0x409 ? (m) - 0x16 : 0x7E00 + (m))
+#if PS2_BEFORE(95)
+// b87 (tools/mwccps2/b87/opnames.py): b95's numbers below 0x125 stay; b95's empty slots
+// 0x125..0x14C are gone, so 0x14D..0x3E4 sit 40 lower; b87 has none of b95's madd .. wait
+// (0x3E5..0x3EE) nor the empty slots up to 0x3F2 (they map to unique numbers no opcode has), and
+// from 0x3F3 (the macros) on b87 is 0x36 lower
+#define PS2_OP_B95(m) \
+    ((m) < 0x125       ? (m) \
+         : (m) < 0x14D ? 0x7C00 + (m) \
+         : (m) < 0x3E5 ? (m) - 40 \
+         : (m) < 0x3F3 ? 0x7D00 + (m) \
+                       : (m) - 0x36)
+#define PS2_OP_B119(m) PS2_OP_B95(PS2_OP_B119_B95(m))
+#else
+#define PS2_OP_B95(m) (m)
+#define PS2_OP_B119(m) PS2_OP_B119_B95(m)
+#endif
+#define PS2_OP(n) PS2_OP_B119((n) > 0xBB ? (n) - 1 : (n))
+#elif PS2_BEFORE(120)
+#define PS2_OP_B119(m) (m)
 #define PS2_OP(n) ((n) > 0xBB ? (n) - 1 : (n))
+#elif B233_OPS
+#define PS2_OP(n) OP233(n)
 #else
 #define PS2_OP(n) (n)
 #endif
+// OPC(x): an opcode literal in this tree's numbering, written as the build numbers it
+#if B233_OPS
+#undef OPC
+#define OPC(x) OP233(x)
+#elif !defined(OPC)
+#define OPC(x) (x)
+#endif
 // macro opcodes are numbered right after the real ones (mwccpsp's 0x518+k is
 // mwccps2's 0x40A+k); tools/mwccps2/re/macro_ops.py writes them this way
-#if MWCCPS2
+#if B233_OPS
+#define MACRO_OP(k) \
+    (((k) >= 0x9B && (k) <= 0xA2) ? 0x7F00 + (k) : OP233(0x40A + (k) - ((k) >= 0xA3 ? 8 : 0)))
+#elif MWCCPS2
 // b210 lacks mwccpsp's eight VFPU load/store macros 0x9B..0xA2 (lv.s ..
 // lvi.s), so .start (0xA3) and everything after it come 8 earlier
 // b210 has no VFPU macros (mwccpsp 0x9B..0xA2): they map outside the opcode
@@ -92,7 +169,13 @@ typedef SInt32 PtrInt;
 #endif
 // entries in the opcode table (real + macro): b210 0x4AF, mwccpsp 0x5C5
 // (regressvaluestate's bound); the last macros count from the end
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if B233_OPS
+#define BE_NUM_OPDEFS 0x460 // 2.3.3 (LocalCSE's opvalue[], killallCSEs' bound)
+#elif PS2_BEFORE(95)
+#define BE_NUM_OPDEFS 0x462 // b87 (0x36 fewer than b95)
+#elif PS2_BEFORE(103)
+#define BE_NUM_OPDEFS 0x498 // b95 (the initializer's memset: 0x3720 words)
+#elif PS2_BEFORE(120)
 #define BE_NUM_OPDEFS 0x4AE
 #elif MWCCPS2
 #define BE_NUM_OPDEFS 0x4AF
@@ -116,7 +199,7 @@ typedef SInt32 PtrInt;
 // truncated copy, so tests and comparisons behave as before); use the MOP_
 // macros, which are the old accesses in the matching build.
 // MWCCPS2_B233_OPS301: a side build with 3.0.1's operand (source-only tests)
-#if MWCC_CORE == MWCC_CORE_B233 && !MWCCPS2_B233_OPS301
+#if OLD_IS(OLD_233) && !MWCCPS2_B233_OPS301
 // 2.3.3 (as b69, whose LocalCSE.c reads it so): kind, class, then a union at
 // +2 (a register's flags +2 and number +4, an immediate or label word +2, a
 // memory operand's offset +2 and object +6, a 64-bit constant {hi, lo} +2)
@@ -157,7 +240,7 @@ typedef struct MOperand {
         void* ptr; // kind 6: the label (MPCodeLabel*)
 #endif
     };
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // OPS301 side build: 2.3.3's CInt64 is 64-bit, so a constant's low word
     // is value2 (value_mid[0], as in the 0xE layout; value_mid[1] is unk0C)
     union {
@@ -171,7 +254,7 @@ typedef struct MOperand {
     SInt32 value2; // a constant's low word; memory operands: the object
     SInt32 unk0C;
 #endif
-#if MWCCPS2 && MWCC_CORE != MWCC_CORE_B233
+#if MWCCPS2 && !OLD_IS(OLD_233)
     // mwccps2 b210: 128-bit constants; the operand is 0x18 bytes (a block's
     // operands step by 0x18: func_0048FAE0) and value2 stays at +8
     // (func_00490400). What the two extra words hold is unverified.
@@ -196,6 +279,9 @@ typedef struct MOperand {
 
 // A value for the code generator: a register, a memory location or a
 // constant (VReg.c; 2.4.7's Operand).
+#if OLD_IS(OLD_233)
+#pragma pack(push, 2)
+#endif
 typedef struct VOperand {
     UInt8 kind; // 0 integer register, 1 FP register, 2/4 memory, 3 constant, 5 coprocessor 2
     UInt8 pad01;
@@ -207,24 +293,29 @@ typedef struct VOperand {
     PtrInt object; // +0x14: Object*
     PtrInt unk18; // +0x18: bitfield type (TypeBitfield*)
     UInt32 flags; // +0x1C: 0x80 must be loaded
-#if MWCCPS2
+#if OLD_IS(OLD_233)
+    SInt16 sel; // 2.3.3: the operand is 0x22 bytes (func_004C3BA0 0x4935D0 clears and copies 0x22)
+#elif MWCCPS2
     SInt32 sel; // b210 +0x28: __sel's element (n + 1) / 0 for __fixed__8x8_vector
 #else
     UInt8 pad20[4];
 #endif
 } VOperand; // 0x24
+#if OLD_IS(OLD_233)
+#pragma pack(pop)
+#endif
 
 typedef struct MPCode {
     struct MPCode* next;
     struct MPCode* prev; // +0x04
     struct MPCodeBlock* block; // +0x08
     UInt32 flags; // +0x0C; 0x4000000: target is one instruction further;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // 0x100000: alignment directive; 0x40000000: emit last in block
     SInt32 useID; // +0x10: the first of its uses (UseDefChains)
     SInt32 defID; // +0x14: the first of its definitions
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     // 0x100000: alignment directive; 0x40000000: emit last in block
     SInt32 useID; // +0x10: the first of its uses (UseDefChains)
     SInt32 defID; // +0x14: the first of its definitions
@@ -235,16 +326,16 @@ typedef struct MPCode {
     SInt32 unk24; // +0x24: likewise
     UInt16 op; // +0x28
     SInt16 argcount; // +0x2A
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     UInt8 unk2C[4];
     UInt32 word; // +0x30: the encoded instruction
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     struct Object* relobj; // +0x34: object a relocation refers to
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     UInt32 word; // +0x28
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     struct Object* relobj; // +0x34: object a relocation refers to
 #endif
 #endif
@@ -306,6 +397,7 @@ extern SInt32 data_0062478C; // pcloopweight
 extern MPCodeBlock** data_00625418; // depthfirstordering
 
 // PCode.c
+extern void initpcode(void);
 extern MPCode* makepcode(VarArgShort op, ...);
 extern void emitpcode(VarArgShort op, ...);
 extern MPCode* copypcode(MPCode* pc);
@@ -339,7 +431,7 @@ typedef struct ClassLiveness {
 
 extern ClassLiveness data_0062541C[7];
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 // 011126 0x57AB9C (CodeGen.c): the quadword-class locals and quadword-class pointer locals
 // that func_00438160 gives a VU0 (class 5) register, each with its own VarInfo
 typedef struct B011126QuadLocal {

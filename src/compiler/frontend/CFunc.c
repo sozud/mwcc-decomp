@@ -40,6 +40,9 @@ short localcount;
 SInt32 curstmtvalue;
 SInt32 sourceoffset;
 HashNameNode* sourcefilepath;
+#if MWCC_ARM
+SInt32 sourceline;
+#endif
 SInt32 functionbodyoffset;
 HashNameNode* functionbodypath;
 InitExpr* init_expressions;
@@ -50,6 +53,10 @@ SInt32 symdecloffset;
 SInt32 symdeclend;
 UInt8 spaceskip;
 
+#if OLD_IS(OLD_233)
+// 2.3.3 lays out this unit's statics 2-byte aligned (sinit_first_object at .bss+0x12)
+#pragma pack(2)
+#endif
 static short temp_destructor_object_regmem;
 static short temp_destructor_objects;
 static short temp_expression_has_conditionals;
@@ -125,8 +132,12 @@ static ENode* CFunc_ParseLocalDeclarationList(
 static Object* CFunc_LocalDataDeclarator(
     DeclInfo* di, TStreamElement* deftoken, Boolean isParameterList
 );
+#endif
+#if MWCCPSP || MWCC_OLD_LATE
 void CFunc_NameLocalStaticDataObject(Object* obj);
 extern void func_0049F5A0(Object* obj, Object* func, SInt32 index);
+#endif
+#if MWCCPSP
 static void scancase(DeclThing* thing);
 #endif
 
@@ -195,7 +206,7 @@ void CFunc_RestoreBlock(DeclBlock* block) {
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (0x476930), as 3.0.1's CFunc_AppendLocal: locals are kept in
 // declaration order (GC prepends), which sets the order the back end numbers
 // their virtual registers in (CodeGen 0x4352B0 walks the list)
@@ -225,7 +236,7 @@ void CFunc_SetupLocalVarInfo(Object* obj) {
         }
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (obj->type != NULL && is_volatile_object(obj)) {
 #else
     if (obj->type && is_volatile_object(obj)) {
@@ -459,7 +470,13 @@ extern void func_00500E60(DeclInfo* di, void* list); // appends to di->unk44list
 // 3.0.1 (0x46E630): the parameter declaration inherits the outer unk10, its
 // collected unk44list goes to the outer declaration, and a default argument
 // is parsed (or deferred) by CFunc_DefaultArg301.
+#if MWCC_ARM
+static FuncArg* parameter_list(DeclInfo* declinfo, NameSpace* nspace) {
+    Object* object;
+    Boolean save;
+#else
 static FuncArg* parameter_list(DeclInfo* declinfo) {
+#endif
     Boolean is_first;
     FuncArg* arg;
     FuncArg* args;
@@ -538,6 +555,21 @@ static FuncArg* parameter_list(DeclInfo* declinfo) {
         if (my_di.unk44list) {
             func_00500E60(declinfo, my_di.unk44list);
         }
+
+#if MWCC_ARM
+        if (nspace && arg->name != no_name_node) {
+            object = CParser_NewLocalDataObject(NULL, FALSE);
+            object->name = arg->name;
+            object->type = arg->type;
+            object->qual = arg->qual;
+            object->sclass = arg->sclass;
+            CFunc_SetupLocalVarInfo(object);
+            save = nspace->unk20[0];
+            nspace->unk20[0] = 0;
+            CScope_AddObject(nspace, arg->name, OBJ_BASE(object));
+            nspace->unk20[0] = save;
+        }
+#endif
 
         if (copts.cplusplus && tk == '=') {
             tk = lex();
@@ -685,7 +717,39 @@ Boolean CFunc_ParseFakeArgList(Boolean stopAtComma) {
     return TRUE;
 }
 
-#if MWCCPSP
+#if MWCC_ARM
+// b137 0x4A47C0: a prototype's parameters are declared in a scope of their own, which becomes
+// the body's scope in a definition (0x4A9790)
+FuncArg* parameter_type_list(DeclInfo* declinfo) {
+    FuncArg* args;
+    NameSpace* nspace;
+    Boolean save_in_func_arglist;
+
+    declinfo->hasParameterNames = FALSE;
+    declinfo->parameterScope = NULL;
+
+    if (!copts.cplusplus && tk != TK_ELLIPSIS && !isdeclaration(0, 0, 0, 0)) {
+        identifier_list(declinfo);
+        return &oldstyle;
+    }
+
+    nspace = CScope_NewListNameSpace(NULL, FALSE);
+    nspace->parent = cscope_current;
+    cscope_current = nspace;
+    if (copts.cplusplus) {
+        nspace->unk20[0] = 1;
+    }
+    save_in_func_arglist = in_func_arglist;
+    in_func_arglist = TRUE;
+    args = parameter_list(declinfo, nspace);
+    in_func_arglist = save_in_func_arglist;
+    cscope_current = nspace->parent;
+    declinfo->parameterScope = nspace;
+    nspace->unk20[0] = 0;
+
+    return args;
+}
+#elif MWCCPSP
 // 3.0.1 (0x46E580): C++ always parses a parameter list
 FuncArg* parameter_type_list(DeclInfo* declinfo) {
     FuncArg* args;
@@ -774,6 +838,10 @@ CLabel* findlabel(void) {
     return NULL;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 CLabel* newlabel(void) {
     CLabel* label = lalloc(sizeof(CLabel));
     memclrw(label, sizeof(CLabel));
@@ -781,11 +849,18 @@ CLabel* newlabel(void) {
     label->name = label->uniquename = CParser_GetUniqueName();
     return label;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+extern FileOffsetInfo b137_data_0063BA58; // arm/CMiddleLayer.h: the statements' position
+#endif
 Statement* CFunc_AppendStatement(StatementType sttype) {
     Statement* stmt = lalloc(sizeof(Statement));
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     memclrw(stmt, sizeof(Statement));
     stmt->type = sttype;
     stmt->value = curstmtvalue;
@@ -796,20 +871,24 @@ Statement* CFunc_AppendStatement(StatementType sttype) {
     stmt->flags = 0;
 #endif
     stmt->sourceoffset = sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = sourceline;
+    // 0x4A4938: the position is b137's 0x63BA58, which the static initializer also sets
+    *(FileOffsetInfo*)&stmt->sourcefilepath = b137_data_0063BA58;
 #endif
     stmt->dobjstack = cexcept_dobjstack;
 
     curstmt->next = stmt;
-    curstmt = stmt;
-    return stmt;
+    return curstmt = stmt;
 }
 
 Statement* CFunc_InsertStatement(StatementType sttype, Statement* after) {
     Statement* stmt = lalloc(sizeof(Statement));
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     memclrw(stmt, sizeof(Statement)); // 0x46E4A0
     stmt->next = after->next;
     after->next = stmt;
@@ -823,8 +902,11 @@ Statement* CFunc_InsertStatement(StatementType sttype, Statement* after) {
     stmt->flags = 0;
 #endif
     stmt->sourceoffset = after->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = after->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = after->sourceline;
 #endif
     stmt->dobjstack = after->dobjstack;
 
@@ -863,7 +945,7 @@ Object* create_temp_object(Type* type) {
 ENode* create_temp_node(Type* type) {
     ENode* node;
 
-#if !MWCCPSP // 3.0.1 (0x46E350) has no initializer hook here
+#if MWCC_OLD_EARLY // 3.0.1 (0x46E350) has no initializer hook here
     if (cinit_tempnodefunc) {
         return cinit_tempnodefunc(type, FALSE);
     }
@@ -933,7 +1015,11 @@ void CFunc_WarnUnused(void) {
             if (!(list->object->flags & OBJECT_USED) &&
                 !IsTempName(list->object->name) &&
                 !(list->object->qual & Q_INLINE_DATA)) {
+#if MWCC_ARM // b137: a VarInfo holds a source position, not a token
+                CError_SetErrorToken(TSTREAM_POS_TOKEN(&list->object->u.var.info->deftoken));
+#else
                 CError_SetErrorToken(&list->object->u.var.info->deftoken);
+#endif
                 CError_Warning(ERR_VARIABLE_ARGUMENT_NOT_USED_FUNCTION, &list->object->name->name);
             }
         }
@@ -958,14 +1044,14 @@ void CFunc_CodeCleanup(Statement* stmt) {
         CSOM_InitSOMSelf(cscope_currentclass, stmt);
     }
 
-#if !MWCCPSP
+#if MWCC_OLD_EARLY
     CFunc_WarnUnused();
 #endif
     CExcept_ExceptionTansform(stmt);
 }
 #if MWCCPSP
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 compares exception actions with CExcept_ActionCompare (by content)
 // where mwccpsp compares the pointers
 #define CFUNC_ACT_EQ(a, b) CExcept_ActionCompare((a), (b))
@@ -1075,8 +1161,11 @@ static void DestructorReturnTransform(Statement* stmt1, Statement* stmt2) {
             stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt1);
             stmt->expr = makediadicnode(create_objectnode(tempobj), stmt2->expr, EASS);
             stmt->sourceoffset = stmt2->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             stmt->sourcefilepath = stmt2->sourcefilepath;
+#endif
+#if MWCC_ARM
+            stmt->sourceline = stmt2->sourceline; // b137 copies the 0xC-byte position
 #endif
             DestructLocals(stmt, stmt2->dobjstack, NULL);
             stmt2->expr = create_objectnode(tempobj);
@@ -1087,8 +1176,11 @@ static void DestructorReturnTransform(Statement* stmt1, Statement* stmt2) {
             stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt1);
             stmt->expr = stmt2->expr;
             stmt->sourceoffset = stmt2->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             stmt->sourcefilepath = stmt2->sourcefilepath;
+#endif
+#if MWCC_ARM
+            stmt->sourceline = stmt2->sourceline; // b137 copies the 0xC-byte position
 #endif
             DestructLocals(stmt, stmt2->dobjstack, NULL);
             stmt2->expr = nullnode();
@@ -1240,7 +1332,7 @@ static inline Statement* CFunc_EmitAllCleanups(Statement* stmt, ExceptionAction*
     return stmt;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // GCC statement expressions, as 3.0.1 (b52 0x47A3A0: parse; spliced into the
 // function's statements before code generation)
 static Boolean cfunc_hasstmtexpr; // a statement expression was parsed in this function
@@ -1331,6 +1423,9 @@ static void CFunc_SpliceStatementExpression(ENode* expr) {
             copy->value = cur->value;
             copy->sourceoffset = cur->sourceoffset;
             copy->sourcefilepath = cur->sourcefilepath;
+#if MWCC_ARM
+            copy->sourceline = cur->sourceline; // b137 copies the 0xC-byte position
+#endif
             copy->dobjstack = cur->dobjstack;
             cur = copy;
         }
@@ -1341,6 +1436,9 @@ static void CFunc_SpliceStatementExpression(ENode* expr) {
         CError_ASSERT(1115, !stmt->dobjstack);
         cur->sourceoffset = stmt->sourceoffset;
         cur->sourcefilepath = stmt->sourcefilepath;
+#if MWCC_ARM
+        cur->sourceline = stmt->sourceline; // b137 copies the 0xC-byte position
+#endif
         if (cur->type == ST_LABEL) {
             cur->label->stmt = cur;
         }
@@ -1546,10 +1644,31 @@ ENode* func_00469000(void) {
     cexcept_dobjstack = savedobj;
     last = NULL;
     for (scan = &first; scan; scan = scan->next) {
+#if MWCC_ARM
+        // b137 (0x4A8F80): source position statements are skipped too
+        if (scan->type != ST_EXPRESSION ||
+            (!ENODE_IS(scan->expr, ESCOPEEND) && !ENODE_IS(scan->expr, EINFO))) {
+#else
         if (scan->type != ST_EXPRESSION || !ENODE_IS(scan->expr, ESCOPEEND)) {
+#endif
             last = scan;
         }
     }
+#if MWCC_ARM
+    // b137 (0x4A8F80): without a last expression statement the value is void
+    if (last) {
+        expr = CExpr_NewENode(ESTMT);
+        if (last->type == ST_EXPRESSION) {
+            expr->rtype = last->expr->rtype;
+            expr->flags = last->expr->flags;
+        } else {
+            expr->rtype = TYPE(&stvoid);
+        }
+        *(Statement**)&expr->data = first.next;
+        data_005EDCB8 = TRUE;
+        return expr;
+    }
+#else
     if (last && last->type == ST_EXPRESSION) {
         expr = CExpr_NewENode(ESTMT);
         expr->rtype = last->expr->rtype;
@@ -1558,6 +1677,7 @@ ENode* func_00469000(void) {
         data_005EDCB8 = TRUE;
         return expr;
     }
+#endif
     CError_Error(ERR_EXPRESSION_SYNTAX_ERROR);
     return nullnode();
 }
@@ -1570,6 +1690,69 @@ static Statement* data_005EDCB4; // the statement being searched
 // 0x46DD20: splice a statement expression's statements in before the
 // current statement; the node becomes the value of its last expression
 // statement
+#if MWCC_ARM
+// b137 (0x4A4DF0): source position statements are not the value; a statement expression of
+// type void has all its statements spliced in and becomes a null node; a scope's beginning
+// spliced in becomes a null node too
+static void func_0046DD20(ENode* expr) {
+    Statement* stmt;
+    Statement* last;
+    Statement* cur;
+    Boolean first;
+
+    if (expr->type != ESTMT) {
+        return;
+    }
+    data_005EDCB1 = TRUE;
+    last = stmt = *(Statement**)&expr->data;
+    CError_ASSERT(1298, last);
+    cur = data_005EDCB4;
+    first = TRUE;
+    do {
+        if (!stmt->next && !IS_TYPE_VOID(expr->rtype)) {
+            if (stmt->type != ST_EXPRESSION ||
+                (!ENODE_IS(stmt->expr, ESCOPEEND) && !ENODE_IS(stmt->expr, EINFO))) {
+                last = stmt;
+            }
+            CError_ASSERT(1305, last);
+            if (last->type == ST_EXPRESSION) {
+                *expr = *last->expr;
+            } else {
+                *expr = *nullnode();
+            }
+            return;
+        }
+        if (first) {
+            cur = CFunc_InsertBeforeStatement(stmt->type, cur);
+            first = FALSE;
+        } else {
+            cur = CFunc_InsertStatement(stmt->type, cur);
+        }
+        cur->flags = stmt->flags;
+        cur->value = stmt->value;
+        cur->expr = stmt->expr;
+        cur->label = stmt->label;
+        CError_ASSERT(1326, !stmt->dobjstack);
+        cur->sourceoffset = stmt->sourceoffset;
+        cur->sourcefilepath = stmt->sourcefilepath;
+        cur->sourceline = stmt->sourceline;
+        if (cur->type == ST_LABEL) {
+            cur->label->stmt = cur;
+        }
+        if (cur->type != ST_EXPRESSION ||
+            (!ENODE_IS(cur->expr, ESCOPEEND) && !ENODE_IS(cur->expr, EINFO))) {
+            last = cur;
+        }
+        if (cur->type == ST_EXPRESSION &&
+            ENODE_IS(cur->expr, EINFO) &&
+            cur->expr->data.info.kind == 3) {
+            cur->expr = nullnode();
+        }
+        stmt = stmt->next;
+    } while (stmt);
+    *expr = *nullnode();
+}
+#else
 static void func_0046DD20(ENode* expr) {
     Statement* stmt;
     Statement* last;
@@ -1604,6 +1787,9 @@ static void func_0046DD20(ENode* expr) {
                 copy->value = cur->value;
                 copy->sourceoffset = cur->sourceoffset;
                 copy->sourcefilepath = cur->sourcefilepath;
+#if MWCC_ARM
+                copy->sourceline = cur->sourceline; // b137 copies the 0xC-byte position
+#endif
                 copy->dobjstack = cur->dobjstack;
                 cur = copy;
             }
@@ -1614,6 +1800,9 @@ static void func_0046DD20(ENode* expr) {
             CError_ASSERT(1115, !stmt->dobjstack);
             cur->sourceoffset = stmt->sourceoffset;
             cur->sourcefilepath = stmt->sourcefilepath;
+#if MWCC_ARM
+            cur->sourceline = stmt->sourceline; // b137 copies the 0xC-byte position
+#endif
             if (cur->type == ST_LABEL) {
                 cur->label->stmt = cur;
             }
@@ -1629,6 +1818,7 @@ static void func_0046DD20(ENode* expr) {
         *expr = *last->expr;
     }
 }
+#endif
 
 // 0x46DCB0: replace the statement expressions in the function's statements
 void func_0046DCB0(Statement* stmt) {
@@ -1765,7 +1955,7 @@ static void scancase(DeclThing* thing) {
     SwitchCase* swcase;
     Statement* stmt;
     CInt64 min;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     CInt64 max;
 #endif
 
@@ -1778,7 +1968,7 @@ static void scancase(DeclThing* thing) {
     min = CExpr_IntConstConvert(
         thing->switchinfo->exprtype, thing->switchinfo->exprtype, CExpr_IntegralConstExpr()
     );
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!copts.ANSIstrict && tk == TK_ELLIPSIS) {
         tk = lex();
         max = CExpr_IntConstConvert(
@@ -1792,19 +1982,19 @@ static void scancase(DeclThing* thing) {
     }
 #endif
     for (swcase = thing->switchinfo->cases; swcase; swcase = swcase->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (CInt64_GreaterEqual(swcase->min, min) && CInt64_LessEqual(swcase->min, max)) {
 #else
         if (CInt64_GreaterEqual(swcase->min, min) && CInt64_LessEqual(swcase->min, min)) {
 #endif
             CError_Error(ERR_CASE_CONSTANT_DEFINED_MORE_THAN_ONCE);
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (CInt64_GreaterEqual(swcase->max, min) && CInt64_LessEqual(swcase->max, max)) {
             CError_Error(ERR_CASE_CONSTANT_DEFINED_MORE_THAN_ONCE);
 #endif
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (CInt64_Less(swcase->min, min) && CInt64_Greater(swcase->max, max)) {
             CError_Error(ERR_CASE_CONSTANT_DEFINED_MORE_THAN_ONCE);
         }
@@ -1820,7 +2010,7 @@ static void scancase(DeclThing* thing) {
     swcase->label = stmt->label;
     swcase->next = thing->switchinfo->cases;
     thing->switchinfo->cases = swcase;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     swcase->max = max;
 #endif
 
@@ -1830,9 +2020,18 @@ static void scancase(DeclThing* thing) {
         tk = lex();
     }
 
+#if MWCC_ARM // b137 0x4A58EB: with -gccext, a case label may end a block
+    if (tk == '}' && copts.gcc_extensions) {
+        if (copts.pedantic) {
+            CError_Warning(ERR_SEMICOLON_EXPECTED);
+        }
+        return;
+    }
+#endif
     statement(thing);
 }
 
+#if !MWCC_OLD_LATE // b52 names them as 3.0.1 (below)
 static void CFunc_NameLocalStaticDataObject(Object* obj, char* str) {
     char buf[64];
     HashNameNode* name;
@@ -1840,7 +2039,7 @@ static void CFunc_NameLocalStaticDataObject(Object* obj, char* str) {
     if (!(cscope_currentfunc && (cscope_currentfunc->qual & Q_INLINE)) ||
         CParser_HasInternalLinkage(cscope_currentfunc)) {
         obj->name = CParser_AppendUniqueName(str);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         return;
 #endif
     } else {
@@ -1854,6 +2053,7 @@ static void CFunc_NameLocalStaticDataObject(Object* obj, char* str) {
     }
 }
 #endif
+#endif
 
 static void sinit_insert_expr(ENode* expr) {
     Statement* stmt;
@@ -1862,7 +2062,7 @@ static void sinit_insert_expr(ENode* expr) {
         sinit_first_object = CParser_NewCompilerDefDataObject();
         sinit_first_object->type = TYPE(&stsignedchar);
         sinit_first_object->sclass = TK_STATIC;
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         sinit_first_object->name = GetHashNameNodeExport("init");
         CFunc_NameLocalStaticDataObject(sinit_first_object);
 #else
@@ -2019,8 +2219,19 @@ static void CFunc_LocalDataDeclarator(
                 CParser_NewAliasObject(object, 0);
                 object->nspace = cscope_root;
                 object->datatype = DDATA;
+#if MWCC_OLD_LATE
+                CFunc_NameLocalStaticDataObject(object);
+#else
                 CFunc_NameLocalStaticDataObject(object, object->name->name);
+#endif
 
+#if MWCC_OLD_LATE
+                // b52's CInit is 3.0.1's (0x4783D6): the initializer is parsed
+                // into a record first, and 3.0.1's CInit_StaticObject guards a
+                // C++ static local itself
+                CInit_StaticObject(object, CInit_ParseInitRecord(object->type, TRUE), NULL, TRUE);
+                IsCompleteType(di->thetype);
+#else
                 if (copts.cplusplus) {
                     sinit_first_object = NULL;
                     CInit_InitializeStaticData(object, sinit_insert_expr);
@@ -2036,17 +2247,9 @@ static void CFunc_LocalDataDeclarator(
                         sinit_label->stmt = stmt;
                     }
                 } else {
-#if MWCC_CORE == MWCC_CORE_B52
-                    // b52 (0x478426) defines a local static at once, never as
-                    // a tentative definition, so its data comes before the
-                    // function's code
-                    if (tk != '=' && tk != ':' && IsCompleteType(object->type)) {
-                        object->flags |= OBJECT_DEFINED;
-                        CInit_DeclareData(object, NULL, NULL, object->type->size);
-                    } else
-#endif
-                        CInit_InitializeData(object);
+                    CInit_InitializeData(object);
                 }
+#endif
             }
             break;
 
@@ -2058,12 +2261,18 @@ static void CFunc_LocalDataDeclarator(
                     di->qual & ~(Q_CONST | Q_VOLATILE | Q_PASCAL | Q_ALIGNED_MASK)
                 );
                 object->datatype = DLOCAL;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 object->u.var.uid = CParser_GetUniqueID();
 #endif
                 CFunc_SetupLocalVarInfo(object);
 
+#if MWCC_ARM // b137: the source position only
+                object->u.var.info->deftoken.tokenfile = deftoken->tokenfile;
+                object->u.var.info->deftoken.tokenoffset = deftoken->tokenoffset;
+                object->u.var.info->deftoken.tokenline = deftoken->tokenline;
+#else
                 object->u.var.info->deftoken = *deftoken;
+#endif
                 if (object->sclass == TK_REGISTER && isParameterList) {
                     object->u.var.info->usage = 100;
                 }
@@ -2074,7 +2283,20 @@ static void CFunc_LocalDataDeclarator(
                     if (IS_TYPE_SOM_CLASS(di->thetype)) {
                         CSOM_InitAutoClass(object);
                     } else {
+#if MWCC_OLD_LATE
+                        // b52's CInit is 3.0.1's (0x4783D6)
+                        CInit_LocalObject(
+                            object, CInit_ParseInitRecord(object->type, TRUE), NULL, TRUE
+                        );
+                        IsCompleteType(di->thetype);
+                        if (isCondition) {
+                            // as 3.0.1's CFunc_ParseCondition: the initialization
+                            // is a statement, the condition is the object
+                            ainit_expr = create_objectnode(object);
+                        }
+#else
                         CInit_InitializeAutoData(object, ainit_insert_expr, ainit_register_object);
+#endif
                         if (object->type != di->thetype &&
                             (IS_TYPE_STRUCT(object->type) || IS_TYPE_CLASS(object->type))) {
                             CError_ASSERT(1478, !cscope_current->is_hash);
@@ -2093,7 +2315,7 @@ static void CFunc_LocalDataDeclarator(
                 }
 
                 if (object->datatype == DLOCAL) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     CFunc_AppendLocal(object);
 #else
                     ObjectList* list = lalloc(sizeof(ObjectList));
@@ -2342,7 +2564,7 @@ Statement* CFunc_GenerateLoop(
     Statement* s;
 
     cursor = CExpr_NewETEMPNode(type, TRUE);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     ind = CExpr_CopyENode(cursor);
 #else
     ind = lalloc(sizeof(ENode));
@@ -2360,7 +2582,7 @@ Statement* CFunc_GenerateLoop(
 
     if (increment2) {
         cursor2 = CExpr_NewETEMPNode(type, TRUE);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         ind = CExpr_CopyENode(cursor2);
 #else
         ind = lalloc(sizeof(ENode));
@@ -2387,7 +2609,7 @@ Statement* CFunc_GenerateLoop(
     label->stmt = s;
 
     if (callback) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         ind = CExpr_CopyENode(cursor);
 #else
         ind = lalloc(sizeof(ENode));
@@ -2397,7 +2619,7 @@ Statement* CFunc_GenerateLoop(
         ind->rtype = type;
 
         if (increment2) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             ind2 = CExpr_CopyENode(cursor2);
 #else
             ind2 = lalloc(sizeof(ENode));
@@ -2420,7 +2642,7 @@ Statement* CFunc_GenerateLoop(
     }
 
     if (increment1) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         ind = CExpr_CopyENode(cursor);
 #else
         ind = lalloc(sizeof(ENode));
@@ -2437,7 +2659,7 @@ Statement* CFunc_GenerateLoop(
         s->expr = makediadicnode(ind, increment1, EADDASS);
 
         if (increment2) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             ind = CExpr_CopyENode(cursor2);
 #else
             ind = lalloc(sizeof(ENode));
@@ -2455,7 +2677,7 @@ Statement* CFunc_GenerateLoop(
         }
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     ind = CExpr_CopyENode(cursor);
 #else
     ind = lalloc(sizeof(ENode));
@@ -2464,12 +2686,22 @@ Statement* CFunc_GenerateLoop(
     ind = makemonadicnode(ind, EINDIRECT);
     ind->rtype = type;
 
+#if V301_IS(103)
+    // b103 (0x47E2C0): the loop goes back while the cursor is not the bound (b119: while below)
+    if (stmt) {
+        s = stmt = CFunc_InsertStatement(ST_IFNGOTO, stmt);
+    } else {
+        s = CFunc_AppendStatement(ST_IFNGOTO);
+    }
+    s->expr = makediadicnode(ind, upperBound, EEQU);
+#else
     if (stmt) {
         s = stmt = CFunc_InsertStatement(ST_IFGOTO, stmt);
     } else {
         s = CFunc_AppendStatement(ST_IFGOTO);
     }
     s->expr = makediadicnode(ind, upperBound, ELESS);
+#endif
     s->expr->rtype = TYPE(&stbool);
     s->label = label;
     s->flags = StmtFlag_LoopBranch;
@@ -2556,7 +2788,7 @@ static void CFunc_AutoResultCheck(ENode* expr) {
 #endif
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (0x479450), as 3.0.1's CFunc_LoopStatement: for and while take their
 // three labels (top, continue, break) right after the for's initializer and
 // a fourth for the condition before parsing it, so @N names come out in
@@ -2756,7 +2988,7 @@ static void statement(DeclThing* thing) {
     switch (tk) {
         case TK_RETURN:
             tk = lex();
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 always has a return type here
+#if !MWCCPS2 || PS2_SINCE(198) // b145 always has a return type here
             if (!thing->thetype) {
                 CError_Error(ERR_ILLEGAL_USE, "return");
                 if (tk != ';') {
@@ -2770,8 +3002,21 @@ static void statement(DeclThing* thing) {
                 CClass_IsConstructor(cscope_currentfunc) ||
                 CClass_IsDestructor(cscope_currentfunc)) {
                 if (tk != ';') {
+#if MWCC_ARM // b137 0x4A825E: with -gccext, a void expression may be returned
+                    if (copts.gcc_extensions) {
+                        stmt = CFunc_AppendStatement(ST_EXPRESSION);
+                        stmt->expr = expression();
+                        if (stmt->expr->rtype->type != TYPEVOID) {
+                            CError_Error(ERR_ILLEGAL_RETURN_VALUE_VOID_CONSTRUCTOR_DESTRUCTOR);
+                        }
+                    } else {
+                        CError_Error(ERR_ILLEGAL_RETURN_VALUE_VOID_CONSTRUCTOR_DESTRUCTOR);
+                        expression();
+                    }
+#else
                     CError_Error(ERR_ILLEGAL_RETURN_VALUE_VOID_CONSTRUCTOR_DESTRUCTOR);
                     expression();
+#endif
                 }
 
                 stmt = CFunc_AppendStatement(ST_RETURN);
@@ -2846,6 +3091,14 @@ static void statement(DeclThing* thing) {
             stmt->label = newlabel();
             stmt->label->stmt = stmt;
             thing->switchinfo->defaultlabel = stmt->label;
+#if MWCC_ARM // b137 0x4A82E0: with -gccext, default: may end a block
+            if (tk == '}' && copts.gcc_extensions) {
+                if (copts.pedantic) {
+                    CError_Warning(ERR_SEMICOLON_EXPECTED);
+                }
+                return;
+            }
+#endif
             statement(thing);
             return;
 
@@ -3078,6 +3331,50 @@ static void statement(DeclThing* thing) {
             return;
 
         case TK_ASM:
+#if MWCC_ARM
+            // b137 (0x4A7BF0): asm [volatile] { ... } or ( ... ), a GCC asm ("..." : ...)
+            {
+                extern ENode* b137_func_004A7A30(Boolean isvolatile);
+                Boolean isvolatile = FALSE;
+
+                tk = lex();
+                if (tk == TK_VOLATILE ||
+                    (tk == TK_IDENTIFIER && !strcmp(tkidentifier->name, "__volatile__"))) {
+                    tk = lex();
+                    isvolatile = TRUE;
+                }
+                if (tk == '(') {
+                    if (lookahead() == TK_STRING) {
+                        // a GCC asm statement (0x4A7A30, not decompiled)
+                        if ((expr = b137_func_004A7A30(isvolatile))) {
+                            CFunc_AppendStatement(ST_EXPRESSION)->expr = expr;
+                        }
+                        return;
+                    }
+                    InlineAsm_Assemble(FALSE, isvolatile);
+                    if (tk != ')') {
+                        CError_Error(ERR_RPAREN_EXPECTED);
+                        return;
+                    }
+                    tk = lex();
+                    return;
+                }
+                if (tk == '{') {
+                    InlineAsm_Assemble(FALSE, isvolatile);
+                    if (tk != '}') {
+                        CError_Error(ERR_RBRACE_EXPECTED);
+                        return;
+                    }
+                    if ((tk = lex()) == ';') {
+                        tk = lex();
+                    }
+                    CError_ResetErrorSkip();
+                    return;
+                }
+                CError_Error(ERR_LPAREN_EXPECTED);
+                return;
+            }
+#else
             if (copts.cplusplus || !copts.ANSIstrict) {
                 tk = lex();
                 volatileasm = FALSE;
@@ -3117,6 +3414,8 @@ static void statement(DeclThing* thing) {
             }
             CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
             return;
+
+#endif
 
         case TK_TRY:
             tk = lex();
@@ -3166,13 +3465,21 @@ static void statement(DeclThing* thing) {
                 stmt->label->stmt = stmt;
                 tk = lex();
                 tk = lex();
+#if MWCC_ARM // b137 0x4A8D63: a label may end a block (an error without -gccext)
+                if (tk == '}') {
+                    if (!copts.gcc_extensions) {
+                        CError_Error(ERR_UNEXPECTED_TOKEN);
+                    }
+                    return;
+                }
+#endif
                 statement(thing);
                 return;
             }
             tk = TK_IDENTIFIER;
 
         default:
-#if MWCCPS2 && MWCCPS2_BUILD < 210 // b145 and b198 declare in statements only in C++
+#if V301_BEFORE(210) // b145, b198, PSP b205: statements declare only in C++
             if (copts.cplusplus && isdeclaration(1, 0, 0, 0)) {
 #else
             if ((copts.c9x || copts.cplusplus) && isdeclaration(1, 0, 0, 0)) {
@@ -3201,6 +3508,40 @@ static void statement(DeclThing* thing) {
     }
 }
 
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+// b126 alone (0x4A7B00; b114 and b131 as b137) keeps the current token's position (its 0x638FA4) at points of a loop statement
+// and gives it to statements it appends later: the init (its first token), the increment (after
+// the second ';', else the keyword) and the condition test or goto (the condition's start)
+typedef struct LoopPos {
+    FileOffsetInfo foi;
+    SInt32 line;
+    SInt32 offset;
+    HashNameNode* file;
+} LoopPos;
+
+static void loop_setpos(LoopPos* p) {
+    b137_data_0063BA58 = p->foi;
+    sourceline = p->line;
+    sourceoffset = p->offset;
+    sourcefilepath = p->file;
+}
+
+static void loop_getpos(LoopPos* p) {
+    LoopPos saved;
+
+    saved.foi = b137_data_0063BA58;
+    saved.line = sourceline;
+    saved.offset = sourceoffset;
+    saved.file = sourcefilepath;
+    CPrep_GetFileOffsetInfo2(&cparser_fileoffset, &sourceoffset, &sourcefilepath);
+    p->foi = b137_data_0063BA58;
+    p->line = sourceline;
+    p->offset = sourceoffset;
+    p->file = sourcefilepath;
+    loop_setpos(&saved);
+}
+#endif
+
 static void CFunc_LoopStatement(DeclThing* thing, Boolean isFor) {
     DeclThing subthing;
     DeclBlock* block;
@@ -3212,8 +3553,16 @@ static void CFunc_LoopStatement(DeclThing* thing, Boolean isFor) {
     CLabel* continuelabel;
     CLabel* breaklabel;
     Statement* stmt;
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+    LoopPos posA;
+    LoopPos posInit;
+    LoopPos posCond;
+#endif
 
     block = NULL;
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+    loop_getpos(&posA);
+#endif
     if (lex() != '(') {
         CError_ErrorSkip(ERR_LPAREN_EXPECTED);
     } else {
@@ -3221,8 +3570,14 @@ static void CFunc_LoopStatement(DeclThing* thing, Boolean isFor) {
     }
 
     if (isFor) {
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+        loop_getpos(&posInit);
+#endif
         if (tk != ';') {
-#if MWCCPS2 && MWCCPS2_BUILD < 210 // b145 and b198 declare in statements only in C++
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+            loop_setpos(&posInit);
+#endif
+#if V301_BEFORE(210) // b145, b198, PSP b205: statements declare only in C++
             if (copts.cplusplus && isdeclaration(1, 0, 0, 0)) {
 #else
             if ((copts.cplusplus || copts.c9x) && isdeclaration(1, 0, 0, 0)) {
@@ -3259,6 +3614,9 @@ static void CFunc_LoopStatement(DeclThing* thing, Boolean isFor) {
     condlabel = NULL;
 
     CFunc_LoopIncrement();
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+    loop_getpos(&posCond);
+#endif
 
     if (isFor && tk == ';') {
         stmt = CFunc_AppendStatement(ST_LABEL);
@@ -3290,6 +3648,9 @@ static void CFunc_LoopStatement(DeclThing* thing, Boolean isFor) {
             } else {
                 CError_Error(ERR_SEMICOLON_EXPECTED);
             }
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+            loop_getpos(&posA);
+#endif
         }
     }
 
@@ -3323,10 +3684,16 @@ static void CFunc_LoopStatement(DeclThing* thing, Boolean isFor) {
     continuelabel->stmt = stmt;
 
     if (inc) {
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+        loop_setpos(&posA);
+#endif
         stmt = CFunc_AppendStatement(ST_EXPRESSION);
         stmt->expr = inc;
     }
 
+#if ARM_SINCE(126) && ARM_BEFORE(131)
+    loop_setpos(&posCond);
+#endif
     if (condlabel) {
         stmt = CFunc_AppendStatement(ST_LABEL);
         stmt->label = condlabel;
@@ -3351,6 +3718,12 @@ static void CFunc_LoopStatement(DeclThing* thing, Boolean isFor) {
 // the value of a return statement (0x46B100)
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -10 // b145 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 10 // b151 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 644 // b137 asserts
+#endif
 static ENode* CFunc_ReturnValue(ENode* expr) {
     Type* type;
     UInt32 qual;
@@ -3369,6 +3742,12 @@ static ENode* CFunc_ReturnValue(ENode* expr) {
     }
     return expr;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 #else
@@ -3413,7 +3792,7 @@ static void statement(DeclThing* thing) {
                 return;
             }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (!COPTS_T.old_argmatch) {
 #else
             if (!copts.old_argmatch) {
@@ -3496,7 +3875,7 @@ static void statement(DeclThing* thing) {
             }
 
             stmt = CFunc_AppendStatement(ST_SWITCH);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             // b52 (0x479AB2): the info first; a template-dependent expression
             // is kept as it is, with no type
             stmt->label = (CLabel*)lalloc(sizeof(SwitchInfo));
@@ -3506,7 +3885,7 @@ static void statement(DeclThing* thing) {
             if (!CTemplTool_IsTemplateArgumentDependentExpression(expr)) {
 #endif
                 stmt->expr = CExpr_ConvertToIntegral(expr);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 ((SwitchInfo*)stmt->label)->exprtype = stmt->expr->rtype;
             } else {
                 stmt->expr = expr;
@@ -3520,7 +3899,7 @@ static void statement(DeclThing* thing) {
                 tk = lex();
             }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
             stmt->label = (CLabel*)lalloc(sizeof(SwitchInfo));
             ((SwitchInfo*)stmt->label)->defaultlabel = NULL;
             ((SwitchInfo*)stmt->label)->cases = NULL;
@@ -3603,7 +3982,7 @@ static void statement(DeclThing* thing) {
             tk = lex();
             break;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case TK_FOR:
             CFunc_LoopStatement52(thing, TRUE);
 #else
@@ -3753,7 +4132,7 @@ static void statement(DeclThing* thing) {
             }
 #endif
             return;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case TK_WHILE:
             CFunc_LoopStatement52(thing, FALSE);
             return;
@@ -3814,7 +4193,7 @@ static void statement(DeclThing* thing) {
             break;
         }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         case TK_WHILE: {
             CLabel* label1;
             CLabel* label2;
@@ -4110,9 +4489,6 @@ static void CFunc_AutoResultCheck(ENode* expr) {
     }
 }
 
-extern Boolean func_00528AD0(
-    ENode* expr, Type* type, ENode** resultexpr
-); // CExpr_IsTempConstruction (3.0.1)
 extern ENode* func_00518C10(
     ENode* objexpr, ENode* arg, TypeClass* tclass, UInt32 qual, Boolean flag1, Boolean flag2
 );
@@ -4135,7 +4511,15 @@ static ENode* returnstatementadjust(ENode* expr, Type* type, UInt32 qual) {
     CError_ASSERT(2555, list);
 
     object = list->object;
-    if (func_00528AD0(expr, type, &objexpr) && ENODE_IS(objexpr, ETEMP)) {
+#if MWCC_ARM
+    // b137 (0x5276F0, through 0x527440): only a class result is constructed in the result
+    // argument; a struct's temporary stays and is copied in
+    if (IS_TYPE_CLASS(type) &&
+        CExpr_IsTempConstruction(expr, type, &objexpr) &&
+        ENODE_IS(objexpr, ETEMP)) {
+#else
+    if (CExpr_IsTempConstruction(expr, type, &objexpr) && ENODE_IS(objexpr, ETEMP)) {
+#endif
         *objexpr = *create_objectnode(object);
         return expr;
     }
@@ -4256,12 +4640,22 @@ Statement* CFunc_GenerateLoop(
     ind = makemonadicnode(ind, EINDIRECT);
     ind->rtype = type;
 
+#if PS2_BEFORE(119)
+    // b95 (0x47A33B) and b103 (0x47E2C0): loops while the cursor is not the bound (b119: while below)
+    if (stmt) {
+        s = stmt = CFunc_InsertStatement(ST_IFNGOTO, stmt);
+    } else {
+        s = CFunc_AppendStatement(ST_IFNGOTO);
+    }
+    s->expr = makediadicnode(ind, upperBound, EEQU);
+#else
     if (stmt) {
         s = stmt = CFunc_InsertStatement(ST_IFGOTO, stmt);
     } else {
         s = CFunc_AppendStatement(ST_IFGOTO);
     }
     s->expr = makediadicnode(ind, upperBound, ELESS);
+#endif
     s->expr->rtype = TYPE(&stbool);
     s->label = label;
     s->flags = StmtFlag_LoopBranch;
@@ -4621,6 +5015,14 @@ extern void func_0049F5A0(Object* obj, Object* func, SInt32 index);
 void CFunc_AppendLocal(Object* object) {
     ObjectList* list;
 
+#if MWCC_ARM
+    // b137 (0x4A3F60): the newest first
+    list = lalloc(sizeof(ObjectList));
+    list->next = locals;
+    locals = list;
+    list->object = object;
+    return;
+#endif
     if (locals) {
         for (list = locals; list->next; list = list->next) {}
         list = list->next = lalloc(sizeof(ObjectList));
@@ -4633,6 +5035,24 @@ void CFunc_AppendLocal(Object* object) {
 
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -10 // b145 asserts
+#if MWCC_ARM
+// 0x4A5A80: an EINFO LOCALVAR statement for a local (its block gets BLOCK_START and BLOCK_END)
+static void CFunc_LocalInfo(Object* obj) {
+    ENode* expr;
+
+    if (obj->type && IS_TYPE_SOM_CLASS(obj->type)) {
+        return;
+    }
+    cfunc_curblock->haslocals = TRUE;
+    expr = CExpr_NewENode(EINFO);
+    expr->rtype = &stvoid;
+    expr->data.info.expr = CExpr_MakeObjRefNode(obj, FALSE);
+    expr->data.info.expr->rtype = &stvoid;
+    expr->data.info.kind = 5;
+    CFunc_AppendStatement(ST_EXPRESSION)->expr = expr;
+}
+
+#endif
 static Object* CFunc_LocalDataDeclarator(
     DeclInfo* di, TStreamElement* deftoken, Boolean isParameterList
 ) {
@@ -4705,6 +5125,18 @@ static Object* CFunc_LocalDataDeclarator(
                         CError_FATAL(1873);
                 }
             }
+#if MWCC_ARM
+            // b137 (0x4A6060): or one an earlier block declared extern
+            if (!gobj) {
+                CI_Action* action;
+                for (action = cinline_tactionlist; action; action = action->next) {
+                    if (action->obj->name == di->name && action->obj->nspace == globalNS) {
+                        gobj = action->obj;
+                        break;
+                    }
+                }
+            }
+#endif
 
             if (gobj) {
                 if (!is_typesame(di->thetype, gobj->type) ||
@@ -4726,6 +5158,16 @@ static Object* CFunc_LocalDataDeclarator(
             } else {
                 gobj = CParser_NewGlobalDataObject(di);
                 gobj->nspace = globalNS;
+#if MWCC_ARM
+                {
+                    // b137 (0x4A609C): kept for the file scope's declaration (CDecl_DataDeclarator)
+                    CI_Action* action = galloc(sizeof(CI_Action));
+                    memclrw(action, sizeof(CI_Action));
+                    action->obj = gobj;
+                    action->next = cinline_tactionlist;
+                    cinline_tactionlist = action;
+                }
+#endif
             }
 
             CParser_NewAliasObject(gobj, 0);
@@ -4772,6 +5214,9 @@ static Object* CFunc_LocalDataDeclarator(
                 return NULL;
             }
 
+#if MWCC_ARM
+            CFunc_LocalInfo(object);
+#endif
             CError_ASSERT(1697, CParser_IsDataObject(object));
             func = cscope_currentfunc;
             if (!func) {
@@ -4840,12 +5285,21 @@ static Object* CFunc_LocalDataDeclarator(
     if (object->type && is_volatile_object(object)) {
         object->u.var.info->noregister = TRUE;
     }
+#if MWCC_ARM // b137: the source position only
+    object->u.var.info->deftoken.tokenfile = deftoken->tokenfile;
+    object->u.var.info->deftoken.tokenoffset = deftoken->tokenoffset;
+    object->u.var.info->deftoken.tokenline = deftoken->tokenline;
+#else
     object->u.var.info->deftoken = *deftoken;
+#endif
     if (object->sclass == TK_REGISTER && isParameterList) {
         object->u.var.info->usage = 100;
     }
 
     CScope_AddObject(cscope_current, object->name, OBJ_BASE(object));
+#if MWCC_ARM
+    CFunc_LocalInfo(object);
+#endif
 
     if (isParameterList) {
         CFunc_AppendLocal(object);
@@ -4908,10 +5362,14 @@ static Object* CFunc_LocalDataDeclarator(
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
+#endif
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1: statics of inline functions are named by the mangler (weak); the
 // others get a unique name
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -10 // b145 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 10 // b151 asserts
 void CFunc_NameLocalStaticDataObject(Object* obj) {
     Object* func;
     HashNameNode* name;
@@ -4929,7 +5387,7 @@ void CFunc_NameLocalStaticDataObject(Object* obj) {
         special = FALSE;
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (!special) {
         name = obj->name;
         obj->name = CParser_AppendUniqueName(name->name);
@@ -4954,8 +5412,12 @@ void CFunc_NameLocalStaticDataObject(Object* obj) {
     }
 #endif
 }
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
+#endif
+#if MWCCPSP
 
 // a case whose value depends on template arguments (3.0.1: SwitchInfo.depcases)
 typedef struct SwitchDepCase {
@@ -5072,6 +5534,69 @@ static void scancase(DeclThing* thing) {
     statement(thing);
 }
 
+#if MWCC_ARM
+// 0x4A3DF0: a block with locals gets an EINFO BLOCK_START after the statement before it and a
+// BLOCK_END here (the debugging scopes; the IR optimizer keeps them only when not optimizing)
+void CFunc_RestoreBlock(DeclBlock* block) {
+    Statement* stmt;
+
+    if (curstmt && curstmt->dobjstack != cexcept_dobjstack) {
+        stmt = CFunc_AppendStatement(ST_EXPRESSION);
+        stmt->expr = nullnode();
+    }
+
+    if (block->haslocals) {
+        CError_ASSERT(205, block->before_stmt != NULL);
+        stmt = CFunc_InsertStatement(ST_EXPRESSION, block->before_stmt);
+        stmt->sourcefilepath = block->sourcefilepath;
+        stmt->sourceline = block->sourceline;
+        stmt->sourceoffset = block->sourceoffset;
+        stmt->expr = CExpr_NewENode(EINFO);
+        stmt->expr->rtype = &stvoid;
+        stmt->expr->data.info.kind = 3;
+        stmt->flags |= StmtFlag_KeepLabel;
+
+        stmt = CFunc_AppendStatement(ST_EXPRESSION);
+        stmt->expr = CExpr_NewENode(EINFO);
+        stmt->expr->rtype = &stvoid;
+        stmt->expr->data.info.kind = 4;
+        stmt->flags |= StmtFlag_KeepLabel;
+    }
+
+    copts.stdc_fp_contract = block->stdc_fp_contract;
+    copts.stdc_fenv_access = block->stdc_fenv_access;
+    copts.stdc_cx_limitedr = block->stdc_cx_limitedr;
+    cscope_current = block->parent_nspace;
+    cexcept_dobjstack = block->dobjstack;
+    cfunc_curblock = block->prev;
+}
+
+// 0x4A3D50
+DeclBlock* CFunc_NewDeclBlock(void) {
+    DeclBlock* block;
+    NameSpace* nspace;
+
+    block = lalloc(sizeof(DeclBlock));
+    memclrw(block, sizeof(DeclBlock));
+    block->prev = cfunc_curblock;
+    block->parent_nspace = cscope_current;
+    block->dobjstack = cexcept_dobjstack;
+    block->stdc_fp_contract = copts.stdc_fp_contract;
+    block->stdc_fenv_access = copts.stdc_fenv_access;
+    block->stdc_cx_limitedr = copts.stdc_cx_limitedr;
+    block->sourcefilepath = sourcefilepath;
+    block->sourceline = sourceline;
+    block->sourceoffset = sourceoffset;
+    block->before_stmt = curstmt;
+
+    nspace = CScope_NewListNameSpace(NULL, FALSE);
+    nspace->parent = cscope_current;
+    cscope_current = nspace;
+
+    cfunc_curblock = block;
+    return block;
+}
+#else
 void CFunc_RestoreBlock(DeclBlock* block) {
     DeclBlockScope* scope;
     Statement* stmt;
@@ -5110,6 +5635,7 @@ DeclBlock* CFunc_NewDeclBlock(void) {
     cfunc_curblock = block;
     return block;
 }
+#endif
 
 #endif
 void CFunc_CompoundStatement(DeclThing* thing) {
@@ -5121,8 +5647,8 @@ void CFunc_CompoundStatement(DeclThing* thing) {
         tk = lex();
 #if MWCCPSP
         // 3.0.1: C declarations at the start of a block (C99 and C++ mix
-        // them with statements); b145 does so in C99 too
-#if MWCCPS2 && MWCCPS2_BUILD < 210
+        // them with statements); b145 (and PSP b205) does so in C99 too
+#if V301_BEFORE(210)
         if (!copts.cplusplus) {
 #else
         if (!copts.cplusplus && !copts.c9x) {
@@ -5151,15 +5677,17 @@ void CFunc_CompoundStatement(DeclThing* thing) {
     CFunc_RestoreBlock(block);
 }
 
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -77 // b210 asserts
 static void CFunc_InsertArgumentCopyConversion(
     Object* obj, Type* type1, Type* type2, Boolean byPointer
 ) {
     Object* newobj;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     Statement* stmt;
 #endif
     ENode* expr;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Statement* stmt;
 #endif
     NameSpaceObjectList* nsol;
@@ -5168,7 +5696,7 @@ static void CFunc_InsertArgumentCopyConversion(
     newobj = lalloc(sizeof(Object));
     *newobj = *obj;
     newobj->type = type2;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     newobj->u.var.uid = CParser_GetUniqueID();
 #endif
 
@@ -5187,7 +5715,7 @@ static void CFunc_InsertArgumentCopyConversion(
     );
     nsol->object = OBJ_BASE(newobj);
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     CFunc_AppendLocal(newobj);
 #else
     list = lalloc(sizeof(ObjectList));
@@ -5210,6 +5738,8 @@ static void CFunc_InsertArgumentCopyConversion(
 
     stmt->expr = makediadicnode(create_objectnode(newobj), expr, EASS);
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 
 static void CFunc_AdjustOldStyleArgs(void) {
     ObjectList* list;
@@ -5238,20 +5768,22 @@ static void CFunc_CopyHiddenArgument(Statement* stmt, Object* arg) {
     Object* local;
     ObjectList* list;
     ObjectList* scan;
-    Statement* copy;
     ENode* ind;
 
     local = func_004AF320() ? galloc(sizeof(Object)) : lalloc(sizeof(Object));
     *local = *arg;
     CFunc_SetupLocalVarInfo(local);
 
-    if (!locals) {
-        list = lalloc(sizeof(ObjectList));
-        locals = list;
-    } else {
-        for (scan = locals; scan->next; scan = scan->next) {}
+    if (locals != NULL) {
+        scan = locals;
+        while (scan->next) {
+            scan = scan->next;
+        }
         list = lalloc(sizeof(ObjectList));
         scan->next = list;
+    } else {
+        list = lalloc(sizeof(ObjectList));
+        locals = list;
     }
     list->next = NULL;
     list->object = local;
@@ -5262,22 +5794,29 @@ static void CFunc_CopyHiddenArgument(Statement* stmt, Object* arg) {
     if (!stmt) {
         local->u.var.uid = CParser_GetUniqueID();
         CScope_InsertName(cscope_current, local->name)->object = OBJ_BASE(local);
-        copy = CFunc_AppendStatement(ST_EXPRESSION);
+        stmt = CFunc_AppendStatement(ST_EXPRESSION);
     } else {
         local->u.var.uid = arg->u.var.uid;
         arg->u.var.uid = CParser_GetUniqueID();
-        copy = CFunc_InsertStatement(ST_EXPRESSION, stmt);
+        stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt);
     }
 
-    ind = makemonadicnode(create_objectnode(arg), EINDIRECT);
+    ind = create_objectnode(arg);
+    ind = makemonadicnode(ind, EINDIRECT);
     ind->rtype = local->type;
-    copy->expr = makediadicnode(create_objectnode(local), ind, EASS);
+    stmt->expr = makediadicnode(create_objectnode(local), ind, EASS);
 }
 
+#endif
+#if MWCC_ARM
+static NameSpace* cfunc_argscope; // the definition's parameter scope
 #endif
 void CFunc_SetupNewFuncArgs(Object* func, FuncArg* args) {
     Object* obj;
     ObjectList* newlist;
+#if MWCC_ARM
+    NameSpaceObjectList* found;
+#endif
 
     arguments = NULL;
 
@@ -5287,8 +5826,26 @@ void CFunc_SetupNewFuncArgs(Object* func, FuncArg* args) {
         while (args && args != &elipsis) {
             IsCompleteType(args->type);
 
+#if MWCC_ARM
+            if (cfunc_argscope &&
+                args->name &&
+                args->name != no_name_node &&
+                (found = CScope_FindName(cfunc_argscope, args->name)) &&
+                found->object->otype == OT_OBJECT &&
+                OBJECT(found->object)->datatype == DLOCAL) {
+                obj = OBJECT(found->object);
+                obj->u.var.info->func = cscope_currentfunc;
+            } else {
+                obj = CParser_NewLocalDataObject(NULL, FALSE);
+                obj->name = args->name ? args->name : no_name_node;
+                obj->type = args->type;
+                obj->qual = args->qual;
+                obj->sclass = args->sclass;
+                CFunc_SetupLocalVarInfo(obj);
+            }
+#else
             obj = CParser_NewLocalDataObject(NULL, FALSE);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             obj->name = args->name ? args->name : no_name_node;
 #else
             if (!args->name) {
@@ -5302,6 +5859,7 @@ void CFunc_SetupNewFuncArgs(Object* func, FuncArg* args) {
             obj->sclass = args->sclass;
 
             CFunc_SetupLocalVarInfo(obj);
+#endif
 
 #if MWCCPS2
             // b210 tests the by-reference class again before the hidden-argument copy
@@ -5321,7 +5879,7 @@ void CFunc_SetupNewFuncArgs(Object* func, FuncArg* args) {
                 CFunc_CopyHiddenArgument(NULL, obj);
             }
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             // b69 0x4738B7 (2.3.3 0x47A70A): only a class passed by reference becomes a pointer here; a
             // struct passed by address is copied in by SetupFunctionArguments
             if (IS_TYPE_CLASS(obj->type) && CClass_ReferenceArgument(TYPE_CLASS(obj->type))) {
@@ -5394,6 +5952,10 @@ static ObjectList* CFunc_CopyObjectList(const FuncArg* args) {
 // returned through
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -18 // b145 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 10 // b151 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -77 // b210 asserts
 static void CFunc_SetupResultArgument(Object* func) {
     ObjectList* list;
     Object* resultobj;
@@ -5420,6 +5982,10 @@ static void CFunc_SetupResultArgument(Object* func) {
         }
     }
 }
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
@@ -5593,7 +6159,7 @@ static void SetupFunctionArguments(Object* func, DeclInfo* di, Statement* firstS
     for (list = arguments; list; list = list->next) {
         NameSpaceObjectList* nsol = CScope_InsertName(cscope_current, list->object->name);
         nsol->object = OBJ_BASE(list->object);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69 0x473C05: an argument passed by address is copied into a local
         if (!(IS_TYPE_CLASS(list->object->type) &&
               CClass_ReferenceArgument(TYPE_CLASS(list->object->type))) &&
@@ -5604,7 +6170,7 @@ static void SetupFunctionArguments(Object* func, DeclInfo* di, Statement* firstS
 #endif
         }
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 }
 #endif
 #endif
@@ -5613,8 +6179,6 @@ static void SetupFunctionArguments(Object* func, DeclInfo* di, Statement* firstS
 #endif
 #if MWCCPSP
 // 3.0.1 per-function state reset in CFunc_FuncGenSetup (roles not settled)
-extern SInt32 data_006258B8;
-extern void* data_00624D78;
 extern SInt32 data_006247B8; // numbers strings in inline functions
 extern Boolean data_005EDCB8;
 #endif
@@ -5628,8 +6192,8 @@ NameSpace* CFunc_FuncGenSetup(Statement* stmt, Object* func) {
     cscope_current = nspace;
 
 #if MWCCPSP
-    data_006258B8 = 0;
-    data_00624D78 = NULL;
+    functionbodyoffset = 0;
+    functionbodypath = NULL;
 #endif
     arguments = NULL;
     locals = NULL;
@@ -5637,7 +6201,7 @@ NameSpace* CFunc_FuncGenSetup(Statement* stmt, Object* func) {
 
     localcount = 0;
     cfunc_staticvarcount = 0;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     cfunc_hasstmtexpr = FALSE;
 #endif
 #if MWCCPSP
@@ -6004,7 +6568,11 @@ do_ivar:
                 break;
             case CtorChain_MemberVar:
                 expr = CABI_MakeThisExpr(cscope_currentclass, chain->u.membervar->offset);
+#if MWCC_ARM
+                ENode_SetQuals(expr, chain->u.membervar->qual);
+#else
                 expr->flags = chain->u.membervar->qual & ENODE_FLAG_QUALS;
+#endif
                 type = chain->u.membervar->type;
                 switch (type->type) {
                     case TYPECLASS:
@@ -6077,7 +6645,7 @@ static void CFunc_FunctionRedefinedCheck(Object* func) {
     TYPE_FUNC(func->type)->flags |= FUNC_DEFINED;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (4074)
 #endif
@@ -6099,19 +6667,19 @@ static Object* CFunc_DeclareFuncName(char* str, HashNameNode* name) {
 #if MWCCPSP
     CFunc_NameLocalStaticDataObject(obj);
 #else
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     CFunc_NameLocalStaticDataObject(obj, obj->name->name);
 #endif
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // function (no $localstatic name)
     obj->name = CParser_AppendUniqueName(obj->name->name);
 
 #endif
     return aliasobj;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -6216,7 +6784,11 @@ void CFunc_WarnUnused301(Object* func, Statement* first) {
             if (!(list->object->flags & OBJECT_USED) &&
                 !IsTempName(list->object->name) &&
                 !(list->object->qual & Q_INLINE_DATA)) {
+#if MWCC_ARM // b137: a VarInfo holds a source position, not a token
+                CError_SetErrorToken(TSTREAM_POS_TOKEN(&list->object->u.var.info->deftoken));
+#else
                 CError_SetErrorToken(&list->object->u.var.info->deftoken);
+#endif
                 CError_Warning(ERR_VARIABLE_ARGUMENT_NOT_USED_FUNCTION, list->object->name->name);
             }
         }
@@ -6337,11 +6909,45 @@ static void CFunc_DeclareFuncNames(FuncNames* names, Object* func) {
 
 extern void func_00467D10(void); // constructor initializers (3.0.1)
 extern void func_0046AE40(Object* func, Statement* first); // #pragma opt_classresults
-extern void func_004F8630(Object* func); // an asm function's body
+#if MWCC_ARM
+// b137 (0x4A7560, called from 0x4A9960 when copts.opt_classresults, which b137 sets by default):
+// a function returning a class in memory may build its result in place. Only the test that
+// skips every other function is ported; the transformation itself is not.
+void func_0046AE40(Object* func, Statement* first) {
+    Type* rtype;
+
+    if (!func || !IS_TYPE_FUNC(func->type)) {
+        CError_Internal("CFunc.cpp", 0xD64);
+    }
+    rtype = TYPE_FUNC(cscope_currentfunc->type)->functype;
+    if (rtype->type != TYPECLASS) {
+        return;
+    }
+    if (CMach_GetFunctionResultClass(TYPE_FUNC(cscope_currentfunc->type)) != 1) {
+        return;
+    }
+    CError_Internal("CFunc.cpp: opt_classresults (0x4A75AE) not ported", 0);
+}
+#endif
 
 #if MWCCPS2
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT -77 // mwccps2: CFunc_ParseFuncDef .. CFunc_GenerateDummyCtorFunc
+#endif
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -77 // b210 asserts (as mwccps2's)
+#if MWCC_ARM
+// arm/CMiddleLayer.h: the function's, its prologue's and its epilogue's positions, and the
+// declaration's
+extern FileOffsetInfo b137_data_0063BA7C;
+extern FileOffsetInfo b137_data_0063CD18;
+extern FileOffsetInfo b137_data_0063A7B8;
+extern FileOffsetInfo b137_data_0063CCD0;
+#if MWCCPSP_NATIVE
+#define b137_data_0063BB7C (*(FileOffsetInfo*)&symdecltoken.tokenfile) // symdecltoken's position
+#else
+extern FileOffsetInfo b137_data_0063BB7C;
+#endif
 #endif
 // 3.0.1 (0x466E50)
 #undef CError_B145_SHIFT
@@ -6415,7 +7021,13 @@ void CFunc_ParseFuncDef(
         IsCompleteType(TYPE_FUNC(func->type)->functype);
     }
 
+#if MWCC_ARM
+    cfunc_argscope = di->parameterScope;
+#endif
     SetupFunctionArguments301(func, &firstStmt, di->parameterNames, di->oldStyleParameters);
+#if MWCC_ARM
+    cfunc_argscope = NULL;
+#endif
 
     beforebody = curstmt;
     CPrep_GetFileOffsetInfo2(&cparser_fileoffset, &sourceoffset, &sourcefilepath);
@@ -6423,6 +7035,12 @@ void CFunc_ParseFuncDef(
     functionbodypath = sourcefilepath;
     firstStmt.sourceoffset = functionbodyoffset;
     firstStmt.sourcefilepath = functionbodypath;
+#if MWCC_ARM
+    // 0x4AA9D3: the function's position is its declaration's, the prologue's where the
+    // declaration starts
+    b137_data_0063BA7C = b137_data_0063BB7C;
+    b137_data_0063CD18 = b137_data_0063CCD0;
+#endif
 
     if (di->oldStyleParameters) {
         for (list = arguments; list; list = list->next) {
@@ -6541,6 +7159,10 @@ void CFunc_ParseFuncDef(
                 CError_Error(ERR_UNDEFINED_LABEL, label->name->name);
             }
         }
+#if MWCC_ARM
+        // 0x4AA860: the epilogue's position is the closing brace's
+        CPrep_GetSourcePos((TStreamPos*)&b137_data_0063A7B8, NULL);
+#endif
 
         if (names.func && (names.func->flags & OBJECT_USED)) {
             CInit_DeclareData(
@@ -6602,7 +7224,7 @@ void CFunc_ParseFuncDef(
             CFunc_ParseLocalDeclaration(TRUE);
             tk = lex();
         }
-        func_004F8630(func);
+        Assembler(func);
     }
 
     if (tk != '}') {
@@ -6686,7 +7308,7 @@ void CFunc_ParseFuncDef(
     CPrep_ResetFileInfo(cparser_fileoffset.file);
     CPrep_GetFileOffsetInfo2(&cparser_fileoffset, &sourceoffset, &sourcefilepath);
     firstStmt.sourceoffset = functionbodyoffset = sourceoffset;
-#if MWCC_CORE == MWCC_CORE_B233 /* 2.3.3's Statement has no sourcefilepath */
+#if OLD_IS(OLD_233) /* 2.3.3's Statement has no sourcefilepath */
     functionbodypath = sourcefilepath;
 #else
     firstStmt.sourcefilepath = functionbodypath = sourcefilepath;
@@ -6725,7 +7347,7 @@ void CFunc_ParseFuncDef(
             has_try = FALSE;
         }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 has no __func__, __FUNCTION__ or __PRETTY_FUNCTION__ (no such
         // strings; the unique names they take shift every later @N)
         if (0) {
@@ -6813,10 +7435,13 @@ void CFunc_ParseFuncDef(
                 CABI_TransDestructor(func, func, &firstStmt, cscope_currentclass, CABIDestroyBase);
             }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (cfunc_hasstmtexpr) {
                 CFunc_SpliceStatementExpressions(&firstStmt);
             }
+            // as 3.0.1, the unused variable warnings come from here (0x477B00),
+            // not from CFunc_CodeCleanup
+            CFunc_WarnUnused();
 #endif
             CFunc_DestructorCleanup(&firstStmt);
             CFunc_CodeCleanup(&firstStmt);
@@ -6902,7 +7527,7 @@ void CFunc_GenerateSingleExprFunc(Object* func, ENode* expr) {
     Statement firstStmt;
     Statement* stmt;
 
-#if !MWCCPSP
+#if MWCC_OLD_EARLY
     if (cparamblkptr->precompile == 1) {
         CError_Error(ERR_ILLEGAL_USE_PRECOMPILED_HEADER);
         return;
@@ -6929,7 +7554,7 @@ void CFunc_GenerateSingleExprFunc(Object* func, ENode* expr) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
@@ -6938,12 +7563,12 @@ void CFunc_GenerateSingleExprFunc(Object* func, ENode* expr) {
 #define CError_B145_SHIFT -54 // b145 asserts
 #endif
 void CFunc_GenerateDummyCtorFunc(Object* func, Object* real_ctor) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     NameSpace* nspace;
     FuncArg* arg;
 #endif
     ENodeList* list;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     FuncArg* arg;
     NameSpace* nspace;
 #endif
@@ -7032,7 +7657,7 @@ void CFunc_GenerateDummyCtorFunc(Object* func, Object* real_ctor) {
         copts.filesyminfo = saveDebugInfo;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -7044,5 +7669,7 @@ void CFunc_GenerateDummyCtorFunc(Object* func, Object* real_ctor) {
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 
 #pragma pack(2)

@@ -33,6 +33,9 @@
 
 static void Regen_GetExprUses(IROLinear* linear, Boolean isEntry);
 static void RebuildPossibleCondExpression(IRONode* fnode);
+#if MWCC_ARM
+extern Boolean b137_func_0051BB60(IROLinear* nd); // IroSubable.c: is anything in it unsubable?
+#endif
 static void AddNodeAndSuccessorsRecursively(IRONodes* nodes, IRONode* fnode1, IRONode* fnode2);
 
 static Boolean FindFlowgraphNodeThatStartsWithLabel(
@@ -77,7 +80,7 @@ static IROLinear* FindLastDiadicTopLevelAssignmentInFlowgraphNode(IRONode* fnode
     return result;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3's RewriteUse (0x43BF90): from the use's node on, every operand slot
 // of every statement node is tried (0x43BF10): an EINDIRECT of the use's
 // operand with nd's type is the use; a modifying operator's target slot
@@ -172,7 +175,7 @@ static Boolean RewriteUse(IROUse* use, ENode* enode, IROLinear* nd, Boolean repl
     return count;
 }
 #endif
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
 static Boolean RewriteUse(IROUse* use, ENode* enode, IROLinear* nd, Boolean replaceNode) {
     IROLinear* father;
     IROLinear* father2;
@@ -265,18 +268,18 @@ static Boolean StatementContainsSideEffect(IROLinear* linear) {
     return scseai.found;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static void CheckUnorderedRegionsForSideEffects(IROLinear* nd, IROLinear* skip, Boolean* result) {
     int i;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     static void CheckUnorderedRegionsForSideEffects(
         IROLinear * nd, IROLinear * skip, Boolean * result
     ) {
         int i;
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         switch (nd->type) {
             case IROLinearOp2Arg:
                 if (nd->u.diadic.left != skip && IRO_HasSideEffect(nd->u.diadic.left)) {
@@ -318,7 +321,7 @@ static void CheckUnorderedRegionsForSideEffects(IROLinear* nd, IROLinear* skip, 
     }
 
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     switch (nd->type) {
         case IROLinearOp2Arg:
             if (nd->u.diadic.left != skip && IRO_HasSideEffect(nd->u.diadic.left)) {
@@ -382,14 +385,14 @@ static Boolean HasSideEffectsBeforeUse(
     for (scannd = fnode1->first; scannd && scannd != fnode1->last->next; scannd = scannd->next) {
         if (!(scannd->flags & IROLF_Reffed)) {
             if (StatementContainsUse(scannd, nd)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x43C5D3..0x43C5E4): the statement holding the use
                 // ends the walk with no side effect, whatever its unordered
                 // regions hold
                 return FALSE;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
                 result = FALSE;
                 if (scannd != nd) {
                     iter = nd;
@@ -414,12 +417,12 @@ static Boolean HasSideEffectsBeforeUse(
                         nd = IRO_LocateFather(nd);
 #endif
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 }
                 return result;
             }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         }
         return result;
     }
@@ -441,7 +444,7 @@ if (fnode1 != fnode3) {
 return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static void CheckUnorderedRegionForUses(IROLinear* nd, BitVector* bv, Boolean* result) {
     Bv_Clear(IRO_VarKills);
     IRO_WalkInts(nd, nd, Regen_GetExprUses);
@@ -450,7 +453,7 @@ static void CheckUnorderedRegionForUses(IROLinear* nd, BitVector* bv, Boolean* r
     }
 }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 static void CheckUnorderedRegionForUses(IROLinear* nd, BitVector* bv, Boolean* result) {
     Bv_Clear(IRO_VarKills);
     IRO_WalkInts(nd, nd, Regen_GetExprUses);
@@ -460,20 +463,20 @@ static void CheckUnorderedRegionForUses(IROLinear* nd, BitVector* bv, Boolean* r
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static void CheckUnorderedRegionsForUses(
     IROLinear* nd, IROLinear* skip, BitVector* bv, Boolean* result
 ) {
     int i;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     static void CheckUnorderedRegionsForUses(
         IROLinear * nd, IROLinear * skip, BitVector * bv, Boolean * result
     ) {
         int i;
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         switch (nd->type) {
             case IROLinearOp2Arg:
                 if (nd->u.diadic.left != skip) {
@@ -514,7 +517,7 @@ static void CheckUnorderedRegionsForUses(
     }
 
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     switch (nd->type) {
         case IROLinearOp2Arg:
             if (nd->u.diadic.left != skip) {
@@ -583,12 +586,12 @@ static Boolean UsesAKilledVarBeforeUse(
     for (scannd = fnode1->first; scannd && scannd != fnode1->last->next; scannd = scannd->next) {
         if (!(scannd->flags & IROLF_Reffed)) {
             if (StatementContainsUse(scannd, nd)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x43C793..0x43C7A4): likewise
                 return FALSE;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
                 result = FALSE;
                 if (scannd != nd) {
                     iter = nd;
@@ -613,12 +616,12 @@ static Boolean UsesAKilledVarBeforeUse(
                                 nd = IRO_LocateFather(nd);
 #endif
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 }
                 return result;
             }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         }
         return result;
     }
@@ -661,11 +664,15 @@ static void Regen_GetExprUses(IROLinear* linear, Boolean isEntry) {
     }
 }
 
-static void Regen_GetExprKills(IROLinear* linear, Boolean isEntry) {
-    if (isEntry) {
-        IRO_GetKills(linear);
-    }
-}
+#if MWCCPSP
+#define Regen_GetExprKills func_0056A2E0
+#else
+                static void Regen_GetExprKills(IROLinear * linear, Boolean isEntry) {
+                    if (isEntry) {
+                        IRO_GetKills(linear);
+                    }
+                }
+#endif
 
 static void CheckUnorderedRegionForSideEffectsAndUses(
     IROLinear* nd, BitVector* bv1, BitVector* bv2, Boolean* result
@@ -691,7 +698,7 @@ static void CheckUnorderedRegionsForSideEffectsAndUses(
 
     switch (nd->type) {
         case IROLinearOp2Arg:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             // 2.3.3 (0x43C8C3..0x43C8F5) compares the node's linear type (the
             // byte at +0) with ELAND, ELOR and ECOMMA, so no operator is left
             // out: both sides of a comma are checked too
@@ -726,7 +733,7 @@ static void CheckUnorderedRegionsForSideEffectsAndUses(
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3 (0x43C990): a depth-first walk from the branch's first node to its
 // last (end), the successors before the node's own statements; the visited
 // set is one vector (0x52B676) that a nested call with clearMarks makes anew
@@ -783,7 +790,7 @@ static Boolean CheckThenOrElseBranch(
     return TRUE;
 }
 #endif
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
 static Boolean CheckThenOrElseBranch(
     IRONode* fnode1, IRONode* fnode2, IROLinear* nd, Boolean stopAtReturn
 ) {
@@ -940,7 +947,7 @@ static void RebuildPossibleCondExpression(IRONode* fnode) {
         !(objnode = leftAss->u.diadic.left->u.monadic->u.node) ||
         !objnode->rtype ||
         !IS_TYPE_POINTER_ONLY(objnode->rtype) ||
-#if MWCC_CORE == MWCC_CORE_B233 && MWCCPSP_NATIVE
+#if OLD_IS(OLD_233) && MWCCPSP_NATIVE
         // the original (0x43CE4C) reads the object word of whatever node this
         // is: for a pointer constant the high word of its value, 0 for an
         // address below 4 GB; a 64-bit read would take the low word too
@@ -971,7 +978,7 @@ static void RebuildPossibleCondExpression(IRONode* fnode) {
         }
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x43CEE8..0x43CF30): both branches are checked (and the joins
     // inside them rebuilt) whether or not the assignments qualified
     if (!CheckThenOrElseBranch(
@@ -982,7 +989,7 @@ static void RebuildPossibleCondExpression(IRONode* fnode) {
     }
 #endif
     if (objnode) {
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         if (!CheckThenOrElseBranch(ifnode->nextnode, left, leftAss, FALSE) ||
             !CheckThenOrElseBranch(target, right, rightAss, FALSE)) {
             return;
@@ -1045,7 +1052,7 @@ static void RebuildPossibleCondExpression(IRONode* fnode) {
                                 (IRO_HasSideEffect(ifnode->last->u.label.cond) ||
                                  IRO_HasSideEffect(leftAss->u.diadic.right) ||
                                  IRO_HasSideEffect(rightAss->u.diadic.right))) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                                 // 2.3.3 0x43D184..0x43D29B: killed only if an
                                 // unordered region of the use's statement has a
                                 // side effect or uses a variable the three
@@ -1105,8 +1112,8 @@ static void RebuildPossibleCondExpression(IRONode* fnode) {
     ifnode->last->expr = NULL;
     target->first->type = IROLinearNop;
     target->first->expr = NULL;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     // b69 0x4DFE9B: the join label goes too, and both branches' gotos
     fnode->first->type = IROLinearNop;
     fnode->first->expr = NULL;
@@ -1220,8 +1227,8 @@ static void RebuildPossibleCondExpression(IRONode* fnode) {
             def2->useCount = 0;
         }
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
         tmp = IRO_NewLinear(IROLinearOp2Arg);
         memcpy(tmp, &copy2, sizeof(IROLinear));
         tmp->index = IRO_NumLinear++;
@@ -1309,7 +1316,7 @@ static void RebuildPossibleReturnCondExpression(IRONode* fnode) {
         return;
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x43DA57..0x43DA80): each branch alone, its own statements
     if (!CheckThenOrElseBranch(
             fnode->nextnode, fnode->nextnode, fnode->nextnode, NULL, TRUE, TRUE
@@ -1347,7 +1354,7 @@ static void RebuildPossibleReturnCondExpression(IRONode* fnode) {
     target->first->type = IROLinearNop;
     target->first->expr = NULL;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x43DAD4) always makes an ECOND: no !!cond for returns of 1 and 0
     if (0) {
 #else
@@ -1536,7 +1543,7 @@ static Boolean CheckForTopLevelExpressions(
     return TRUE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-12)
 #endif
@@ -1553,7 +1560,7 @@ static void AddNodeAndSuccessorsRecursively(IRONodes* nodes, IRONode* fnode1, IR
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1839,7 +1846,7 @@ static Boolean RebuildPossibleLogicalExpression(IRONode* start, IROLinear* nd) {
     return TRUE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3's logical-expression rebuild: a walk over the linear list
 // (0x43E6B0) with 0x43DC50 as the start test and 0x43DEC0 as the rebuild,
 // which looks only at the statements between the two assignments of the
@@ -2089,7 +2096,7 @@ static void RebuildLogicalExpressions(void) {
     IROLinear* nd;
     Boolean changed;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 0x43E6B0
     for (nd = IRO_FirstLinear; nd; nd = nd->next) {
         if (b233_IsPossibleLogicalExpressionStart(nd)) {
@@ -2099,8 +2106,8 @@ static void RebuildLogicalExpressions(void) {
     }
     return;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     do {
 #else
     changed = TRUE;
@@ -2118,8 +2125,8 @@ static void RebuildLogicalExpressions(void) {
                 }
             }
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     } while (changed);
 #else
     }
@@ -2293,7 +2300,11 @@ static Boolean GeneratePossibleCondAss(IRONode* fnode) {
     if (hasElse) {
         if (sameDest) {
             useTemp = FALSE;
-        } else if (IRO_HasSideEffect(condnd)) {
+#if MWCC_ARM
+        } else if (IRO_HasSideEffect(condnd) || b137_func_0051BB60(condnd)) { // b137 0x570DA6
+#else
+                        } else if (IRO_HasSideEffect(condnd)) {
+#endif
             useTemp = TRUE;
         } else {
             Bv_AllocVector(&IRO_VarKills, IRO_NumVars + 1);
@@ -2455,19 +2466,43 @@ static Boolean GeneratePossibleCondAss(IRONode* fnode) {
     return TRUE;
 }
 
+//! @matching_workaround written so the host does not inline it, as the original calls it
 static void GenerateCondAssignments(void) {
     IRONode* fnode;
 
+#if !MWCC_OLD
     fnode = IRO_FirstNode;
-    while (fnode && fnode->last) {
+    while (TRUE) {
+        if (!fnode) {
+            break;
+        }
+        if (!fnode->last) {
+            break;
+        }
         if (IsPossibleCondAssStart(fnode)) {
-            if (!GeneratePossibleCondAss(fnode)) {
+            if (GeneratePossibleCondAss(fnode)) {
+                continue;
+            } else {
                 fnode = fnode->nextnode;
+                continue;
             }
         } else {
             fnode = fnode->nextnode;
+            continue;
         }
     }
+#else
+                    fnode = IRO_FirstNode;
+                    while (fnode && fnode->last) {
+                        if (IsPossibleCondAssStart(fnode)) {
+                            if (!GeneratePossibleCondAss(fnode)) {
+                                fnode = fnode->nextnode;
+                            }
+                        } else {
+                            fnode = fnode->nextnode;
+                        }
+                    }
+#endif
 
     IRO_CheckForUserBreak();
 }
@@ -2476,7 +2511,7 @@ static void GenerateCondAssignments(void) {
 // --- 3.0.1: rebuilding ELORs and ELANDs on IRO_UseDef301's records ----------
 #include "compiler/IROUseDef301.h"
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void func_00553000(
     IROLinear* first, IROLinear* last, IROWalkTreeArgFunc func, void* arg
 ); // IroUtil.c
@@ -2487,7 +2522,7 @@ extern void func_00553000(
 #endif
 extern Boolean func_00551B00(IROLinear* stmt);
 extern Boolean func_00551B90(IROLinear* stmt, IROLinear* use);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void func_005518A0(
     IROLinear* nd, IROLinear* excluded, BitVector* kills, BitVector* uses, Boolean* result
 );
@@ -2513,7 +2548,11 @@ Boolean func_00576350(CLabel* label, IRONode** node, IRONode** prevNode) {
     IRONode* iter;
 
     prev = IRO_FirstNode;
-    iter = prev ? prev->nextnode : NULL;
+    if (prev) {
+        iter = prev->nextnode;
+    } else {
+        iter = NULL;
+    }
     while (iter) {
         if (iter->first->type == IROLinearLabel && iter->first->u.label.label == label) {
             *node = iter;
@@ -2531,7 +2570,7 @@ Boolean func_00576350(CLabel* label, IRONode** node, IRONode** prevNode) {
 __declspec(noinline) // b210 calls it (func_00599070)
 #endif
 Boolean func_00555160(Statement* a, Statement* b) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     Boolean result;
     struct ExceptionAction* astack;
     struct ExceptionAction* bstack;
@@ -2552,7 +2591,7 @@ Boolean func_00555160(Statement* a, Statement* b) {
 
 // 0x598EC0: a top-level statement lies between start and stop (3.0.1
 // answers the opposite question of 2.4.7's CheckForTopLevelExpressions)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 Boolean func_00598EC0(
     IRONode* fnode1,
     IRONode* fnode2,
@@ -2588,7 +2627,7 @@ Boolean func_00598EC0(
         }
         fnode1->marked = TRUE;
         for (i = 0; i < fnode1->numsucc; i++) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (func_00598EC0(
                     IRO_NodeTable[fnode1->succ[i]],
                     fnode2,
@@ -2627,7 +2666,7 @@ Boolean func_0059AF70(IROUse301* use, ENode* enode, IROLinear* nd, Boolean repla
     IROLinear* father;
     IROLinear* father2;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (use &&
         use->reachingDefCount &&
         use->linear &&
@@ -2651,7 +2690,7 @@ Boolean func_0059AF70(IROUse301* use, ENode* enode, IROLinear* nd, Boolean repla
         IRO_TypesEqual(father->rtype, nd->rtype) &&
 #endif
         (father2 = IRO_LocateFather(father)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         ((father2->type != IROLinearOp1Arg && father2->type != IROLinearOp2Arg) ||
          !IRO_IsModifyOp[father2->nodetype])) {
 #else
@@ -2666,8 +2705,107 @@ Boolean func_0059AF70(IROUse301* use, ENode* enode, IROLinear* nd, Boolean repla
     return FALSE;
 }
 
+#if MWCC_ARM
+extern IROLinear* func_00552E90(IROLinear* nd); // IroSimplifyIfThenElse.c: the expression's root
+
+// b137 0x56DF10: CheckUnorderedRegionsForSideEffects asking whether anything is unsubable (0x56DEF0)
+static void CheckUnorderedRegionsForUnsubable(IROLinear* nd, IROLinear* skip, Boolean* result) {
+    int i;
+
+    switch (nd->type) {
+        case IROLinearOp2Arg:
+            if (nd->u.diadic.left != skip && b137_func_0051BB60(nd->u.diadic.left)) {
+                *result = TRUE;
+            }
+            if (nd->nodetype != ELAND && nd->nodetype != ELOR && nd->nodetype != ECOMMA) {
+                if (nd->u.diadic.right != skip && b137_func_0051BB60(nd->u.diadic.right)) {
+                    *result = TRUE;
+                }
+            }
+            break;
+        case IROLinearOp3Arg:
+            if (nd->u.args3.a != skip && b137_func_0051BB60(nd->u.args3.a)) {
+                *result = TRUE;
+            }
+            if (nd->nodetype != ECOND && nd->nodetype != ECONDASS) {
+                if (nd->u.args3.b != skip && b137_func_0051BB60(nd->u.args3.b)) {
+                    *result = TRUE;
+                }
+                if (nd->u.args3.c != skip && b137_func_0051BB60(nd->u.args3.c)) {
+                    *result = TRUE;
+                }
+            }
+            break;
+        case IROLinearFunccall:
+            if (nd->u.funccall.callee != skip && b137_func_0051BB60(nd->u.funccall.callee)) {
+                *result = TRUE;
+            }
+            for (i = 0; !*result && i < nd->u.funccall.argCount; i++) {
+                if (nd->u.funccall.args[i] != skip && b137_func_0051BB60(nd->u.funccall.args[i])) {
+                    *result = TRUE;
+                }
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+// b137 0x56E060 (with 0x56E000 inline): HasSideEffectsBeforeUse for unsubable expressions: one in
+// a statement before the use's, or in an unordered part of the use's statement
+static Boolean UnsubableBeforeUse(
+    IRONode* fnode1, IRONode* fnode3, IROLinear* nd, Boolean clearMarks
+) {
+    IRONode* fnode;
+    IROLinear* scannd;
+    IROLinear* root;
+    IROLinear* iter;
+    UInt16 i;
+    Boolean result;
+
+    if (fnode1 != fnode3) {
+        if (clearMarks) {
+            for (fnode = IRO_FirstNode; fnode; fnode = fnode->nextnode) {
+                fnode->marked = FALSE;
+            }
+        } else if (fnode1->marked) {
+            return FALSE;
+        }
+        fnode1->marked = TRUE;
+    }
+    for (scannd = fnode1->first; scannd && scannd != fnode1->last->next; scannd = scannd->next) {
+        if (!(scannd->flags & IROLF_Reffed)) {
+            if (func_00551B90(scannd, nd)) {
+                result = FALSE;
+                if (scannd != nd) {
+                    iter = nd;
+                    nd = IRO_LocateFather(nd);
+                    while (nd && !result) {
+                        CheckUnorderedRegionsForUnsubable(nd, iter, &result);
+                        iter = nd;
+                        nd = IRO_LocateFather(nd);
+                    }
+                }
+                return result;
+            }
+            if ((root = func_00552E90(scannd)) && b137_func_0051BB60(root)) {
+                return TRUE;
+            }
+        }
+    }
+    if (fnode1 != fnode3) {
+        for (i = 0; i < fnode1->numsucc; i++) {
+            if (UnsubableBeforeUse(IRO_NodeTable[fnode1->succ[i]], fnode3, nd, FALSE)) {
+                return TRUE;
+            }
+        }
+    }
+    return FALSE;
+}
+#endif
+
 // 0x59AD10: 3.0.1's HasSideEffectsBeforeUse
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 Boolean func_0059AD10(
     IRONode* fnode1, IRONode* fnode2, IRONode* fnode3, IROLinear* nd, Boolean clearMarks
 ) {
@@ -2790,7 +2928,7 @@ void func_0059AA50(IROLinear* nd, IROLinear* skip, BitVector* bv, Boolean* resul
 }
 
 // 0x59A7A0: 3.0.1's UsesAKilledVarBeforeUse
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 Boolean func_0059A7A0(
     IRONode* fnode1,
     IRONode* fnode2,
@@ -2871,7 +3009,7 @@ static inline Boolean IsLogicalExpressionAssign301(IROLinear* nd) {
     IROLinear* right;
     IROLinear* left;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return nd->type == IROLinearOp2Arg &&
         nd->nodetype == EASS &&
         (left = nd->u.diadic.left) &&
@@ -2886,7 +3024,7 @@ static inline Boolean IsLogicalExpressionAssign301(IROLinear* nd) {
 #endif
         (CInt64_Equal(right->u.node->data.intval, cint64_one) ||
          CInt64_Equal(right->u.node->data.intval, cint64_zero)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         left->type == IROLinearOp1Arg &&
         left->nodetype == EINDIRECT &&
         left->u.monadic &&
@@ -2973,7 +3111,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         }
         if (labelnode) {
             for (use = (IROUse301*)objnode->data.objref->varptr->uses; use; use = use->varnext) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (use->node != labelnode &&
                     use->reachingDefCount == 2 &&
                     Bv_IsBitSet(def1->index, use->reachingDefs) &&
@@ -2990,7 +3128,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
             }
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!labelnode ||
         !labelnode->first ||
         labelnode->first->type != IROLinearLabel ||
@@ -3018,7 +3156,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         return FALSE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!test1node ||
         !(left = test1node->last) ||
         left->type != compareType ||
@@ -3031,7 +3169,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
 #endif
         return FALSE;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!func_00576350(left->u.label.label, &labelnode, &prevnode) ||
         !prevnode ||
         prevnode->numpred != 1 ||
@@ -3051,7 +3189,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
     }
     prevAssign = NULL;
     for (scan = prevnode->first; scan != prevnode->last->next; scan = scan->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (scan->type == IROLinearOp2Arg &&
             scan->nodetype == EASS &&
             !(scan->flags & IROLF_Reffed)) {
@@ -3063,7 +3201,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
             prevAssign = scan;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!prevAssign ||
         !IsLogicalExpressionAssign301(prevAssign) ||
 #else
@@ -3081,7 +3219,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
     }
 
     if (func_00598EC0(fnode, fnode, test1node, nd->next, left, TRUE) ||
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         func_00598EC0(
             test1node->nextnode,
             test1node->nextnode,
@@ -3112,7 +3250,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
 
     useCount = rewrittenUseCount = 0;
     sideEffectFlag = killedFlag = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!objnode->data.objref->varptr ||
         !objnode->data.objref->varptr->uses ||
 #else
@@ -3123,7 +3261,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         objnode = NULL;
     } else {
         def1 = def2 = NULL;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         for (def = (IRODef301*)objnode->data.objref->varptr->defs; def && (!def1 || !def2);
              def = def->varnext) {
 #else
@@ -3139,7 +3277,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         if (!def1 || !def2) {
             objnode = NULL;
         } else {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             for (use = (IROUse301*)objnode->data.objref->varptr->uses; objnode && use;
                  use = use->varnext) {
 #else
@@ -3148,7 +3286,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
 #endif
                 if (use->reachingDefCount) {
                     useCount++;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (Bv_IsBitSet(def1->index, use->reachingDefs) &&
                         Bv_IsBitSet(def2->index, use->reachingDefs)) {
 #else
@@ -3156,7 +3294,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
                         Bv_IsBitSet(def2->index, use->reachingDefs)) {
 #endif
                         for (i = 0; objnode && i < use->reachingDefs->size; i++) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             if (i != (UInt32)def1->index &&
                                 i != (UInt32)def2->index &&
 #else
@@ -3179,7 +3317,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
                         }
                         if (objnode) {
                             if (!sideEffectFlag) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 sideEffectFlag = func_0059AD10(
                                     labelnode, labelnode, use->node, use->linear, TRUE
                                 );
@@ -3189,8 +3327,17 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
                                 );
 #endif
                             }
+#if MWCC_ARM
+                            // b137 (0x570530): with an unsubable test, nothing unsubable may come before the use
+                            if (!sideEffectFlag &&
+                                (b137_func_0051BB60(left->u.label.cond) ||
+                                 b137_func_0051BB60(right->u.label.cond))) {
+                                sideEffectFlag =
+                                    UnsubableBeforeUse(labelnode, use->node, use->linear, TRUE);
+                            }
+#endif
                             if (!killedFlag &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 (IRO_HasSideEffect(left->u.label.cond) ||
                                  IRO_HasSideEffect(right->u.label.cond))) {
 #else
@@ -3212,7 +3359,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
                                     }
                                 }
                                 if (!killedFlag) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                     killedFlag = func_0059A7A0(
                                         labelnode, labelnode, use->node, use->linear, bv1, TRUE
                                     );
@@ -3237,7 +3384,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
     }
 
     // the use the copy would go to must share the test's exception context
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (rewrittenUseCount == 1 &&
         !sideEffectFlag &&
         !killedFlag &&
@@ -3249,7 +3396,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         !objnode->data.objref->varptr->noregister) {
 #endif
         for (use = (IROUse301*)objnode->data.objref->varptr->uses; use; use = use->varnext) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (use->reachingDefCount &&
                 Bv_IsBitSet(def1->index, use->reachingDefs) &&
                 Bv_IsBitSet(def2->index, use->reachingDefs) &&
@@ -3261,7 +3408,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
                 func_0059AF70(use, objnode, prevAssign, FALSE)) {
 #endif
                 stmt = use->linear->stmt;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (left->stmt != stmt &&
                     (!left->stmt || !stmt || !func_00555160(left->stmt, stmt))) {
 #else
@@ -3286,7 +3433,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
     newlin->flags |= IROLF_Reffed;
     IRO_Paste(newlin, newlin, prevAssign);
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (rewrittenUseCount == 1 &&
         !sideEffectFlag &&
         !killedFlag &&
@@ -3298,7 +3445,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         !objnode->data.objref->varptr->noregister) {
 #endif
         for (use = (IROUse301*)objnode->data.objref->varptr->uses; use; use = use->varnext) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (use->reachingDefCount &&
                 Bv_IsBitSet(def1->index, use->reachingDefs) &&
 #else
@@ -3322,7 +3469,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         def1->useCount = 0;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (test2node->numpred == 1 &&
         IRO_NodeTable[test2node->pred[0]] == test1node &&
 #else
@@ -3332,7 +3479,7 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
         IRO_MergeFlowGraphNodes(test1node, test2node)) {
         test2node = test1node;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (prevnode->numpred == 1 &&
         IRO_NodeTable[prevnode->pred[0]] == test2node &&
 #else
@@ -3349,14 +3496,14 @@ Boolean func_00597D60(IRONode* start, IROLinear* nd) {
 }
 
 // 0x598E70: IRO_FNodeWorkStack_Add (3.0.1 keeps a copy)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-72)
 #endif
 void func_00598E70(IRONodes* nodes, UInt16 index) {
     IRO_FNodeWorkStack_Add(nodes, index);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -3367,7 +3514,7 @@ void func_00598C80(IRONodes* nodes, IRONode* fnode1, IRONode* fnode2) {
 
     if (fnode1 && !fnode1->marked) {
         fnode1->marked = TRUE;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         IRO_FNodeWorkStack_Add(nodes, fnode1->index); // b210 inlines it here (0x598C80)
 #else
         func_00598E70(nodes, fnode1->index);
@@ -3403,7 +3550,7 @@ Boolean func_0059A630(IRONode* fnode1, IRONode* fnode2, IROLinear* nd, Boolean s
                 result = FALSE;
                 goto done;
             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             for (scannd = fnode->first; scannd && scannd != fnode->last->next;
                  scannd = scannd->next) {
 #else
@@ -3415,7 +3562,7 @@ Boolean func_0059A630(IRONode* fnode1, IRONode* fnode2, IROLinear* nd, Boolean s
                         if (fnode->numpred == 2 && scannd->type == IROLinearLabel) {
                             func_00599360(fnode);
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         if (scannd->type != IROLinearNop &&
                             scannd->type != IROLinearLabel &&
                             scannd->type != IROLinearGoto &&
@@ -3446,7 +3593,7 @@ static inline IROLinear* LastTopLevelAssign301(IRONode* fnode) {
     IROLinear* result = NULL;
 
     for (scan = fnode->first; scan != fnode->last->next; scan = scan->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (scan->type == IROLinearOp2Arg &&
             scan->nodetype == EASS &&
             !(scan->flags & IROLF_Reffed)) {
@@ -3482,7 +3629,7 @@ Boolean func_00599070(IRONode* fnode) {
     IROList list;
     Boolean isIf;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!fnode ||
         fnode->numsucc != 2 ||
         !(last = fnode->last) ||
@@ -3497,7 +3644,7 @@ Boolean func_00599070(IRONode* fnode) {
     succ1 = IRO_NodeTable[fnode->succ[0]];
     succ2 = IRO_NodeTable[fnode->succ[1]];
     stmt = last->stmt;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!succ1 ||
         !succ2 ||
         succ1->numsucc != 0 ||
@@ -3513,7 +3660,7 @@ Boolean func_00599070(IRONode* fnode) {
         succ2->numpred != 1) {
         return FALSE;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (succ1->first &&
         succ1->first->type == IROLinearLabel &&
 #else
@@ -3522,7 +3669,7 @@ Boolean func_00599070(IRONode* fnode) {
 #endif
         succ1->first->u.label.label == last->u.label.label) {
         target = succ1;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     } else if (succ2->first &&
                succ2->first->type == IROLinearLabel &&
 #else
@@ -3537,7 +3684,7 @@ Boolean func_00599070(IRONode* fnode) {
     if (target->numpred != 1) {
         return FALSE;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!func_0059A630(fnode->nextnode, fnode->nextnode, NULL, TRUE) ||
         !func_0059A630(target, target, NULL, TRUE)) {
 #else
@@ -3546,7 +3693,7 @@ Boolean func_00599070(IRONode* fnode) {
 #endif
         return FALSE;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!fnode->nextnode->last ||
         fnode->nextnode->last->type != IROLinearReturn ||
         !fnode->nextnode->last->u.monadic ||
@@ -3563,7 +3710,7 @@ Boolean func_00599070(IRONode* fnode) {
         !IRO_TypesEqual(fnode->nextnode->last->u.monadic->rtype, target->last->u.monadic->rtype)) {
         return FALSE;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!SameContext301(stmt, fnode->nextnode->last->stmt) ||
         !SameContext301(stmt, target->last->stmt)) {
 #else
@@ -3612,7 +3759,7 @@ Boolean func_00599070(IRONode* fnode) {
 static inline ENode* LocalPointerTarget301(IROLinear* ass) {
     ENode* objnode;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!ass ||
         ass->type != IROLinearOp2Arg ||
         !ass->u.diadic.left ||
@@ -3689,7 +3836,7 @@ Boolean func_00599360(IRONode* fnode) {
 
     ifnode = NULL;
     for (i = 0; i < IRO_NumNodes; i++) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (Bv_IsBitSet(i, fnode->dom) &&
             (ifnode = IRO_NodeTable[i]) &&
             ifnode->last &&
@@ -3699,7 +3846,7 @@ Boolean func_00599360(IRONode* fnode) {
             ifnode->last &&
 #endif
             (ifnode->last->type == IROLinearIf || ifnode->last->type == IROLinearIfNot) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             ifnode->last->u.label.label &&
             ifnode->numsucc == 2) {
             if (Bv_IsBitSet(ifnode->succ[0], pred1->dom) &&
@@ -3716,7 +3863,7 @@ Boolean func_00599360(IRONode* fnode) {
 #endif
                 break;
             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (Bv_IsBitSet(ifnode->succ[0], pred2->dom) &&
                 !Bv_IsBitSet(ifnode->succ[0], pred1->dom) &&
                 Bv_IsBitSet(ifnode->succ[1], pred1->dom) &&
@@ -3737,7 +3884,7 @@ Boolean func_00599360(IRONode* fnode) {
     stmt = ifnode->last->stmt;
 
     target = IRO_NodeTable[ifnode->succ[0]];
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!(target &&
           target->numpred == 1 &&
           target->first &&
@@ -3750,7 +3897,7 @@ Boolean func_00599360(IRONode* fnode) {
 #endif
           target->first->u.label.label == ifnode->last->u.label.label)) {
         target = IRO_NodeTable[ifnode->succ[1]];
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (!(target &&
               target->numpred == 1 &&
               target->first &&
@@ -3781,7 +3928,7 @@ Boolean func_00599360(IRONode* fnode) {
     rightAss = NULL;
     if (objnode) {
         rightAss = LastTopLevelAssign301(right);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (!rightAss ||
             rightAss->type != IROLinearOp2Arg ||
             !rightAss->u.diadic.left ||
@@ -3816,7 +3963,7 @@ Boolean func_00599360(IRONode* fnode) {
         return FALSE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!func_0059A630(ifnode->nextnode, left, leftAss, FALSE) ||
         !func_0059A630(target, right, rightAss, FALSE)) {
 #else
@@ -3827,7 +3974,7 @@ Boolean func_00599360(IRONode* fnode) {
     }
     useCount = rewrittenUseCount = 0;
     sideEffectFlag = killedFlag = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!objnode->data.objref->varptr ||
         !objnode->data.objref->varptr->uses ||
         !objnode->data.objref->varptr->defs) {
@@ -3839,7 +3986,7 @@ Boolean func_00599360(IRONode* fnode) {
         return FALSE;
     }
     def1 = def2 = NULL;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     for (def = (IRODef301*)objnode->data.objref->varptr->defs; def && (!def1 || !def2);
          def = def->varnext) {
 #else
@@ -3858,7 +4005,7 @@ Boolean func_00599360(IRONode* fnode) {
     for (use = (IROUse301*)objnode->data.objref->varptr->uses; objnode && use; use = use->varnext) {
         if (use->reachingDefCount) {
             useCount++;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (Bv_IsBitSet(def1->index, use->reachingDefs) &&
                 Bv_IsBitSet(def2->index, use->reachingDefs)) {
 #else
@@ -3866,7 +4013,7 @@ Boolean func_00599360(IRONode* fnode) {
                 Bv_IsBitSet(def2->index, use->reachingDefs)) {
 #endif
                 for (i = 0; objnode && i < use->reachingDefs->size; i++) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (i != (UInt32)def1->index &&
                         i != (UInt32)def2->index &&
                         Bv_IsBitSet(i, use->reachingDefs)) {
@@ -3891,7 +4038,17 @@ Boolean func_00599360(IRONode* fnode) {
                 if (objnode && !sideEffectFlag) {
                     sideEffectFlag = func_0059AD10(fnode, fnode, use->node, use->linear, TRUE);
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+                // b137 (0x56EE72): with an unsubable test or value, nothing unsubable may come before the use
+                if (objnode &&
+                    !sideEffectFlag &&
+                    (b137_func_0051BB60(ifnode->last->u.label.cond) ||
+                     b137_func_0051BB60(leftAss->u.diadic.right) ||
+                     b137_func_0051BB60(rightAss->u.diadic.right))) {
+                    sideEffectFlag = UnsubableBeforeUse(fnode, use->node, use->linear, TRUE);
+                }
+#endif
+#if MWCC_OLD_LATE
                 if (objnode &&
                     !killedFlag &&
                     (IRO_HasSideEffect(ifnode->last->u.label.cond) ||
@@ -3905,7 +4062,7 @@ Boolean func_00599360(IRONode* fnode) {
                      IRO_HasSideEffect(rightAss->u.diadic.right))) {
                     killedFlag = TRUE;
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             } else if (Bv_IsBitSet(def1->index, use->reachingDefs) ||
                        Bv_IsBitSet(def2->index, use->reachingDefs)) {
 #else
@@ -3921,7 +4078,7 @@ Boolean func_00599360(IRONode* fnode) {
     }
 
     // the use the value would go to must share the test's exception context
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (rewrittenUseCount == 1 &&
         !sideEffectFlag &&
         !killedFlag &&
@@ -3933,7 +4090,7 @@ Boolean func_00599360(IRONode* fnode) {
         !objnode->data.objref->varptr->noregister) {
 #endif
         for (use = (IROUse301*)objnode->data.objref->varptr->uses; use; use = use->varnext) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (use->reachingDefCount &&
                 Bv_IsBitSet(def1->index, use->reachingDefs) &&
                 Bv_IsBitSet(def2->index, use->reachingDefs) &&
@@ -3987,7 +4144,7 @@ Boolean func_00599360(IRONode* fnode) {
     }
     rightAss->flags |= IROLF_Reffed;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (rewrittenUseCount == 1 &&
         !sideEffectFlag &&
         !killedFlag &&
@@ -3999,7 +4156,7 @@ Boolean func_00599360(IRONode* fnode) {
         !objnode->data.objref->varptr->noregister) {
 #endif
         for (use = (IROUse301*)objnode->data.objref->varptr->uses; use; use = use->varnext) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (use->reachingDefCount &&
                 Bv_IsBitSet(def1->index, use->reachingDefs) &&
 #else
@@ -4008,7 +4165,7 @@ Boolean func_00599360(IRONode* fnode) {
 #endif
                 Bv_IsBitSet(def2->index, use->reachingDefs)) {
                 func_0059AF70(use, objnode, rightAss, TRUE);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if ((killedFlag =
                          (use->linear->flags & IROLF_InCallArg) && IRO_HasSideEffect(cond))) {
 #else
@@ -4093,7 +4250,7 @@ void IRO_RebuildCondExpressions(void) {
                     changed = TRUE;
                 }
             } else if (fnode->numsucc == 2) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if ((nd = fnode->last) &&
                     (nd->type == IROLinearIf || nd->type == IROLinearIfNot) &&
 #else
@@ -4120,7 +4277,7 @@ void IRO_RebuildLogicalExpressions(void) {
         changed = FALSE;
         for (fnode = IRO_FirstNode; fnode && fnode->last; fnode = fnode->nextnode) {
             for (nd = fnode->first; nd && nd != fnode->last->next; nd = nd->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (fnode->numsucc == 2 &&
                     (last = fnode->last) &&
                     (last->type == IROLinearIf || last->type == IROLinearIfNot) &&
@@ -4146,12 +4303,11 @@ void IRO_RebuildLogicalExpressions(void) {
 #if MWCCPSP
 // 3.0.1: each rebuild has its own switch, and combined DIV+MOD / SIN+COS
 // operations are generated when the back end offers them (hooks 18, 19).
-extern void IRO_GenerateCondAssignments(void);
 extern void IRO_GenerateCombinedOperations(void);
 extern void IRO_UseDef301(void);
 
 void IRO_RegenerateExpressions(void) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (copts.opt_rebuildlogicals ||
         copts.opt_rebuildconditionals ||
         copts.opt_generateconditionalassignments ||
@@ -4185,7 +4341,7 @@ void IRO_RegenerateExpressions(void) {
     }
     if (copts.opt_generateconditionalassignments) {
         IRO_Dump("Generating ECONDASSes\n");
-        IRO_GenerateCondAssignments();
+        GenerateCondAssignments();
         IRO_DumpAfterPhase("GenerateCondAssignments", FALSE);
     }
     if (IRO_Hook18 || IRO_Hook19) {
@@ -4193,7 +4349,7 @@ void IRO_RegenerateExpressions(void) {
         IRO_GenerateCombinedOperations();
         IRO_DumpAfterPhase("GenerateCombinedOperations", FALSE);
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (copts.opt_rebuildlogicals ||
         copts.opt_rebuildconditionals ||
         copts.opt_generateconditionalassignments) {
@@ -4224,7 +4380,7 @@ void IRO_RegenerateExpressions(void) {
                         IRO_DumpAfterPhase("RebuildCondExpressions", FALSE);
                     }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     if (copts.optimizationlevel > 0) {
                         IRO_Dump("Generating ECONDASSes\n");
                         GenerateCondAssignments();
@@ -4234,15 +4390,6 @@ void IRO_RegenerateExpressions(void) {
                 }
 #endif
 #if MWCCPSP
-
-#if MWCCPS2 && MWCCPSP_NATIVE
-// IRO_RegenerateExpressions calls it by its b210 address
-// (IRO_GenerateCondAssignments); the hybrid binds that to this static,
-// natively it needs a global name
-void IRO_GenerateCondAssignments(void) {
-    GenerateCondAssignments();
-}
-#endif
 
 #endif
 #if MWCCPSP
@@ -4259,7 +4406,7 @@ static inline Boolean IRO_IsMathCall(IROLinear* linear, IROLinear** arg, const c
     callee = linear->u.funccall.callee;
     if (callee->type == IROLinearOperand && callee->u.node->type == EOBJREF) {
         obj = callee->u.node->data.objref;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if ((!copts.cplusplus ||
              CScope_IsStdNameSpace(obj->nspace) ||
              obj->nspace == cscope_root) &&

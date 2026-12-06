@@ -1,3 +1,7 @@
+#if defined(__MWERKS__) && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD >= 151
+#include "ansi_prefix.Win32.h"
+#include <exchand.cpp>
+#else
 #include "ansi_prefix.Win32.h"
 #include <stdio.h>
 #include <string.h>
@@ -192,3 +196,4 @@ void ExX86_FindExceptionRecord(char *returnaddr,ExceptionInfo *info)
 #endif
 
 }
+#endif

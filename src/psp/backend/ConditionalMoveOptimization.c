@@ -14,12 +14,12 @@
 // movn/movz, or movf/movt for the FP condition branches.
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/Liveness.h"
 #include "compiler/CInt64.h"
 #include "compiler/CParser.h"
 #include "compiler/CError.h"
 
 extern SInt32 data_00625A98[7]; // next virtual register of each class
-extern void func_004C34A0(void); // liveness
 extern MOperand* func_0048FAE0(MPCode* pc); // a branch's label operand
 extern void func_0046FD50(MPCode* anchor, VarArgShort op, ...); // emit before anchor
 extern Boolean func_0046F5F0(MPCodeBlock* from, MPCodeBlock* to); // can merge
@@ -46,7 +46,7 @@ void func_004B06E0(MPCodeBlock* arm, MPCodeBlock* block) {
 
     for (pc = arm->first; pc; pc = next) {
         next = pc->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if ((UInt16)(pc->op - OPC(0xAA)) <= 1 && (pc->flags & 0x10)) {
 #else
         if ((UInt16)(pc->op - 0xAA) <= 1 && (pc->flags & 0x10)) {
@@ -56,7 +56,7 @@ void func_004B06E0(MPCodeBlock* arm, MPCodeBlock* block) {
             if (LIVEOUT(arm, d) && !LIVEOUT(block, s) && !LIVEOUT(arm, s)) {
                 for (scan = arm->first; scan != pc; scan = scan->next) {
                     for (i = scan->argcount - 1; i >= 0; i--) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         if (scan->args[i].kind == 0 &&
                             scan->args[i].rclass == 0 &&
 #else
@@ -180,7 +180,7 @@ UInt8 func_004B0850(MPCode* pc) {
                     return 0;
                 }
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (i == 0 && pc->op != OPC(0x39)) {
 #else
         } else if (i == 0 && pc->op != 0x39) {
@@ -199,13 +199,13 @@ UInt8 func_004B0850(MPCode* pc) {
                 return 5;
             }
             return 3;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x39):
 #else
         case 0x39:
 #endif
             return 6;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xAA):
         case OPC(0xAB):
 #else
@@ -217,7 +217,7 @@ UInt8 func_004B0850(MPCode* pc) {
         case 4:
         case 6:
         case 7:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x82):
         case 0x83:
         case 0x84:
@@ -235,32 +235,32 @@ UInt8 func_004B0850(MPCode* pc) {
         case OPC(0xB8):
         case OPC(0xB9):
         case OPC(0xBC):
-        case 0xBD:
-        case 0xBE:
-        case 0xBF:
+        case OPC(0xBD):
+        case OPC(0xBE):
+        case OPC(0xBF):
         case OPC(0xD2):
-        case 0xD3:
-        case 0xD4:
-        case 0xD5:
-        case 0xD6:
-        case 0xD7:
+        case OPC(0xD3):
+        case OPC(0xD4):
+        case OPC(0xD5):
+        case OPC(0xD6):
+        case OPC(0xD7):
         case OPC(0xDA):
-        case 0xDB:
-        case 0xDC:
-        case 0xDD:
+        case OPC(0xDB):
+        case OPC(0xDC):
+        case OPC(0xDD):
         case OPC(0xE4):
         case OPC(0xE5):
         case OPC(0x3EE):
-        case 0x3EF:
-        case 0x3F0:
-        case 0x3F1:
-        case 0x3F2:
-        case 0x3F3:
+        case OPC(0x3EF):
+        case OPC(0x3F0):
+        case OPC(0x3F1):
+        case OPC(0x3F2):
+        case OPC(0x3F3):
         case OPC(0x3FB):
-        case 0x3FC:
-        case 0x3FD:
-        case 0x3FE:
-        case 0x3FF:
+        case OPC(0x3FC):
+        case OPC(0x3FD):
+        case OPC(0x3FE):
+        case OPC(0x3FF):
         case OPC(0x402):
         case OPC(0x404):
 #else
@@ -345,13 +345,13 @@ void BE_EarlyConditionalMoves(void) {
             goto next;
         }
         switch (br->op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             case OPC(0x18): // beq: xor
 #else
             case 0x18: // beq: xor
 #endif
                 swap = 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             case OPC(0x28): // bne
 #else
             case 0x28: // bne
@@ -360,13 +360,13 @@ void BE_EarlyConditionalMoves(void) {
                 src = br->args[0].reg;
                 third = br->args[1].reg;
                 break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             case OPC(0x1C): // bgez: slt r, 0
 #else
             case 0x1C: // bgez: slt r, 0
 #endif
                 swap = 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             case OPC(0x24): // bltz
 #else
             case 0x24: // bltz
@@ -375,13 +375,13 @@ void BE_EarlyConditionalMoves(void) {
                 third = 0;
                 src = br->args[0].reg;
                 break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             case OPC(0x20): // bgtz: slti r, 1
 #else
             case 0x20: // bgtz: slti r, 1
 #endif
                 swap = 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             case OPC(0x22): // blez
 #else
             case 0x22: // blez
@@ -546,14 +546,14 @@ MPCode* func_004B0C40(MPCode* br, MPCode* pc, Boolean flag) {
         src = pc->args[1].reg;
         dst = pc->args[0].reg;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     isd = pc->op == OPC(0xF8);
 #else
     isd = pc->op == PS2_OP(0xF8);
 #endif
     gpr = pc->args[RESULTIDX(pc)].rclass == 0;
     switch (br->op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x18): // beq
         case OPC(0x1A): // beqz
 #else
@@ -569,7 +569,7 @@ MPCode* func_004B0C40(MPCode* br, MPCode* pc, Boolean flag) {
                 op = flag ? PS2_OP(0x119) : PS2_OP(0x11B);
             }
             return makepcode(op, dst, src, cond);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x28): // bne
         case OPC(0x2A): // bnez
 #else
@@ -609,7 +609,7 @@ MPCode* func_004B0C40(MPCode* br, MPCode* pc, Boolean flag) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 extern MPBlockLink* data_005EDCE0[0x7CD]; // edges by hash (PCode.c)
 
 // 2.3.3 (0x4A8C70): `other`'s instructions (if any) first, then the
@@ -656,7 +656,7 @@ void func_004B0AD0(
 #else
 // Replace the branch `br` by a conditional move of `arm`'s instruction, then
 // `other`'s instructions (if any), then a branch to `join`.
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void func_004B0AD0(
     MPCode* br, Boolean flag, MPCodeBlock* arm, MPCodeBlock* other, MPCodeBlock* join
 ) {
@@ -676,7 +676,7 @@ void func_004B0AD0(
     }
     for (link = join->predecessors; link; link = link->nextpred) {
         from = link->from;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (from->number == br->block->number ||
             from->number == arm->number ||
 #else
@@ -690,7 +690,7 @@ void func_004B0AD0(
     appendpcode(block, func_004B0C40(br, first, flag));
     if (other) {
         for (pc = other->first; pc; pc = pc->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (pc->op != OPC(0x39) && pc->op != OPC(0x38A) && pc->op != OPC(0x38B)) {
 #else
             if (pc->op != 0x39 && pc->op != PS2_OP(0x38A) && pc->op != PS2_OP(0x38B)) {
@@ -718,7 +718,7 @@ void func_004B0AD0(
 
 // Does block (pc reads its first instruction) end in a jump, or (with one
 // instruction) is that instruction a jump writing `reg`?
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x4C24F0, b210): the flags and the result index in locals (the PS2 b198
 // decompilation's fn_004C24F0)
 Boolean func_004B1030(MPCodeBlock* block, SInt32 reg) {
@@ -753,7 +753,7 @@ Boolean func_004B1030(MPCodeBlock* block, SInt32 reg) {
     }
     return 0;
 }
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
 // 2.3.3 (0x4A87E0): a block of one instruction (or one and a jump) whose
 // result is `reg`, or a block that starts with a jump
 Boolean func_004B1030(MPCodeBlock* block, SInt32 reg) {
@@ -789,7 +789,7 @@ Boolean func_004B1030(MPCodeBlock* block, SInt32 reg) {
     }
     if (block->pcodecount == 1) {
         op = block->last->op;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (op == OPC(0x39) || (UInt16)(op - OPC(0x38A)) <= 1) {
 #else
         if (op == 0x39 || (UInt16)(op - PS2_OP(0x38A)) <= 1) {
@@ -800,7 +800,7 @@ Boolean func_004B1030(MPCodeBlock* block, SInt32 reg) {
         }
     }
     op = first->op;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return op == OPC(0x39) || (UInt16)(op - OPC(0x38A)) <= 1;
 #else
     return op == 0x39 || (UInt16)(op - PS2_OP(0x38A)) <= 1;
@@ -810,7 +810,7 @@ Boolean func_004B1030(MPCodeBlock* block, SInt32 reg) {
 
 // Is block a single instruction with a result (optionally followed by a
 // jump) that does not write `reg` and can be conditionally moved?
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x4C2590, b210): one condition, the flags and the result index in
 // locals (the PS2 b198 decompilation's fn_004C2590)
 Boolean func_004B10D0(MPCodeBlock* block, SInt32 reg) {
@@ -858,7 +858,7 @@ Boolean func_004B10D0(MPCodeBlock* block, SInt32 reg) {
             return 0;
         }
         op = block->last->op;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (op != OPC(0x39) && (UInt16)(op - OPC(0x38A)) > 1) {
 #else
         if (op != 0x39 && (UInt16)(op - PS2_OP(0x38A)) > 1) {
@@ -883,19 +883,19 @@ Boolean func_004B10D0(MPCodeBlock* block, SInt32 reg) {
 Boolean func_004B1170(MPCode* pc) {
     UInt16 op = pc->op;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (op == OPC(0x1A) || op == OPC(0x2A)) {
 #else
     if (op == 0x1A || op == 0x2A) {
 #endif
         return 1;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (op == OPC(0x18) || op == OPC(0x28)) {
 #else
     if (op == 0x18 || op == 0x28) {
 #endif
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // the register read into an int first (the PS2 b198 decompilation's fn_004C2630)
         int reg = pc->args[1].reg;
         if (reg == 0) {
@@ -915,7 +915,7 @@ Boolean func_004B1170(MPCode* pc) {
     return 0;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 extern void b233_addpredecessors(void); // PCode.c
 #endif
 void BE_LateConditionalMoves(void) {
@@ -974,7 +974,7 @@ void BE_LateConditionalMoves(void) {
         }
     }
     deleteunreachableblocks();
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x4A89E5): the predecessor lists again, not cleared first
     b233_addpredecessors();
 #endif

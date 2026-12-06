@@ -1,5 +1,5 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_CERROR_H
 #define COMPILER_CERROR_H
 
@@ -9,19 +9,23 @@
 #define CError_LINE_SHIFT 0
 // b69's own line offsets (2.4.5 sources), set around single functions
 #define CError_B69_SHIFT 0
-#if MWCC_CORE != MWCC_CORE_B52
+// 2.3.3's own line offsets on top of b69's, set around single functions (tools/mwccps2/b233/re/assertlines.py)
+#define CError_B233_SHIFT 0
+#if OLD_IS(OLD_233)
+#define CError_LINE (CError_LINE_SHIFT + CError_B69_SHIFT + CError_B233_SHIFT)
+#elif !MWCC_OLD_LATE
 #define CError_LINE (CError_LINE_SHIFT + CError_B69_SHIFT)
 #endif
 // the MIPS back end (3.0.1 sources) also names these; without them
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define CError_B52_SHIFT 0
 #define CError_LINE (CError_LINE_SHIFT + CError_B69_SHIFT + CError_B52_SHIFT)
 #endif
 // CError_B145_LINE(n) compiled as a call to an undeclared function
 #define CError_PS2_SHIFT 0
 #define CError_B145_SHIFT 0
-#define CError_B145_LINE(line) (line)
-#define CError_PS2_LINE(line) (line)
+#define CError_B145_LINE(line) ((line) + CError_B233_SHIFT)
+#define CError_PS2_LINE(line) ((line) + CError_B233_SHIFT)
 
 #define CError_ASSERT(line, cond) \
     do { \
@@ -54,7 +58,7 @@ extern "C" {
 // clang-format off
 // b52 numbers its messages from 1, as 3.0.1 does (CPrep_MacroRedefError passes
 // 9 where b69 passes 108, to the same CPrep_WarningName); b69 from 100
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define CError_ERR_SHIFT 99
 #define CError_MSG_BASE 10099 // message numbers shown to the user
 #else
@@ -321,7 +325,12 @@ enum {
     ERR_MORE_THAN_ONE_EXPRESSION_NON_CLASS = 356 - CError_ERR_SHIFT,
     ERR_TEMPLATE_NON_TYPE_ARGUMENT_OBJECTS_SHALL = 357 - CError_ERR_SHIFT,
     ERR_ILLEGAL_INLINE_ASSEMBLY_OPERAND = 358 - CError_ERR_SHIFT,
+#if MWCC_OLD_LATE
+    // b52's list has no inline assembly operand message: this one moved up
+    ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE = 358 - CError_ERR_SHIFT,
+#else
     ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE = 359 - CError_ERR_SHIFT,
+#endif
     ERR_CANNOT_CREATE_OBJECT_FILE = 360 - CError_ERR_SHIFT,
     ERR_ERROR_WRITING_OBJECT_FILE = 361 - CError_ERR_SHIFT,
     ERR_PRINTF_FORMAT_MISMATCH = 362 - CError_ERR_SHIFT,
@@ -355,6 +364,10 @@ enum {
     ERR_ILLEGAL_INLINE_OPERAND_COMBINATION = 390 - CError_ERR_SHIFT,
     ERR_ILLEGAL_INLINE_OPERAND = 391 - CError_ERR_SHIFT,
     ERR_FUNCTION_CALL_AMBIGUOUS = 392 - CError_ERR_SHIFT,
+#if MWCC_OLD_LATE
+    // b52's own table has 3.0.1's messages too
+    ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER = 313, // 3.0.1's access check (0x464B50)
+#endif
     ERR_MAX = 393
 };
 // clang-format on
@@ -410,25 +423,105 @@ extern void CError_QualifierCheck(UInt32 qual);
 #define CError_B145_SHIFT 0
 // b198 (198 <= MWCCPS2_BUILD < 210) has b210's assert lines except where it
 // sets this instead (b145's shifts do not apply to it)
+// (b205 too, except where the setting is under MWCCPS2_BUILD < 205: there it has b210's)
 #define CError_B198_SHIFT 0
-// b119 (MWCCPS2_BUILD == 119) moves some again: CError_B119_SHIFT is added on
+// b205 (MWCCPS2_BUILD == 205) moves some again: CError_B205_SHIFT is added on top of
+// CError_B198_SHIFT (set under #if MWCCPS2_BUILD == 205)
+#define CError_B205_SHIFT 0
+// b119 (MWCCPS2_BUILD <= 119) moves some again: CError_B119_SHIFT is added on
 // top of both
 #define CError_B119_SHIFT 0
+// b95 (MWCCPS2_BUILD < 103) moves some again: CError_B95_SHIFT is added on top of all of them
+#define CError_B95_SHIFT 0
+// b151 (MWCCPS2_BUILD == 151) has b145's assert lines except around the functions that set
+// CError_B151_SHIFT: it is added on top of CError_B145_SHIFT (and read by b151 only)
+#define CError_B151_SHIFT 0
+// mwccpsp (every PSP build, MWCCPSP_BUILD) numbers some asserts differently from these
+// sources: CError_PSP_SHIFT is set around such code like the others; no PS2 build reads it
+#define CError_PSP_SHIFT 0
+// PSP b210 (MWCCPSP_B210) has 219's assert lines except where a function
+// sets CError_P210_SHIFT around itself (tools/mwccpsp/b210/re/assert_shifts.py), on top of
+// CError_PSP_SHIFT
+#define CError_P210_SHIFT 0
+// PSP b205 (MWCCPSP_B205) moves some of 210's again: CError_P205_SHIFT is added on top
+#define CError_P205_SHIFT 0
+// PSP b201 (MWCCPSP_B201) moves some of 205's again: CError_P201_SHIFT is added on top of both
+#define CError_P201_SHIFT 0
+// b103 (103 <= MWCCPS2_BUILD < 119) has b119's assert lines (not b95's) except where it sets this,
+// added on top of b119's
+#define CError_B103_SHIFT 0
+#if MWCC_ARM
+// mwccarm (MWCCARM_BUILD) numbers asserts differently again: CError_ARM_SHIFT is added on top of
+// CError_PSP_SHIFT, set around a function like the others; no PS2 or PSP build reads it
+#define CError_ARM_SHIFT 0
+#if ARM_BEFORE(137) || ARM_SINCE(138)
+// an ARM build next to b137 (tools/mwccarm/builds) numbers some of b137's asserts again:
+// CError_ARMB_SHIFT is added on top of CError_ARM_SHIFT, set around a function under that build's guard
+#define CError_ARMB_SHIFT 0
+#endif
+#endif
+// PSP b192 (MWCCPSP_B192) moves some of 201's again: CError_P192_SHIFT is added on top of all three
+#define CError_P192_SHIFT 0
+// b87 (MWCCPS2_B87) moves some again: CError_B87_SHIFT is added on top of all of them
+// (tools/mwccps2/b87/assertlines.py finds and sets it)
+#define CError_B87_SHIFT 0
 // CError_B145_LINE(n) is for direct CError_Internal(file, n) calls (PS2-only
 // code written with b210's number): only the b145 (and b119) shifts apply
-#if MWCCPS2 && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(95)
+#define CError_B145_LINE(line) \
+    ((line) + CError_B145_SHIFT + CError_B119_SHIFT + CError_B95_SHIFT + CError_B87_SHIFT)
+#define CError_PS2_LINE(line) \
+    ((line) + CError_PS2_SHIFT + CError_B145_SHIFT + CError_B119_SHIFT + CError_B95_SHIFT + \
+     CError_B87_SHIFT)
+#elif PS2_BEFORE(103)
+#define CError_B145_LINE(line) ((line) + CError_B145_SHIFT + CError_B119_SHIFT + CError_B95_SHIFT)
+#define CError_PS2_LINE(line) \
+    ((line) + CError_PS2_SHIFT + CError_B145_SHIFT + CError_B119_SHIFT + CError_B95_SHIFT)
+#elif PS2_BEFORE(119)
+#define CError_B145_LINE(line) ((line) + CError_B145_SHIFT + CError_B119_SHIFT + CError_B103_SHIFT)
+#define CError_PS2_LINE(line) \
+    ((line) + CError_PS2_SHIFT + CError_B145_SHIFT + CError_B119_SHIFT + CError_B103_SHIFT)
+#elif PS2_BEFORE(120)
 #define CError_B145_LINE(line) ((line) + CError_B145_SHIFT + CError_B119_SHIFT)
 #define CError_PS2_LINE(line) ((line) + CError_PS2_SHIFT + CError_B145_SHIFT + CError_B119_SHIFT)
-#elif MWCCPS2 && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD < 198
+#elif V301_IS(151)
+#define CError_B145_LINE(line) ((line) + CError_B145_SHIFT + CError_B151_SHIFT)
+#define CError_PS2_LINE(line) ((line) + CError_PS2_SHIFT + CError_B145_SHIFT + CError_B151_SHIFT)
+#elif PS2_BEFORE(198)
 #define CError_B145_LINE(line) ((line) + CError_B145_SHIFT)
 #define CError_PS2_LINE(line) ((line) + CError_PS2_SHIFT + CError_B145_SHIFT)
-#elif MWCCPS2 && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD < 210
-#define CError_B145_LINE(line) ((line) + CError_B198_SHIFT)
-#define CError_PS2_LINE(line) ((line) + CError_PS2_SHIFT + CError_B198_SHIFT)
+#elif PS2_BEFORE(210)
+#define CError_B145_LINE(line) ((line) + CError_B198_SHIFT + CError_B205_SHIFT)
+#define CError_PS2_LINE(line) ((line) + CError_PS2_SHIFT + CError_B198_SHIFT + CError_B205_SHIFT)
 #elif MWCCPS2
 #define CError_PS2_LINE(line) ((line) + CError_PS2_SHIFT)
+#elif PSP_BEFORE(201)
+#define CError_PS2_LINE(line) \
+    ((line) + CError_PSP_SHIFT + CError_P210_SHIFT + CError_P205_SHIFT + CError_P201_SHIFT + \
+     CError_P192_SHIFT)
+#elif PSP_BEFORE(205)
+#define CError_PS2_LINE(line) \
+    ((line) + CError_PSP_SHIFT + CError_P210_SHIFT + CError_P205_SHIFT + CError_P201_SHIFT)
+#elif PSP_BEFORE(210)
+#define CError_PS2_LINE(line) ((line) + CError_PSP_SHIFT + CError_P210_SHIFT + CError_P205_SHIFT)
+#elif PSP_BEFORE(219)
+#define CError_PS2_LINE(line) ((line) + CError_PSP_SHIFT + CError_P210_SHIFT)
+#elif ARM_BEFORE(137) || ARM_SINCE(138)
+#define CError_PS2_LINE(line) ((line) + CError_PSP_SHIFT + CError_ARM_SHIFT + CError_ARMB_SHIFT)
+#elif MWCC_ARM
+#define CError_PS2_LINE(line) ((line) + CError_PSP_SHIFT + CError_ARM_SHIFT)
 #else
-#define CError_PS2_LINE(line) (line)
+#define CError_PS2_LINE(line) ((line) + CError_PSP_SHIFT)
+#endif
+#if PSP_BEFORE(201)
+#define CError_B145_LINE(line) \
+    ((line) + CError_P210_SHIFT + CError_P205_SHIFT + CError_P201_SHIFT + CError_P192_SHIFT)
+#elif PSP_BEFORE(205)
+#define CError_B145_LINE(line) ((line) + CError_P210_SHIFT + CError_P205_SHIFT + CError_P201_SHIFT)
+#elif PSP_BEFORE(210)
+#define CError_B145_LINE(line) ((line) + CError_P210_SHIFT + CError_P205_SHIFT)
+#elif PSP_BEFORE(219)
+#define CError_B145_LINE(line) ((line) + CError_P210_SHIFT)
 #endif
 #ifndef CError_B145_LINE
 #define CError_B145_LINE(line) (line)
@@ -442,13 +535,18 @@ extern void CError_QualifierCheck(UInt32 qual);
 #endif
 
 #if MWCCPSP
+// the file the asserts name: CodeWarrior 8.3 (b95's host) keeps __FILE__ at the real file across
+// a #line, so b95 sets this beside each #line that names another file
+#ifndef CError_FILE
+#define CError_FILE __FILE__
+#endif
 #define CError_ASSERT(line, cond) \
     do { \
         if (!(cond)) { \
-            CError_Internal(__FILE__, CError_PS2_LINE((line) + CError_LINE_SHIFT)); \
+            CError_Internal(CError_FILE, CError_PS2_LINE((line) + CError_LINE_SHIFT)); \
         } \
     } while (0)
-#define CError_FATAL(line) CError_Internal(__FILE__, CError_PS2_LINE((line) + CError_LINE_SHIFT))
+#define CError_FATAL(line) CError_Internal(CError_FILE, CError_PS2_LINE((line) + CError_LINE_SHIFT))
 #else
 #define CError_ASSERT(line, cond) \
     do { \
@@ -765,15 +863,29 @@ enum {
     ERR_FUNCTION_CALL_AMBIGUOUS = 392 - CError_ERR_SHIFT,
     // 3.0.1's messages past 2.4.7's
     ERR_EMPTY_ARRAY_NOT_LAST = 311, // "empty array must be last class/struct member"
+#if MWCC_ARM
+    // b137 inserts 33 messages before 3.0.1's instrumentation messages (string 423 on)
+    ERR_UNDEFINED_MACRO_IN_IF = 363, // "undefined macro '%u' used in #if or #elif conditional"
+#else
     ERR_UNDEFINED_MACRO_IN_IF = 328, // "undefined macro '%u' used in #if or #elif conditional"
+#endif
     ERR_PRAGMA_ONCE_PCH_PORTABILITY = 321, // once per compile, #pragma warn_pch_portability
     ERR_FILENAME_CASE_MISMATCH = 312, // #pragma warn_filenamecaps: the name differs in case from the file
+#if MWCC_ARM
+    ERR_TYPE_TOO_LARGE = 397, // "size of type is too large (maximum %i bytes)"
+#else
     ERR_TYPE_TOO_LARGE = 334, // "size of type is too large (maximum %d bytes)"
+#endif
     ERR_AMBIGUOUS_ACCESS_FROM_TO = 322, // "ambiguous access from '%t' to '%t'"
     ERR_NOT_MEMBER_OF_CLASS = 294, // "'%u' is not a member of class '%t'"
     ERR_NOT_MEMBER_OF_NAMESPACE = 306, // "'%u' is not a member of namespace '%u'"
     ERR_ILLEGAL_ACCESS_FROM_TO_QUALIFIED_MEMBER = 313, // "illegal access from '%t' to protected/private member '%t::%u'"
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+    ERR_OVERRIDE_WITHOUT_VIRTUAL = 317, // "override '%o' is declared without 'virtual' keyword"
+#if MWCC_ARM
+    ERR_MAX = 463 // b137: strings 101 .. 562 (CError_GetErrorString's bound)
+#elif PS2_BEFORE(103)
+    ERR_MAX = 334 // b95 also lacks the one before it (size of type is too large)
+#elif PS2_BEFORE(120)
     ERR_MAX = 335 // b119 lacks the last message (435, too many virtual registers)
 #else
     ERR_MAX = 336 // 3.0.1 has more messages (CError_GetErrorString's bound)

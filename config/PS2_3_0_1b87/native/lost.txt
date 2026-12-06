@@ -1,0 +1,18 @@
+// names of b95's map without a b87 address (gen_config.py)
+Generic.c/WildCardMatch
+Generic.c/wilddir
+Generic.c/wilddirref
+Generic.c/wildmatch
+MIPS_Peephole.c/func_005487E0
+OS_FindFileInPath
+_imp__GetModuleFileNameA
+_imp__GetSystemDirectoryA
+data_00608C60
+func_00494AE0
+func_005489A0
+func_00548B00
+func_00548D30
+func_00548D50
+func_0057C360
+func_0057CAE0
+func_0057CBF0

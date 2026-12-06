@@ -1,5 +1,8 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/CPrep.h"
+#if MWCC_ARM
+#include "arm/CPreprocessor.h"
+#endif
 #include "compiler/IroPointerAnalysis.h"
 #include "compiler/IrOptimizer.h"
 #include "compiler/CBrowse.h"
@@ -36,12 +39,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void IRO_InitializeAllocators(void);
 extern void IRO_TerminateAllocators(void);
 #endif
 
-#if !MWCCPSP // 3.0.1: natural alignment (CPrep_PushOption allocates 12 bytes)
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment (CPrep_PushOption allocates 12 bytes)
 #pragma pack(2)
 #endif
 typedef struct COptsPush {
@@ -121,10 +124,16 @@ CompilerOption compileroptions[] = {
     COPTS_B210_OPTION("debug_5", debug_5)
     COPTS_B210_OPTION("int_multiply_add", int_multiply_add)
     "cats", OPT_OFFSET(cats),
-    COPTS_B210_OPTION("mwabi_bitfields", mwabi_bitfields)
+#if PSP_BEFORE(201)
+    // b192: three of the MIPS panel's bytes are pragmas too (as in the PS2 builds)
+    "usefloatacc", OPT_OFFSET(mips_option3C),
+    "padloop", OPT_OFFSET(mips_option3D),
+    "dividefix", OPT_OFFSET(mips_option3B),
+#endif
+    COPTS_B151_OPTION("mwabi_bitfields", mwabi_bitfields)
     "fastmath", OPT_OFFSET(fastmath),
     "volatileasm", OPT_OFFSET(volatileasm),
-    "memoryrewrite", OPT_OFFSET(memoryrewrite),
+    COPTS_B95_OPTION("memoryrewrite", memoryrewrite)
     "asmsemicolcomment", OPT_OFFSET(asmsemicolcomment),
     "asmpoundcomment", OPT_OFFSET(asmpoundcomment),
     "cplusplus", OPT_OFFSET(cplusplus),
@@ -326,20 +335,20 @@ CompilerOption compileroptions[] = {
     "force_active", OPT_OFFSET(force_active),
     "block_assign", OPT_OFFSET(block_assign),
     "has8bytebitfields", OPT_OFFSET(has8bytebitfields),
-    COPTS_B210_OPTION("mwabi_bitfields", mwabi_bitfields)
+    COPTS_B151_OPTION("mwabi_bitfields", mwabi_bitfields)
     "sym", OPT_OFFSET(filesyminfo),
     "symstringtypes", OPT_OFFSET(symstringtypes),
     NULL, 0
 };
 #else
 CompilerOption compileroptions[] = {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     "little_endian", 0x4000 | OPT_OFFSET(littleendian),
 #else
     "little_endian", OPT_FLAG_NOPRAGMA | OPT_OFFSET(littleendian),
 #endif
     "longlong", OPT_OFFSET(longlong),
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     "fp_library", OPT_OFFSET(fp_library),
 #else
     "disable_registers", OPT_OFFSET(disable_registers),
@@ -351,7 +360,7 @@ CompilerOption compileroptions[] = {
     "ibm_stackframe", OPT_OFFSET(ibm_stackframe),
 #endif
     "debug_listing", OPT_OFFSET(debuglisting),
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     "interrupt", OPT_OFFSET(interrupt),
     "inline_intrinsics", OPT_OFFSET(inline_intrinsics),
     "far_call", OPT_OFFSET(far_call),
@@ -375,11 +384,11 @@ CompilerOption compileroptions[] = {
     "no_register_save_helpers", OPT_OFFSET(no_register_save_helpers),
 #endif
     "cats", OPT_OFFSET(cats),
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     "usefloatacc", OPT_OFFSET(usefloatacc),
     "padloop", OPT_OFFSET(padloop),
     "dividefix", OPT_OFFSET(dividefix),
-#if MWCC_CORE != MWCC_CORE_B233 // not in 2.3.3's copts (0xD2 bytes)
+#if !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes)
     "fast_fptosi", OPT_OFFSET(fast_fptosi),
     "irocseglobaladdresses", OPT_OFFSET(irocseglobaladdresses),
     "fastmath", OPT_OFFSET(fastmath),
@@ -405,11 +414,11 @@ CompilerOption compileroptions[] = {
     "asmpoundcomment", OPT_OFFSET(asmpoundcomment),
     "cplusplus", OPT_OFFSET(cplusplus),
     "ecplusplus", OPT_OFFSET(ecplusplus),
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     "objective_c", OPT_OFFSET(objective_c),
     "objc_strict", OPT_OFFSET(objc_strict),
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     "ARM_conform", OPT_OFFSET(ARMconform),
 #endif
     "ARM_scoping", OPT_OFFSET(ARMscoping),
@@ -429,10 +438,10 @@ CompilerOption compileroptions[] = {
     "multibyteaware", OPT_OFFSET(multibyteaware),
     "unsigned_char", OPT_OFFSET(unsigned_char),
     "auto_inline", OPT_OFFSET(auto_inline),
-#if MWCC_CORE != MWCC_CORE_B233 // not in 2.3.3's copts (0xD2 bytes)
+#if !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes)
     "inline_bottom_up", OPT_OFFSET(inline_bottom_up),
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "inline_bottom_up_once", OPT_OFFSET(inline_bottom_up_once),
 #endif
     "defer_codegen", OPT_OFFSET(defer_codegen),
@@ -440,7 +449,7 @@ CompilerOption compileroptions[] = {
     "SOMCheckEnvironment", OPT_OFFSET(som_env_check),
     "SOMCallOptimization", OPT_OFFSET(som_call_optimize),
     "bool", OPT_OFFSET(booltruefalse),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "_Bool", OPT_OFFSET(booltruefalse),
 #else
     "old_enum_mangler", OPT_OFFSET(old_enum_mangler),
@@ -469,7 +478,7 @@ CompilerOption compileroptions[] = {
     "suppress_init_code", OPT_OFFSET(suppress_init_code),
     "reverse_bitfields", OPT_OFFSET(reverse_bitfields),
     "c9x", OPT_OFFSET(c9x),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "c99", OPT_OFFSET(c9x),
 #endif
     "float_constants", OPT_OFFSET(float_constants),
@@ -478,20 +487,20 @@ CompilerOption compileroptions[] = {
     "const_strings", OPT_OFFSET(const_strings),
     "dumpir", OPT_OFFSET(dumpir),
     "experimental", OPT_OFFSET(experimental),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "late_fixes", OPT_OFFSET(late_fixes),
 #endif
     "gcc_extensions", OPT_OFFSET(gcc_extensions),
     "stdc_fp_contract", OPT_OFFSET(stdc_fp_contract),
     "stdc_fenv_access", OPT_OFFSET(stdc_fenv_access),
     "stdc_cx_limitedr", OPT_OFFSET(stdc_cx_limitedr),
-#if MWCC_CORE != MWCC_CORE_B233 // not in 2.3.3's copts (0xD2 bytes)
+#if !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes)
     "old_argmatch", OPT_OFFSET(old_argmatch),
     "optEH", OPT_OFFSET(optEH),
     "optEH2", OPT_OFFSET(optEH2),
     "new_mangler", OPT_OFFSET(new_mangler),
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "parse_func_templ", OPT_OFFSET(parse_func_templ),
     "parse_mfunc_templ", OPT_OFFSET(parse_mfunc_templ),
     "old_depfunc_lookup", OPT_OFFSET(old_depfunc_lookup),
@@ -501,10 +510,10 @@ CompilerOption compileroptions[] = {
     "old_pragma_once", OPT_OFFSET(old_pragma_once),
     "new_calldeduction", OPT_OFFSET(new_calldeduction),
 #endif
-#if MWCC_CORE != MWCC_CORE_B233 && MWCC_CORE != MWCC_CORE_B011126 // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
+#if !MWCC_OLD_011126_LINE && !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
     "fullpath_file", OPT_OFFSET(fullpath_file),
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "opt_classresults", OPT_OFFSET(opt_classresults),
     "ushort_wchar_t", 0x8000 | OPT_OFFSET(ushort_wchar_t),
     "microsoft_exceptions", 0x8000 | OPT_OFFSET(microsoft_EH),
@@ -512,30 +521,30 @@ CompilerOption compileroptions[] = {
     "microsoft_exceptions", OPT_OFFSET(microsoft_EH),
 #endif
     "microsoft_RTTI", OPT_OFFSET(microsoft_EH),
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B233 && MWCC_CORE != MWCC_CORE_B011126 // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
+#if !MWCC_OLD_011126_LINE && !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
     "stdc_libfuncname_redefined", 0x8000 | OPT_OFFSET(no_ansi_lib_builtin),
 #endif
 #endif
 #else
     "stdc_libfuncname_redefined", (short)(OPT_FLAG_RECONFIGURE | OPT_OFFSET(no_ansi_lib_builtin)),
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B233 && MWCC_CORE != MWCC_CORE_B011126 // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
+#if !MWCC_OLD_LATE
+#if !MWCC_OLD_011126_LINE && !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
     "no-ansi-lib-builtin", OPT_OFFSET(no_ansi_lib_builtin),
 #endif
 #endif
     "warning_errors", OPT_OFFSET(warningerrors),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "access_errors", OPT_OFFSET(access_errors),
 #endif
     "extended_errorcheck", OPT_OFFSET(pedantic),
     "check_header_flags", OPT_OFFSET(checkprecompflags),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "suppress_warnings", OPT_OFFSET(supress_warnings),
 #else
-#if MWCC_CORE != MWCC_CORE_B233 // not in 2.3.3's copts (0xD2 bytes)
+#if !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes)
     "supress_warnings", OPT_OFFSET(supress_warnings),
 #endif
 #endif
@@ -548,7 +557,7 @@ CompilerOption compileroptions[] = {
     "warn_hidevirtual", OPT_OFFSET(warn_hidevirtual),
     "warn_largeargs", OPT_OFFSET(warn_largeargs),
     "warn_implicitconv", OPT_OFFSET(warn_implicitconv),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "warn_impl_i2f_conv", OPT_OFFSET(warn_impl_i2f_conv),
     "warn_impl_f2i_conv", OPT_OFFSET(warn_impl_f2i_conv),
     "warn_impl_s2u_conv", OPT_OFFSET(warn_impl_s2u_conv),
@@ -558,20 +567,20 @@ CompilerOption compileroptions[] = {
     "warn_padding", OPT_OFFSET(warn_padding),
     "warn_no_side_effect", OPT_OFFSET(warn_no_side_effect),
     "warn_resultnotused", OPT_OFFSET(warn_resultnotused),
-#if MWCC_CORE != MWCC_CORE_B233 // not in 2.3.3's copts (0xD2 bytes)
+#if !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes)
     "warn_ptr_int_conv", OPT_OFFSET(warn_ptr_int_conv),
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "warn_no_typename", OPT_OFFSET(warn_no_typename),
     "warn_filenamecaps", OPT_OFFSET(warn_filenamecaps),
     "warn_filenamecaps_system", OPT_OFFSET(warn_filenamecaps_system),
     "warn_no_explicit_virtual", OPT_OFFSET(warn_no_explicit_virtual),
     "warn_pch_portability", OPT_OFFSET(warn_pch_portability),
 #endif
-#if MWCC_CORE != MWCC_CORE_B233 && MWCC_CORE != MWCC_CORE_B011126 // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
+#if !MWCC_OLD_011126_LINE && !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes) nor 011126's (0x534248)
     "warn_uninitializedvar", OPT_OFFSET(warn_uninitializedvar),
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "warn_illunionmembers", OPT_OFFSET(warn_illunionmembers),
     "warn_undefmacro", OPT_OFFSET(warn_undefmacro),
 #endif
@@ -580,7 +589,7 @@ CompilerOption compileroptions[] = {
     "pool_strings", OPT_OFFSET(poolstrings),
     "explicit_zero_data", OPT_OFFSET(explicit_zero_data),
     "readonly_strings", OPT_OFFSET(readonly_strings),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "thread_safe_init", OPT_OFFSET(thread_safe_init),
 #endif
     "opt_common_subs", OPT_OFFSET(commonsubs),
@@ -593,10 +602,10 @@ CompilerOption compileroptions[] = {
     "opt_dead_code", OPT_OFFSET(deadcode),
     "opt_dead_assignments", OPT_OFFSET(deadstore),
     "opt_vectorize_loops", OPT_OFFSET(vectorizeloops),
-#if MWCC_CORE != MWCC_CORE_B233 // not in 2.3.3's copts (0xD2 bytes)
+#if !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes)
     "opt_pointer_analysis", OPT_OFFSET(opt_pointer_analysis),
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "opt_scalarize", OPT_OFFSET(opt_scalarize),
     "opt_prelinearize", OPT_OFFSET(opt_prelinearize),
     "opt_treetransformation", OPT_OFFSET(opt_treetransformation),
@@ -658,7 +667,7 @@ CompilerOption compileroptions[] = {
     "peephole", OPT_OFFSET(peephole),
     "global_optimizer", OPT_OFFSET(globaloptimizer),
     "side_effects", OPT_OFFSET(sideeffects),
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     "internal", 0x2000 | OPT_OFFSET(cfm_internal),
     "import", 0x2000 | OPT_OFFSET(cfm_import),
     "export", 0x2000 | OPT_OFFSET(cfm_export),
@@ -671,12 +680,12 @@ CompilerOption compileroptions[] = {
 #endif
     "nosyminline", OPT_OFFSET(nosyminline),
     "force_active", OPT_OFFSET(force_active),
-#if MWCC_CORE != MWCC_CORE_B233 // not in 2.3.3's copts (0xD2 bytes)
+#if !OLD_IS(OLD_233) // not in 2.3.3's copts (0xD2 bytes)
     "block_assign", OPT_OFFSET(block_assign),
 #endif
     "has8bytebitfields", OPT_OFFSET(has8bytebitfields),
     "sym", OPT_OFFSET(filesyminfo),
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     "symstringtypes", OPT_OFFSET(symstringtypes),
 #endif
     NULL, 0
@@ -702,7 +711,7 @@ extern void func_00439EA0(void); // FEInterface.c: the optimizer options from co
 UInt8 cprep_eoltokens;
 static IfStack ifstack[64];
 static SInt16 iflevel;
-#if MWCCPSP && !MWCCPS2
+#if V301_SINCE(219)
 TokenStack tokenstack[256]; // 3.0.1 nests macros 256 deep (b210: 128)
 #else
 TokenStack tokenstack[128];
@@ -730,13 +739,13 @@ short filesp;
 SInt32 linenumber;
 static CPrepFileInfo* filestack[32];
 static CPrepFileInfoList* cprep_files;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 static CPrepFileInfo* cprep_extrafile;
 #endif
 static UInt32 linetick;
 static UInt8 waslockedmacro;
 static UInt8 include_once;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static Boolean cprep_warned_pch_once; // 3.0.1's; b52 0x584964 (cleared by setupprep)
 #endif
 static SInt32 now_time;
@@ -746,30 +755,45 @@ static UInt8 cprep_hasprepline;
 static UInt8 cprep_incondexpr;
 static PackStack cprep_packstack[128];
 static SInt16 cprep_packstackp;
-static Macro lineM;
-static Macro fileM;
-static Macro dateM;
-static Macro timeM;
-static Macro stdcM;
-static Macro stcvM;
-static Macro stchM;
-static Macro casmM;
-static Macro cpplM;
-static Macro MWRSM;
-static Macro dtsomM;
-static Macro ecppM;
-#if MWCC_CORE == MWCC_CORE_B52
-static Macro ia64M; // 3.0.1's __IA64_CPP_ABI__, inserted by b52 too (0x43BBDE)
+#if OLD_IS(OLD_233)
+// 2.3.3 initializes the special macros' records: they are named .data (0x514388..), not .bss
+#define SPECIAL_MACRO_INIT = {0}
+#else
+#define SPECIAL_MACRO_INIT
+#endif
+static Macro lineM SPECIAL_MACRO_INIT;
+static Macro fileM SPECIAL_MACRO_INIT;
+static Macro dateM SPECIAL_MACRO_INIT;
+static Macro timeM SPECIAL_MACRO_INIT;
+static Macro stdcM SPECIAL_MACRO_INIT;
+static Macro stcvM SPECIAL_MACRO_INIT;
+static Macro stchM SPECIAL_MACRO_INIT;
+static Macro casmM SPECIAL_MACRO_INIT;
+static Macro cpplM SPECIAL_MACRO_INIT;
+static Macro MWRSM SPECIAL_MACRO_INIT;
+static Macro dtsomM SPECIAL_MACRO_INIT;
+static Macro ecppM SPECIAL_MACRO_INIT;
+#if MWCC_OLD_LATE
+static Macro ia64M SPECIAL_MACRO_INIT; // 3.0.1's __IA64_CPP_ABI__, inserted by b52 too (0x43BBDE)
 #endif
 #if MWCCPSP
-static Macro ia64M; // 3.0.1: __IA64_CPP_ABI__
+static Macro ia64M SPECIAL_MACRO_INIT; // 3.0.1: __IA64_CPP_ABI__
 #endif
-static Macro optiM;
-static Macro trgtM;
-#if MWCC_CORE == MWCC_CORE_B52
+static Macro optiM SPECIAL_MACRO_INIT;
+static Macro trgtM SPECIAL_MACRO_INIT;
+#if OLD_IS(OLD_233)
+// 2.3.3's 68K-era names (0x514400..0x51448C)
+static Macro mc68020M SPECIAL_MACRO_INIT;
+static Macro mc68881M SPECIAL_MACRO_INIT;
+static Macro a5M SPECIAL_MACRO_INIT;
+static Macro ieeedM SPECIAL_MACRO_INIT;
+static Macro fourbyteintsM SPECIAL_MACRO_INIT;
+static Macro profM SPECIAL_MACRO_INIT;
+#endif
+#if MWCC_OLD_LATE
 static Macro envM;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 static Macro envM;
 #endif
 GList pplist;
@@ -779,7 +803,11 @@ static CompilerLinkerOptions* coptssave;
 static UInt8 dofreeaheap;
 static GList mlist;
 static Handle ts_buffer;
+#if MWCC_ARM
+TStreamElement* ts_first; // CError.c reads it
+#else
 static TStreamElement* ts_first;
+#endif
 TStreamElement* ts_last;
 TStreamElement* ts_current;
 static SInt32 ts_elements;
@@ -794,7 +822,7 @@ static PrepValue CPrep_ParseBinary(PrepValue* rhs, short precLimit);
 static char* XpandMacro(Macro* macro);
 #if MWCCPSP
 
-#if MWCCPSP && !MWCCPS2 // b210 keeps 2.4.7's 128 KB
+#if V301_SINCE(219) // b210 keeps 2.4.7's 128 KB
 #define CPREP_MACRO_LIMIT 0x100000 // 3.0.1: expanded macro text up to 1 MB
 #else
 #define CPREP_MACRO_LIMIT 0x20000
@@ -804,7 +832,7 @@ static void prepmacro(Macro* macro);
 static void prepifskip(void);
 static void gotonexttoken(void);
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void COS_p2cstrcpy(char* dst, ConstStringPtr src);
 extern const char* COS_GetFileName(const char* path);
 // b52 (0x43BA30), like 3.0.1, names the file without its path (no static buffer)
@@ -845,14 +873,14 @@ static void cannotopenerror(StringPtr filename, Boolean err) {
 }
 #else
 static void cannotopenerror(StringPtr filename, Boolean err) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     char buf[260];
     const char* name;
 #else
     static char fname[64];
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     COS_p2cstrcpy(buf, filename);
     name = COS_GetFileName(buf);
 #else
@@ -868,7 +896,7 @@ static void cannotopenerror(StringPtr filename, Boolean err) {
 
     if (prep_file) {
         was_prep_error = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         CError_Error(ERR_FILE_CANNOT_OPENED, name);
 #else
         CError_Error(ERR_FILE_CANNOT_OPENED, fname);
@@ -895,6 +923,27 @@ void CPrep_InsertSpecialMacro(Macro* macro, const char* name) {
 }
 
 void CPrep_InsertSpecialMacros(void) {
+#if OLD_IS(OLD_233)
+    // 2.3.3 (0x43EFA0): the 68K-era names; no __STDC_VERSION__,
+    // __STDC_HOSTED__, __ide_target or __env_var
+    CPrep_InsertSpecialMacro(&fileM, "__FILE__");
+    CPrep_InsertSpecialMacro(&lineM, "__LINE__");
+    CPrep_InsertSpecialMacro(&dateM, "__DATE__");
+    CPrep_InsertSpecialMacro(&timeM, "__TIME__");
+    CPrep_InsertSpecialMacro(&stdcM, "__STDC__");
+    CPrep_InsertSpecialMacro(&casmM, "__CASM__");
+    CPrep_InsertSpecialMacro(&mc68020M, "__MC68020__");
+    CPrep_InsertSpecialMacro(&mc68881M, "__MC68881__");
+    CPrep_InsertSpecialMacro(&a5M, "__A5__");
+    CPrep_InsertSpecialMacro(&cpplM, "__cplusplus");
+    CPrep_InsertSpecialMacro(&ieeedM, "__IEEEdoubles__");
+    CPrep_InsertSpecialMacro(&fourbyteintsM, "__fourbyteints__");
+    CPrep_InsertSpecialMacro(&MWRSM, "__MWERKS__");
+    CPrep_InsertSpecialMacro(&profM, "__profile__");
+    CPrep_InsertSpecialMacro(&optiM, "__option");
+    CPrep_InsertSpecialMacro(&dtsomM, "__SOM_ENABLED__");
+    CPrep_InsertSpecialMacro(&ecppM, "__embedded_cplusplus");
+#else
     CPrep_InsertSpecialMacro(&lineM, "__LINE__");
     CPrep_InsertSpecialMacro(&fileM, "__FILE__");
     CPrep_InsertSpecialMacro(&dateM, "__DATE__");
@@ -909,15 +958,16 @@ void CPrep_InsertSpecialMacros(void) {
     CPrep_InsertSpecialMacro(&ecppM, "__embedded_cplusplus");
     CPrep_InsertSpecialMacro(&optiM, "__option");
     CPrep_InsertSpecialMacro(&trgtM, "__ide_target");
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     CPrep_InsertSpecialMacro(&ia64M, "__IA64_CPP_ABI__");
     CPrep_InsertSpecialMacro(&envM, "__env_var");
 #endif
 #if MWCCPSP
     CPrep_InsertSpecialMacro(&ia64M, "__IA64_CPP_ABI__");
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     CPrep_InsertSpecialMacro(&envM, "__env_var");
+#endif
 #endif
     CodeGen_InsertSpecialMacros();
 }
@@ -942,8 +992,693 @@ static void CPrep_Reconfig(void) {
     cprep_idarray['$'] = copts.dollar_identifiers != 0;
 }
 
-#if MWCCPSP
-extern Boolean data_00625EC1;
+#if MWCC_ARM
+// mwccarm b137: the preprocessor is a library of its own (CPreprocessor.c, CPrepLexer.c,
+// CPrepScanner.cpp); setupprep hands it the front end's callbacks and its special macros. Its
+// macro records are the lexer's (PrepMacro).
+#if MWCCPSP_NATIVE
+#include <locale.h>
+#define CPREP_LC_CTYPE LC_CTYPE
+#define CPREP_LC_NUMERIC LC_NUMERIC
+#else
+extern char* setlocale(int category, const char* locale);
+#define CPREP_LC_CTYPE 2 // MSL's LC_CTYPE
+#define CPREP_LC_NUMERIC 8 // MSL's LC_NUMERIC
+#endif
+
+static PrepMacro prep_stdcM; // 0x607654
+static PrepMacro prep_stcvM; // 0x607630
+static PrepMacro prep_stchM; // 0x60760C
+static PrepMacro prep_casmM; // 0x6075E8
+static PrepMacro prep_cpplM; // 0x6075C4
+static PrepMacro prep_MWRSM; // 0x6075A0
+static PrepMacro prep_ecppM; // 0x60757C
+static PrepMacro prep_ia64M; // 0x607558
+static PrepMacro prep_ia64armM; // 0x607534
+static PrepMacro prep_optiM; // 0x607510
+static PrepMacro prep_pragM; // 0x6074EC
+static PrepMacro prep_hasintrM; // 0x6074C8
+static PrepMacro prep_hasfeatM; // 0x6074A4
+
+extern void b137_func_00473EE0(void* messages, jmp_buf* jb);
+extern void b137_func_00473F20(void* messages, void* x);
+extern void* b137_data_0063A730; // the message table (MWC_main)
+extern void b137_func_004D5370(void* ref, int code, ...); // a warning (CPrepLexer.c)
+static UInt8 cprep_expandmacros; // 0x6466A0: plex expands macros
+extern UInt8 b137_data_006463A3;
+#if MWCC_ARM
+PrepToken cprep_lextoken; // 0x63A098: the lexer reads the next token here (CError.c too)
+#else
+static PrepToken cprep_lextoken;
+#endif
+extern SInt16 tkliteralsize; // a literal's size or kind, for primary_expression
+// CPrep.c's callbacks for the preprocessor (PrepCallbacks)
+extern void b137_func_0046FBA0(PrepFile* a, UInt8 b); // CPrec.c
+extern void CLibrary_Reset(void);
+extern void b137_func_004F3590(
+    PrepFile* a, HashNameNode* b, SInt32 c, SInt32 d, UInt8 e
+); // the text
+extern void b137_func_004F3490(void);
+extern UInt16 b137_data_0063D80E;
+extern Boolean b137_func_00470D40(PrepFile* file, void* unused, const char* text, SInt32 length);
+extern void b137_func_00470DC0(PrepFile* file, void* unused, const char* text, SInt32 length);
+extern Boolean b137_func_004712F0(PrepFile* file, void* unused, const char* text, SInt32 length);
+extern void b137_func_004713B0(
+    PrepFile* file, void* unused, const char* text, SInt32 length, GList* out
+);
+static char* CPrep_SpecialMacroText(PrepMacro* macro);
+static Boolean CPrep_DoPragma(PrepToken* tok);
+extern void b137_func_004F35C0(GList* text); // CPrepOutput.c
+extern Boolean b137_func_004F37C0(const char* name);
+extern void b137_func_00469E90(void);
+// 0x469B40: an assembler number ending in f or b (a local label reference: 1f, 2b): its value, with
+// the token -100 and subtype 0x15 (f) or 0x16 (b); the end of the text taken, or NULL
+static const char* b137_func_00469B40(TStreamElement* ts, const char* text) {
+    const char* last;
+    const char* end;
+    Boolean fail;
+
+    last = text + strlen(text) - 1;
+    if (*last != 'f' && *last != 'b') {
+        return NULL;
+    }
+    end = CInt64_ScanDecString(&ts->data.tkintconst, (char*)text, &fail);
+    if (fail || end != last) {
+        return NULL;
+    }
+    if (*last == 'f') {
+        ts->tokentype = -100;
+        ts->subtype = 0x15;
+    } else if (*last == 'b') {
+        ts->tokentype = -100;
+        ts->subtype = 0x16;
+    }
+    return last + 1;
+}
+
+// b137's keywords (0x5DED8E): when cond is an option (PREPKW_OPTION) the keyword is one while it is
+// on; when it is a function (PREPKW_FUNC), while that says so
+// 0x468E40
+static Boolean cprep_kw_inline(void) {
+    return copts.cplusplus || copts.c9x || !copts.onlystdkeywords;
+}
+
+// 0x468E60
+static Boolean cprep_kw_bool(void) {
+    return copts.cplusplus && copts.booltruefalse;
+}
+
+// 0x468E80
+static Boolean cprep_kw_wchar(void) {
+    return copts.cplusplus && copts.wchar_type;
+}
+
+// 0x468EA0: a C++ keyword that Embedded C++ warns about
+static Boolean cprep_kw_cplusplus_ext(void) {
+    if (!copts.cplusplus) {
+        return FALSE;
+    }
+    if (copts.ecplusplus) {
+        b137_func_004D5370(NULL, 0xF0);
+    }
+    return TRUE;
+}
+
+// 0x468ED0
+static Boolean cprep_kw_c99(void) {
+    return copts.c9x;
+}
+
+// 0x468EE0
+static Boolean cprep_kw_always(void) {
+    return TRUE;
+}
+
+// 0x468EF0
+static Boolean cprep_kw_cplusplus(void) {
+    return copts.cplusplus;
+}
+
+static PrepKeyword cprep_keywords[] = {
+    {"auto", 0x100, 0, NULL},
+    {"register", 0x101, 0, NULL},
+    {"static", 0x102, 0, NULL},
+    {"extern", 0x103, 0, NULL},
+    {"typedef", 0x104, 0, NULL},
+    {"inline", 0x105, 4, (const void*)cprep_kw_inline},
+    {"__inline__", 0x105, 0, NULL},
+    {"__inline", 0x105, 0, NULL},
+    {"void", 0x106, 0, NULL},
+    {"char", 0x107, 0, NULL},
+    {"short", 0x108, 0, NULL},
+    {"int", 0x109, 0, NULL},
+    {"long", 0x10A, 0, NULL},
+    {"float", 0x10B, 0, NULL},
+    {"double", 0x10C, 0, NULL},
+    {"signed", 0x10D, 0, NULL},
+    {"unsigned", 0x10E, 0, NULL},
+    {"struct", 0x10F, 0, NULL},
+    {"union", 0x110, 0, NULL},
+    {"enum", 0x111, 0, NULL},
+    {"typeof", 0x11B, 2, (const void*)&copts.gcc_extensions},
+    {"__typeof__", 0x11B, 0, NULL},
+    {"__decltype__", 0x11C, 0, NULL},
+    {"bool", 0x11D, 4, (const void*)cprep_kw_bool},
+    {"_Bool", 0x11D, 2, (const void*)&copts.c9x},
+    {"wchar_t", 0x11E, 4, (const void*)cprep_kw_wchar},
+    {"_Complex", 0x11F, 2, (const void*)&copts.c9x},
+    {"_Imaginary", 0x120, 2, (const void*)&copts.c9x},
+    {"typename", 0x121, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"const", 0x122, 0, NULL},
+    {"__const", 0x122, 0, NULL},
+    {"__const__", 0x122, 0, NULL},
+    {"volatile", 0x123, 0, NULL},
+    {"__volatile", 0x123, 0, NULL},
+    {"__volatile__", 0x123, 0, NULL},
+    {"pascal", 0x124, 3, (const void*)&copts.onlystdkeywords},
+    {"explicit", 0x12F, 2, (const void*)&copts.cplusplus},
+    {"mutable", 0x130, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"asm", 0x143, 4, (const void*)cprep_kw_inline},
+    {"__asm", 0x143, 0, NULL},
+    {"__asm__", 0x143, 0, NULL},
+    {"case", 0x144, 0, NULL},
+    {"default", 0x145, 0, NULL},
+    {"if", 0x146, 0, NULL},
+    {"else", 0x147, 0, NULL},
+    {"switch", 0x148, 0, NULL},
+    {"while", 0x149, 0, NULL},
+    {"do", 0x14A, 0, NULL},
+    {"for", 0x14B, 0, NULL},
+    {"goto", 0x14C, 0, NULL},
+    {"continue", 0x14D, 0, NULL},
+    {"break", 0x14E, 0, NULL},
+    {"return", 0x14F, 0, NULL},
+    {"sizeof", 0x150, 0, NULL},
+    {"__alignof__", 0x193, 0, NULL},
+    {"__ALIGNOF__", 0x193, 2, (const void*)&copts.cobj_extensions},
+    {"restrict", 0x12C, 4, (const void*)cprep_kw_c99},
+    {"__restrict", 0x12C, 0, NULL},
+    {"__restrict__", 0x12C, 0, NULL},
+    {"__attribute", 0x12D, 0, NULL},
+    {"__attribute__", 0x12D, 0, NULL},
+    {"__uuidof", 0x194, 2, (const void*)&copts.cplusplus},
+    {"__static_assert", 0x195, 0, NULL},
+    {"__signed__", 0x10D, 2, (const void*)&copts.gcc_extensions},
+    {"__unsigned__", 0x10E, 2, (const void*)&copts.gcc_extensions},
+    {"__ALIGN1__", 0x13B, 4, (const void*)cprep_kw_always},
+    {"__ALIGN2__", 0x13C, 4, (const void*)cprep_kw_always},
+    {"__ALIGN4__", 0x13D, 4, (const void*)cprep_kw_always},
+    {"__ALIGN8__", 0x13E, 4, (const void*)cprep_kw_always},
+    {"__ALIGN16__", 0x13F, 4, (const void*)cprep_kw_always},
+    {"__PACK1__", 0x140, 4, (const void*)cprep_kw_always},
+    {"__PACK2__", 0x141, 4, (const void*)cprep_kw_always},
+    {"__PACK__", 0x142, 4, (const void*)cprep_kw_always},
+    {"__declspec", 0x125, 0, NULL},
+    {"class", 0x112, 2, (const void*)&copts.cplusplus},
+    {"catch", 0x151, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"delete", 0x152, 2, (const void*)&copts.cplusplus},
+    {"friend", 0x153, 2, (const void*)&copts.cplusplus},
+    {"new", 0x154, 2, (const void*)&copts.cplusplus},
+    {"operator", 0x155, 2, (const void*)&copts.cplusplus},
+    {"private", 0x156, 2, (const void*)&copts.cplusplus},
+    {"protected", 0x157, 2, (const void*)&copts.cplusplus},
+    {"public", 0x158, 2, (const void*)&copts.cplusplus},
+    {"template", 0x159, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"this", 0x15A, 2, (const void*)&copts.cplusplus},
+    {"throw", 0x15B, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"try", 0x15C, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"virtual", 0x15D, 2, (const void*)&copts.cplusplus},
+    {"inherited", 0x15E, 1, NULL},
+    {"const_cast", 0x15F, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"dynamic_cast", 0x160, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"namespace", 0x161, 2, (const void*)&copts.cplusplus},
+    {"reinterpret_cast", 0x162, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"static_cast", 0x163, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"using", 0x164, 2, (const void*)&copts.cplusplus},
+    {"true", 0x165, 4, (const void*)cprep_kw_bool},
+    {"false", 0x166, 4, (const void*)cprep_kw_bool},
+    {"typeid", 0x167, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"export", 0x168, 4, (const void*)cprep_kw_cplusplus_ext},
+    {"and", 0x174, 4, (const void*)cprep_kw_cplusplus},
+    {"bitor", 0x7C, 2, (const void*)&copts.cplusplus},
+    {"or", 0x173, 4, (const void*)cprep_kw_cplusplus},
+    {"xor", 0x5E, 4, (const void*)cprep_kw_cplusplus},
+    {"compl", 0x7E, 2, (const void*)&copts.cplusplus},
+    {"bitand", 0x26, 2, (const void*)&copts.cplusplus},
+    {"and_eq", 0x170, 2, (const void*)&copts.cplusplus},
+    {"or_eq", 0x172, 2, (const void*)&copts.cplusplus},
+    {"xor_eq", 0x171, 2, (const void*)&copts.cplusplus},
+    {"not", 0x21, 4, (const void*)cprep_kw_cplusplus},
+    {"not_eq", 0x176, 2, (const void*)&copts.cplusplus},
+    {"__irq", 0x137, 0, NULL},
+};
+
+// CPrep.c's callbacks for the preprocessor (setupprep)
+// 0x468F00
+static void cprep_cb_8(void* a, PrepFile* b, UInt8 c) {
+    if (cparamblkptr->precompile) {
+        b137_func_0046FBA0(b, c);
+    }
+}
+
+// 0x468F30
+static void cprep_cb_C(PrepFile* file, SInt32 depth, UInt8 sysinclude, Boolean entering) {
+    CLibrary_Reset();
+}
+
+// 0x468F40
+static void cprep_cb_10(PrepFile* a, HashNameNode* b, SInt32 c, SInt32 d, UInt8 e, Boolean back) {
+    if (preprocessing_only && !copts.simple_prepdump) {
+        b137_func_004F3590(a, b, c, d, e);
+    }
+}
+
+// 0x4F2F90 (CBrowse.c): a macro the browser records
+extern void b137_func_004F2F90(PrepMacro* macro, PrepFile* file, SInt32 start, SInt32 end);
+
+// 0x469990: a macro is defined
+static void cprep_definemacro(PrepFile* file, PrepToken* name, PrepToken* tok, PrepMacro* macro) {
+    if (cparamblkptr->browseoptions.recordMacros) {
+        b137_func_004F2F90(macro, file, name->pos.tokenoffset + 1, tok->pos.tokenoffset + 1);
+    }
+}
+
+// 0x468F80: a line was read
+static void cprep_cb_14(void) {
+    b137_data_0063D80E = 1;
+    if (preprocessing_only) {
+        b137_func_004F3490();
+    }
+    if ((UInt32)COS_GetTicks() > linetick) {
+        if (CWDisplayLines(cparamblkptr->context, lexer_getlines())) {
+            anyerrors = TRUE;
+            CError_UserBreak();
+        }
+        linetick = COS_GetTicks() + 5;
+    }
+}
+
+// 0x468FE0: the standard's macros the language does not define now
+static PrepMacro* cprep_specialmacro(PrepMacro* macro) {
+    if (macro == &prep_stdcM && copts.cplusplus) {
+        return NULL;
+    }
+    if (macro == &prep_cpplM && !copts.cplusplus) {
+        return NULL;
+    }
+    if (macro == &prep_ecppM && (!copts.cplusplus || !copts.ecplusplus)) {
+        return NULL;
+    }
+    return macro;
+}
+
+// 0x465DC0
+static void CPrep_DefineSpecialMacro(
+    CompilerLinkerParamBlk* params, PrepMacro* macro, const char* name, const char* text
+) {
+    if (!params->main) {
+        CError_Internal("CPrep.c", 271);
+    }
+    lexer_define_special_macro(macro, name, text);
+}
+
+// 0x465E00
+static void CPrep_DefineSpecialMacros(CompilerLinkerParamBlk* params, PrepSpecialMacroFunc func) {
+    if (params->main) {
+        lexer_define_special_macros();
+    }
+    func(params, &prep_stdcM, "__STDC__", NULL);
+    func(params, &prep_stcvM, "__STDC_VERSION__", NULL);
+    func(params, &prep_stchM, "__STDC_HOSTED__", NULL);
+    func(params, &prep_casmM, "__CASM__", NULL);
+    func(params, &prep_cpplM, "__cplusplus", NULL);
+    func(params, &prep_MWRSM, "__MWERKS__", NULL);
+    func(params, &prep_ecppM, "__embedded_cplusplus", NULL);
+    if (params->main) {
+        func(params, &prep_optiM, "__option", NULL);
+    }
+    func(params, &prep_ia64M, "__IA64_CPP_ABI__", NULL);
+    func(params, &prep_ia64armM, "__IA64_CPP_ABI_ARM__", NULL);
+    if (params->main) {
+        func(params, &prep_pragM, "_Pragma", NULL);
+    }
+    func(params, &prep_hasintrM, "__has_intrinsic", NULL);
+    func(params, &prep_hasfeatM, "__has_feature", NULL);
+    BackEnd_DefineSpecialMacros(params, func);
+}
+
+// b137's lex layer: the lexer (CPrepLexer.c) reads a token into cprep_lextoken, and lexer_convert
+// makes it a stream element; the element's data go to the parser's globals (tkintconst & co)
+// 0x466DD0: the parser's token globals from a stream element; FALSE for an end of line the parser
+// does not want
+static Boolean CPrep_TokenGlobals(TStreamElement* ts) {
+    spaceskip = ts->spaceskip;
+    switch (ts->tokentype) {
+        case TK_INTCONST:
+            tkintconst = ts->data.tkintconst;
+            tksize = ts->subtype;
+            tkliteralsize = tksize;
+            break;
+        case TK_FLOATCONST:
+            tkfloatconst = ts->data.tkfloatconst;
+            tksize = ts->subtype;
+            tkliteralsize = tksize;
+            break;
+        case TK_IDENTIFIER:
+            tkidentifier = ts->data.tkidentifier;
+            break;
+        case TK_STRING:
+        case TK_STRING_WIDE:
+            tkstring = ts->data.tkstring.data;
+            tksize = (SInt32)((UInt32)ts->data.tkstring.size << 1) >> 1; // 31 bits, a flag above
+            ispascalstring = ts->stringflags & 1;
+            tkliteralsize = ts->subtype;
+            break;
+        case TK_EOL:
+            if (!cprep_eoltokens) {
+                return FALSE;
+            }
+            break;
+    }
+    return TRUE;
+}
+
+// 0x466EA0: the next token without the token stream (directives, pragmas), macros expanded while
+// cprep_expandmacros says so
+short plex(void) {
+    TStreamElement ts;
+
+    do {
+        if (cprep_expandmacros) {
+            lexer_next(&cprep_lextoken);
+        } else {
+            lexer_scan(&cprep_lextoken);
+        }
+        lexer_convert(&cprep_lextoken, &ts, in_assembler, TRUE);
+        if (CPrep_TokenGlobals(&ts)) {
+            return ts.tokentype;
+        }
+    } while (ts.tokentype);
+    return 0;
+}
+
+// 0x466F10: plex up to the end of the line (0 there, an error unless quiet)
+short CPrep_PLexLine(Boolean quiet) {
+    Boolean save;
+    short t;
+
+    save = cprep_eoltokens;
+    cprep_eoltokens = TRUE;
+    if ((t = plex()) == TK_EOL) {
+        if (!quiet) {
+            CPrep_Error(13);
+        }
+        t = 0;
+    }
+    cprep_eoltokens = save;
+    return t;
+}
+
+// 0x466F50: the next token: one read ahead in the token stream, or the lexer's (keywords: an
+// identifier that is a keyword is one)
+static short CPrep_Lex(Boolean keywords) {
+    TStreamElement ts;
+    short t;
+
+    while (ts_preread_elements > 0) {
+        Boolean keep = CPrep_TokenGlobals(ts_current);
+        ts_current++;
+        ts_preread_elements--;
+        if (keep) {
+            cprep_lextoken.pos.tokenfile = ts_current[-1].tokenfile;
+            cprep_lextoken.pos.tokenoffset = ts_current[-1].tokenoffset;
+            cprep_lextoken.pos.tokenline = ts_current[-1].tokenline;
+            return ts_current[-1].tokentype;
+        }
+    }
+    do {
+        t = lexer_lex(&cprep_lextoken, &ts, cprep_eoltokens, in_assembler, keywords);
+    } while (!CPrep_TokenGlobals(&ts));
+    if (ts_current >= ts_last) {
+        CPrep_TSBufferGrow(1024);
+    }
+    *ts_current = ts;
+    if (t) {
+        ts_current++;
+    }
+    return t;
+}
+
+#if MWCCPSP_NATIVE
+// CPrep_Lex for the inline assembler (InlineAsm.c's 0x4E1340 calls 0x466F50 directly)
+short CPrep_LexKeywords(Boolean keywords) {
+    return CPrep_Lex(keywords);
+}
+#endif
+
+// 0x467050
+short lex(void) {
+    return CPrep_Lex(TRUE);
+}
+
+// 0x467060: the next token with no macro expansion and no keywords
+short CPrep_LexRaw(void) {
+    TStreamElement ts;
+
+    do {
+        lexer_macro_expansion_lock();
+        lexer_next(&cprep_lextoken);
+        lexer_macro_expansion_unlock();
+        lexer_convert(&cprep_lextoken, &ts, in_assembler, FALSE);
+        if (CPrep_TokenGlobals(&ts)) {
+            return ts.tokentype;
+        }
+    } while (ts.tokentype);
+    return 0;
+}
+
+// 0x4670C0: the last token again (keywords as lex's), converted anew from the lexer's token unless
+// the stream has tokens read ahead
+short CPrep_ReLex(Boolean keywords) {
+    TStreamElement ts;
+
+    if (ts_first >= ts_current) {
+        CError_Internal("CPrep.c", 1204);
+    }
+    ts = ts_current[-1];
+    if (!ts_preread_elements) {
+        lexer_convert(&cprep_lextoken, &ts, in_assembler, keywords);
+    }
+    CPrep_TokenGlobals(&ts);
+    return ts.tokentype;
+}
+
+// 0x467160 (CPrepTokenizer.c's, as 3.0.1's)
+short lookahead(void) {
+    SInt32 state;
+    short t;
+
+    CPrep_TokenStreamGetState(&state);
+    t = lex();
+    CPrep_TokenStreamSetState(&state);
+
+    return t;
+}
+
+// 0x467190
+short lookahead_noeol(void) {
+    SInt32 state;
+    short t;
+
+    CPrep_TokenStreamGetState(&state);
+    do {
+        t = lex();
+    } while (t == TK_EOL);
+    CPrep_TokenStreamSetState(&state);
+
+    return t;
+}
+
+// 0x4671C0: inline assembly on or off; the old setting
+Boolean CPrep_SetInAssembler(Boolean on) {
+    Boolean old;
+
+    old = in_assembler;
+    in_assembler = on;
+    if (copts.asmsemicolcomment) {
+        scanner_set_comment_char(';', on);
+    }
+    if (copts.asmpoundcomment) {
+        scanner_set_comment_char('#', on);
+    }
+    preprocessor_option_changed(NULL);
+    return old;
+}
+
+// 0x4672D0: a set position as the line table needs it (inside a macro or a string: where it came
+// from; into a string's file only with nosyminline off)
+void CPrep_FlattenSourcePos(TStreamPos* pos) {
+    if (CParser_IsPosSet(pos)) {
+        lexer_flattensourceref(pos, copts.nosyminline == 0);
+    }
+}
+
+// 0x467300: a token's source position (no token, or one without: the last token read, or the
+// lexer's)
+void CPrep_GetSourcePos(TStreamPos* pos, TStreamElement* ts) {
+    if (ts && ts->tokenfile) {
+        pos->tokenfile = ts->tokenfile;
+        pos->tokenoffset = ts->tokenoffset;
+        pos->tokenline = ts->tokenline;
+    } else if (ts_first < ts_current) {
+        pos->tokenfile = ts_current[-1].tokenfile;
+        pos->tokenoffset = ts_current[-1].tokenoffset;
+        pos->tokenline = ts_current[-1].tokenline;
+    } else {
+        lexer_getpos(pos);
+    }
+}
+
+// 0x467360: the current position, as read and flattened
+void CPrep_GetSourcePos2(TStreamPos* pos, TStreamPos* flat) {
+    CPrep_GetSourcePos(pos, NULL);
+    *flat = *pos;
+    CPrep_FlattenSourcePos(flat);
+}
+
+// 0x469BD0: a literal's type. In C a plain character constant is an int; in C++ a char. A
+// constant of more characters is a long, or longer than a long, an unsigned long long
+static void CPrep_LiteralType(
+    SInt32 width,
+    Boolean isstring,
+    Boolean ispascal,
+    Boolean wide,
+    SInt16* subtype,
+    Type** type,
+    Boolean* signext
+) {
+    if (!wide) {
+        if (!isstring) {
+            if (width == stchar.size) {
+                if (!copts.cplusplus) {
+                    *subtype = ATOM_INT;
+                    *type = TYPE(&stsignedint);
+                } else {
+                    *subtype = ATOM_CHAR;
+                    *type = TYPE(&stchar);
+                }
+                *signext = !copts.unsigned_char;
+            } else if (width <= stsignedlong.size) {
+                *subtype = ATOM_LONG;
+                *type = TYPE(&stsignedlong);
+                *signext = FALSE;
+            } else {
+                *subtype = ATOM_ULONGLONG;
+                *type = TYPE(&stunsignedlonglong);
+                *signext = FALSE;
+            }
+        } else if (!ispascal) {
+            *subtype = ATOM_CHAR;
+            *type = TYPE(&stchar);
+            *signext = !copts.unsigned_char;
+        } else {
+            *subtype = ATOM_UCHAR;
+            *type = TYPE(&stunsignedchar);
+            *signext = FALSE;
+        }
+        return;
+    }
+
+    if (copts.cplusplus && copts.wchar_type && width == stwchar.size) {
+        *subtype = ATOM_WCHAR;
+        *type = TYPE(&stwchar);
+        *signext = !is_unsigned(TYPE(&stwchar));
+        return;
+    }
+    if (width == stunsignedshort.size) {
+        *signext = FALSE;
+        *subtype = ATOM_USHORT;
+        *type = TYPE(&stunsignedshort);
+        return;
+    }
+    if (width == stsignedint.size) {
+        *signext = TRUE;
+        *subtype = ATOM_INT;
+        *type = TYPE(&stsignedint);
+        return;
+    }
+
+    *signext = !is_unsigned(TYPE(&stwchar));
+    if (width == stunsignedchar.size) {
+        *subtype = *signext ? ATOM_CHAR : ATOM_UCHAR;
+        *type = *signext ? TYPE(&stsignedchar) : TYPE(&stunsignedchar);
+    } else if (width == stunsignedshort.size) {
+        *subtype = *signext ? ATOM_SHORT : ATOM_USHORT;
+        *type = *signext ? TYPE(&stsignedshort) : TYPE(&stunsignedshort);
+    } else if (width == stunsignedint.size) {
+        *subtype = *signext ? ATOM_INT : ATOM_UINT;
+        *type = *signext ? TYPE(&stsignedint) : TYPE(&stunsignedint);
+    } else if (width == stunsignedlong.size) {
+        *subtype = *signext ? ATOM_LONG : ATOM_ULONG;
+        *type = *signext ? TYPE(&stsignedlong) : TYPE(&stunsignedlong);
+    } else if (width == stunsignedlonglong.size) {
+        *subtype = *signext ? ATOM_LONGLONG : ATOM_ULONGLONG;
+        *type = *signext ? TYPE(&stsignedlonglong) : TYPE(&stunsignedlonglong);
+    } else {
+        CError_FATAL(4702);
+    }
+}
+
+// 0x469EA0
+void setupprep(void) {
+    PrepCallbacks cb = {0};
+
+    setlocale(CPREP_LC_CTYPE, "");
+    setlocale(CPREP_LC_NUMERIC, "C");
+    if (!b137_data_0063A730) {
+        longjmp(errorreturn, -1);
+    }
+    b137_func_00473EE0(b137_data_0063A730, &errorreturn);
+    cb.include = cprep_cb_8;
+    cb.enterfile = cprep_cb_C;
+    cb.ispch = b137_func_00470D40;
+    cb.loadpch = b137_func_00470DC0;
+    cb.canprecompile = b137_func_004712F0;
+    cb.precompile = b137_func_004713B0;
+    cb.fileline = cprep_cb_10;
+    cb.unk14 = cprep_cb_14;
+    cb.specialmacro = cprep_specialmacro;
+    cb.unk2C = (PrepCallbackFunc)CPrep_SpecialMacroText;
+    cb.definemacro = cprep_definemacro;
+    cb.unk38 = (PrepCallbackFunc)CPrep_DoPragma;
+    cb.unk40 = preprocessing_only ? (PrepCallbackFunc)b137_func_004F35C0 : NULL;
+    cb.unk44 = preprocessing_only ? (PrepCallbackFunc)b137_func_004F37C0 : NULL;
+    cb.literaltype = CPrep_LiteralType;
+    cb.unk4C = b137_func_00469E90;
+    cb.unk50 = (PrepCallbackFunc)b137_func_00469B40;
+    preprocessor_setup(cparams.context, b137_data_0063A730, &cb);
+    lexer_add_keywords(cprep_keywords, sizeof(cprep_keywords) / sizeof(cprep_keywords[0]));
+    cprep_eoltokens = FALSE;
+    CPrep_SetInAssembler(FALSE);
+    cprep_expandmacros = 1;
+    precomp_target_str = NULL;
+    b137_data_006463A3 = anyerrors = FALSE;
+    GListErrorProc = CError_NoMem;
+    memset(&cprep_lextoken, 0, sizeof(cprep_lextoken));
+    if (!(ts_buffer = COS_NewHandle(1024 * sizeof(TStreamElement)))) {
+        CError_NoMem();
+    }
+    COS_LockHandleHi(ts_buffer);
+    ts_first = (TStreamElement*)*ts_buffer;
+    ts_last = ts_first + 1023;
+    ts_current = ts_first;
+    ts_elements = 1024;
+    ts_preread_elements = 0;
+    CPrep_DefineSpecialMacros(&cparams, CPrep_DefineSpecialMacro);
+    scanner_setup_decoders();
+    lexer_start();
+}
+#elif MWCCPSP
 
 // 3.0.1 (0x445770): no reconfiguration or ELF setup here; '$' is an
 // identifier character when #pragma dollar_identifiers is on
@@ -955,7 +1690,7 @@ int setupprep(void) {
     include_once = FALSE;
     cprep_warned_pch_once = FALSE;
     cprep_eoltokens = FALSE;
-    data_00625EC1 = FALSE;
+    cprep_nostring = FALSE;
     cprep_incondexpr = FALSE;
     cprep_pchloaded = FALSE;
     filesp = -1;
@@ -1037,7 +1772,7 @@ int setupprep(void) {
     now_time = time(NULL);
     lineoffset = 0;
     include_once = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     cprep_warned_pch_once = FALSE;
 #endif
     cprep_eoltokens = FALSE;
@@ -1110,7 +1845,7 @@ int setupprep(void) {
     cprep_idarray['_'] = 1;
 
     CPrep_Reconfig();
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     ELF_Setup();
 #endif
     return 0;
@@ -1119,6 +1854,23 @@ int setupprep(void) {
 
 static unsigned int high_mem_mark;
 
+#if MWCC_ARM
+// 0x46A0A0
+void cleanupprep(void) {
+    high_mem_mark = CTool_TotalHeapSize();
+    preprocessor_cleanup();
+    releaseheaps();
+    GListErrorProc = NULL;
+    FreeGList(&pplist);
+    if (ts_buffer) {
+        COS_FreeHandle(ts_buffer);
+        ts_buffer = NULL;
+    }
+    ts_first = ts_last = ts_current = NULL;
+    CError_SetNullErrorToken();
+    b137_func_00473F20(b137_data_0063A730, NULL);
+}
+#else
 void cleanupprep(void) {
     while (filesp >= 0) {
         popfile();
@@ -1141,6 +1893,7 @@ void cleanupprep(void) {
     }
     ts_first = ts_last = ts_current = NULL;
 }
+#endif
 
 #if MWCCPSP
 // b210's name buffers are 0x100 bytes longer (the clamp is the same)
@@ -1594,7 +2347,7 @@ static Boolean setupfile(StringPtr filename, Boolean fullsearch, Boolean isImpor
         CPrep_PreprocessDumpFileInfo(TRUE);
     }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     cprep_extrafile = NULL;
 #endif
     return TRUE;
@@ -1624,10 +2377,10 @@ void CPrep_TokenStreamSetState(SInt32* state) {
     ts_current = ts_first + *state;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-4)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (444)
 #endif
@@ -1638,24 +2391,36 @@ void CPrep_TokenStreamSetState(SInt32* state) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -21 // b119 asserts
 #endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 4 // b151 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -974 // b137 asserts
+#endif
 void CPrep_UnLex(void) {
     ++ts_preread_elements;
     --ts_current;
 #if MWCCPSP
     CError_ASSERT(1384, ts_current >= ts_first);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(1269, ts_current >= ts_first);
 #else
     CError_ASSERT(909, ts_current >= ts_first);
 #endif
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2402,7 +3167,7 @@ void popfile(void) {
 #else
     CWReleaseFileText(cparamblkptr->context, prep_file->textbuffer);
     prep_file->textbuffer = NULL;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (cprep_extrafile && (text = cprep_extrafile->textbuffer)) {
         CWReleaseFileText(cparams.context, text);
         cprep_extrafile->textbuffer = NULL;
@@ -2446,7 +3211,36 @@ static SInt32 prepoffset2(void) {
     return lineoffset;
 }
 
-#if MWCCPSP
+#if MWCC_ARM
+// 0x467390: the source file the following code and data come from (the main file: none). b137
+// passes the file's date as two words (a string's: the current time); ObjGen_SrcBreakName
+// ignores it, and the shared prototype has one word.
+void CPrep_SetSourceFile(FileOffsetInfo* foi) {
+    TStreamPos pos;
+    PrepFile* file;
+
+    pos = *(TStreamPos*)foi; // the 12 bytes, as b137 copies them
+    CPrep_FlattenSourcePos(&pos);
+    file = (PrepFile*)pos.tokenfile;
+    if (!file) {
+        return;
+    }
+    if ((PrepFile*)cprep_cursymfile == file) {
+        return;
+    }
+    if (file->kind == PREPFILE_FILE && file->mainfile) {
+        if (cparamblkptr->precompile != 1) {
+            ObjGen_SrcBreakName(NULL, file->u.f.moddate.lo, FALSE);
+        }
+        cprep_cursymfile = (CPrepFileInfo*)file;
+        return;
+    }
+    if (cparamblkptr->precompile != 1) {
+        ObjGen_SrcBreakName(file->name, file->kind ? 0 : file->u.f.moddate.lo, FALSE);
+    }
+    cprep_cursymfile = (CPrepFileInfo*)file;
+}
+#elif MWCCPSP
 extern unsigned long long func_00439CF0(void); // COSToolsCLT: the current time
 
 void CPrep_SetSourceFile(FileOffsetInfo* foi) {
@@ -2531,7 +3325,7 @@ void CPrep_SetSourceFile(FileOffsetInfo* foi) {
         }
     }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (foi->file == cprep_extrafile) {
         if (cparamblkptr->precompile != 1) {
             ObjGen_SrcBreakName(cprep_extrafile->nameNode, cprep_extrafile->fileModDate, FALSE);
@@ -2566,42 +3360,69 @@ HashNameNode* CPrep_GetSourceFilePath(CPrepFileInfo* fileinfo) {
     return node;
 }
 
+#if MWCC_ARM
+// b137: the lexer's position, for a file offset in the file being read (3.0.1's file stack is gone;
+// b137's CFunc.cpp keeps TStreamPos positions instead, not yet decompiled)
+static void CPrep_LexerFileOffset(FileOffsetInfo* foi) {
+    TStreamPos pos;
+
+    lexer_getpos(&pos);
+    if (pos.tokenline > foi->tokenline) {
+        foi->tokenline = pos.tokenline;
+    }
+    if (pos.tokenoffset > foi->tokenoffset) {
+        foi->tokenoffset = pos.tokenoffset;
+    }
+}
+#endif
+
 void CPrep_NewFileOffsetInfo(FileOffsetInfo* foi, TStreamElement* ts) {
     if (!ts || !ts->tokenfile) {
         if (ts_first < ts_current) {
             foi->file = ts_current[-1].tokenfile;
             foi->tokenline = ts_current[-1].tokenline;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             foi->tokenoffset = ts_current[-1].tokenoffset;
 #endif
         } else {
+#if MWCC_ARM
+            TStreamPos pos;
+
+            lexer_getpos(&pos);
+            foi->file = pos.tokenfile;
+            foi->tokenline = pos.tokenline;
+            foi->tokenoffset = pos.tokenoffset;
+#else
             foi->file = filestack[filesp];
             foi->tokenline = linenumber;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             if (tokenstacklevel) {
                 foi->tokenoffset = tokenstack[0].pos - filestack[filesp]->textbuffer;
             } else {
                 foi->tokenoffset = pos - filestack[filesp]->textbuffer;
             }
 #endif
+#endif
         }
     } else {
         foi->file = ts->tokenfile;
         foi->tokenline = ts->tokenline;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         foi->tokenoffset = ts->tokenoffset;
 #endif
     }
+#if !MWCC_ARM
     foi->is_inline = FALSE;
+#endif
 }
 
 SInt32 CPrep_GetFileOffsetInfo(FileOffsetInfo* foi) {
     SInt32 p;
-    SInt32 i;
+    int i;
     SInt32 off;
 
     if (ts_first < ts_current && ts_current[-1].tokenfile == foi->file) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         i = ts_current[-1].tokenline;
         if (i > foi->tokenline) {
             foi->tokenline = i;
@@ -2611,17 +3432,21 @@ SInt32 CPrep_GetFileOffsetInfo(FileOffsetInfo* foi) {
             foi->tokenline = p;
 #endif
         }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         off = ts_current[-1].tokenoffset;
         if (off > foi->tokenoffset) {
             foi->tokenoffset = off;
         }
 #endif
+#if MWCC_ARM
+    } else if (foi->file == (struct CPrepFileInfo*)lexer_curfile()) {
+        CPrep_LexerFileOffset(foi);
+#else
     } else if (foi->file == filestack[filesp]) {
         if (linenumber > foi->tokenline) {
             foi->tokenline = linenumber;
         }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         if (tokenstacklevel) {
             p = tokenstack[0].pos - filestack[filesp]->textbuffer;
         } else {
@@ -2637,7 +3462,7 @@ SInt32 CPrep_GetFileOffsetInfo(FileOffsetInfo* foi) {
                 if (filestack[i]->linenumber > foi->tokenline) {
                     foi->tokenline = filestack[i]->linenumber;
                 }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
                 if (filestack[i]->pos > foi->tokenoffset) {
                     foi->tokenoffset = filestack[i]->pos;
                 }
@@ -2645,15 +3470,16 @@ SInt32 CPrep_GetFileOffsetInfo(FileOffsetInfo* foi) {
                 break;
             }
         }
+#endif
     }
 
     return foi->tokenline;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-4)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (525)
 #endif
@@ -2664,13 +3490,28 @@ SInt32 CPrep_GetFileOffsetInfo(FileOffsetInfo* foi) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -21 // b119 asserts
 #endif
+#if MWCC_ARM
+extern FileOffsetInfo b137_data_0063BA58; // CFunc.c: the statements' position, flattened
+extern FileOffsetInfo b137_data_0063CCD0; // CParser.c: the declaration's
+extern SInt32 sourceline; // CFunc.c
+#endif
 void CPrep_GetFileOffsetInfo2(FileOffsetInfo* foi, SInt32* pLine, HashNameNode** pName) {
     SInt32 p;
-    SInt32 i;
+    int i;
     SInt32 off;
 
+#if MWCC_ARM
+    // 0x4A3C70 (CFunc.c): b137's statements take the current position, as read (the
+    // declaration's) and flattened; 3.0.1's callers ask for the flattened position's file
+    // (sourcefilepath) and last word (sourceoffset), and sourceline is its middle word
+    CPrep_GetSourcePos2((TStreamPos*)&b137_data_0063CCD0, (TStreamPos*)&b137_data_0063BA58);
+    *pName = (HashNameNode*)b137_data_0063BA58.file;
+    sourceline = b137_data_0063BA58.tokenline;
+    *pLine = b137_data_0063BA58.tokenoffset;
+    return;
+#endif
     if (ts_first < ts_current && ts_current[-1].tokenfile == foi->file) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         i = ts_current[-1].tokenline;
         if (i > foi->tokenline) {
             foi->tokenline = i;
@@ -2685,17 +3526,21 @@ void CPrep_GetFileOffsetInfo2(FileOffsetInfo* foi, SInt32* pLine, HashNameNode**
         if (p > foi->tokenoffset) {
             foi->tokenoffset = p;
         }
-#elif MWCC_CORE != MWCC_CORE_B233
+#elif !OLD_IS(OLD_233)
         off = ts_current[-1].tokenoffset;
         if (off > foi->tokenoffset) {
             foi->tokenoffset = off;
         }
 #endif
+#if MWCC_ARM
+    } else if (foi->file == (struct CPrepFileInfo*)lexer_curfile()) {
+        CPrep_LexerFileOffset(foi);
+#else
     } else if (foi->file == filestack[filesp]) {
         if (linenumber > foi->tokenline) {
             foi->tokenline = linenumber;
         }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         if (tokenstacklevel) {
             p = tokenstack[0].pos - filestack[filesp]->textbuffer;
         } else {
@@ -2711,7 +3556,7 @@ void CPrep_GetFileOffsetInfo2(FileOffsetInfo* foi, SInt32* pLine, HashNameNode**
                 if (filestack[i]->linenumber > foi->tokenline) {
                     foi->tokenline = filestack[i]->linenumber;
                 }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
                 if (filestack[i]->pos > foi->tokenoffset) {
                     foi->tokenoffset = filestack[i]->pos;
                 }
@@ -2719,6 +3564,7 @@ void CPrep_GetFileOffsetInfo2(FileOffsetInfo* foi, SInt32* pLine, HashNameNode**
                 break;
             }
         }
+#endif
     }
 
 #if MWCCPSP
@@ -2729,29 +3575,36 @@ void CPrep_GetFileOffsetInfo2(FileOffsetInfo* foi, SInt32* pLine, HashNameNode**
     {
         CPrepFileInfo* file;
         char* path;
+#if MWCC_ARM
+        // b137: the file is the preprocessor's (PrepFile), and has its name
+        if (foi->file) {
+            *pName = ((PrepFile*)foi->file)->name;
+        }
+#else
         if ((file = foi->file) && (path = file->nameNode)) {
             *pName = GetHashNameNodeExport(path);
         }
+#endif
     }
 #else
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (foi->file && foi->file->linedelta) {
         *pLine = linenumber;
     } else {
 #endif
         *pLine = foi->tokenline;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     }
 #endif
     CError_ASSERT(2019, *pLine >= 0);
     *pName = foi->file ? foi->file->nameNode : NULL;
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2785,7 +3638,7 @@ void CPrep_ResetFileInfo(CPrepFileInfo* file) {
         name = CTool_GetPathName(&file->textfile, NULL);
         if (file->nameNode != name) {
             mainname = CTool_GetPathName(&cparamblkptr->sourcefile, NULL);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             file->linedelta = 0;
 #endif
             if (name == mainname) {
@@ -2808,9 +3661,48 @@ void CPrep_GetPrepPos(CPrepFileInfo** file, SInt32* ppos) {
 #if MWCCPSP
 
 #endif
-#if MWCCPSP
-// 3.0.1: the option defaults C_Compiler starts from (0x442C40)
+#if MWCCPSP || MWCC_OLD_LATE
+// 3.0.1: the option defaults C_Compiler starts from (0x442C40; b52 0x43DC10)
 static void CPrep_SetDefaultOptions(void) {
+#if MWCC_ARM
+    // b137 (0x46A120)
+    copts.emit_templ_stack = TRUE;
+    copts.access_errors = TRUE;
+    copts.delete_exception = TRUE;
+    copts.template_patch = TRUE;
+    copts.simple_class_byval = TRUE;
+    copts.array_new_delete = TRUE;
+    copts.syspath_once = TRUE;
+    copts.arg_dep_lookup = TRUE;
+    copts.warn_uninitializedvar = TRUE;
+    copts.warn_possiblyuninitializedvar = FALSE;
+    copts.longlong_prepeval = copts.longlong = TRUE;
+    copts.vbase_ctor_offset = TRUE;
+    copts.optEH = TRUE;
+    copts.optEHC = FALSE;
+    copts.new_mangler = TRUE;
+    if (copts.cplusplus) {
+        copts.const_strings = TRUE;
+    }
+    copts.new_calldeduction = TRUE;
+    copts.late_fixes = TRUE;
+    copts.opt_classresults = TRUE;
+    copts.show_error_filestack = TRUE;
+    copts.filestack_show_fullpath = TRUE;
+    copts.stdc_fp_contract = FALSE;
+    copts.stdc_fenv_access = TRUE;
+    copts.stdc_cx_limitedr = FALSE;
+    copts.always_fold_floats = TRUE;
+    copts.warn_illunionmembers = TRUE;
+    copts.msg_show_lineref = TRUE;
+    copts.msg_show_realref = TRUE;
+    copts.dumpir_postiro = TRUE; // ExpandIR_Dump does nothing
+    copts.multibyteaware_preserve_literals = TRUE;
+    copts.defer_defarg_parsing = TRUE;
+    copts.showmessagenumber = FALSE;
+    copts.strictheaderchecking = TRUE;
+    return;
+#endif
     copts.access_errors = TRUE;
     copts.delete_exception = TRUE;
     copts.som_call_optimize = TRUE;
@@ -2838,7 +3730,7 @@ static void CPrep_SetDefaultOptions(void) {
     copts.opt_classresults = FALSE;
     copts.show_error_filestack = TRUE;
     copts.warn_illunionmembers = TRUE;
-    COPTS_B210_SET(mwabi_bitfields, TRUE);
+    COPTS_B151_SET(mwabi_bitfields, TRUE);
 }
 #endif
 
@@ -2986,6 +3878,9 @@ UInt8 C_Compiler(CompilerLinkerParamBlk* param) {
 
     linetick = COS_GetTicks() + 5;
     code = 0;
+#if MWCC_OLD_LATE
+    CPrep_SetDefaultOptions();
+#else
     copts.delete_exception = TRUE;
     copts.som_call_optimize = TRUE;
     copts.template_patch = TRUE;
@@ -2994,7 +3889,7 @@ UInt8 C_Compiler(CompilerLinkerParamBlk* param) {
     copts.array_new_delete = TRUE;
     copts.syspath_once = TRUE;
     copts.arg_dep_lookup = TRUE;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.warn_uninitializedvar = TRUE;
 #else
     // 011126 has no warn_uninitializedvar (C_Compiler 0x43CDA0 doesn't store
@@ -3005,7 +3900,7 @@ UInt8 C_Compiler(CompilerLinkerParamBlk* param) {
     copts.longlong_prepeval = copts.longlong = TRUE;
     copts.vbase_ctor_offset = TRUE;
     copts.vbase_abi_v2 = TRUE;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.optEH = TRUE;
     COPTS_T.optEH2 = FALSE;
 #else
@@ -3015,15 +3910,16 @@ UInt8 C_Compiler(CompilerLinkerParamBlk* param) {
     if (copts.cplusplus) {
         copts.const_strings = TRUE;
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     copts.inline_bottom_up = TRUE;
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 has only the old argument matching: its CExpr_AssignmentPromotion
     // (0x46F220) is oldassignmentpromotion (assign_check, then assign_node),
     // its argument lists always pointer_generation (0x46F500), and it has no
     // #pragma old_argmatch
     COPTS_T.old_argmatch = TRUE;
+#endif
 #endif
 
     if (initheaps(&CError_NoMem)) {
@@ -3038,7 +3934,7 @@ UInt8 C_Compiler(CompilerLinkerParamBlk* param) {
             SetupPrecompiler(cparamblkptr->precompile);
             SetupAssembler();
             ObjGen_Setup();
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             IRO_InitializeAllocators();
 #endif
             PointerAnalysis_Setup();
@@ -3103,7 +3999,7 @@ UInt8 C_Compiler(CompilerLinkerParamBlk* param) {
         ObjGen_Cleanup();
         ObjGen_CodeCleanup();
         PointerAnalysis_Cleanup();
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         IRO_TerminateAllocators();
 #endif
         cleanupprep();
@@ -3121,14 +4017,14 @@ UInt8 C_Compiler(CompilerLinkerParamBlk* param) {
 #endif
 
 static void pushtokenseq(Macro* macro) {
-#if MWCCPSP && !MWCCPS2
+#if V301_SINCE(219)
     if (tokenstacklevel >= 256) {
 #else
     if (tokenstacklevel >= 128) {
 #endif
         was_prep_error = TRUE;
         CError_ErrorTerm(ERR_MACROS_TOO_COMPLEX);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         return;
 #endif
     } else {
@@ -3159,17 +4055,17 @@ void poptokenseq(void) {
 
 static Boolean is_nextchar(short t) {
     char* p = pos;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     short level;
 #else
     short level = tokenstacklevel;
 #endif
     short c;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     short b69_dead;
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = level = tokenstacklevel;
 
 #endif
@@ -3214,7 +4110,7 @@ static Macro* ismacroname(void) {
                     return NULL;
                 }
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (scan == &vecM && !COPTS_X.altivec_model) {
 #else
                 if (scan == &vecM && !copts.altivec_model) {
@@ -3321,7 +4217,7 @@ static Macro* ismacroname3(void) {
                     return NULL;
                 }
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (scan == &vecM && !COPTS_X.altivec_model) {
 #else
                 if (scan == &vecM && !copts.altivec_model) {
@@ -3356,7 +4252,7 @@ static Macro* ismacroname4(HashNameNode* name) {
             break;
 #else
             if (scan->is_special) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (scan == &vecM && !COPTS_X.altivec_model) {
 #else
                 if (scan == &vecM && !copts.altivec_model) {
@@ -3442,6 +4338,7 @@ loop:
     }
 }
 
+#if !MWCC_ARM
 short notendofline(void) {
     char* save_pos;
     Macro* macro;
@@ -3470,11 +4367,14 @@ loop:
 
     return TRUE;
 }
+#endif
 
 static void CPrep_MacroRedefError(char* name, Boolean* reported) {
     if (!*reported) {
         if (copts.gcc_extensions) {
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4415A0): silent under gcc_extensions
             CPrep_WarningName(ERR_MACRO_REDEFINED, name);
+#endif
         } else if (copts.cpp_extensions) {
             if (copts.pedantic) {
                 CPrep_WarningName(ERR_MACRO_REDEFINED, name);
@@ -3760,7 +4660,7 @@ innerLoop:
 
         AppendGListByte(&mlist, 0);
         length = mlist.size;
-#if MWCCPSP && !MWCCPS2
+#if V301_SINCE(219)
         if (length > 0x100000) {
 #else
         if (length > 0x20000) {
@@ -3883,20 +4783,20 @@ static Boolean CPrep_CheckTarget(void) {
     return result;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static char* CPrep_GetQuotedEnvVar(char* buffer) {
     int len = 0;
     char* value;
     char c;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     static char* CPrep_GetQuotedEnvVar(char* buffer) {
         int len = 0;
         char* value;
         char c;
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         if (!notendofline()) {
             CError_Error(ERR_UNEXPECTED_END_LINE);
             return NULL;
@@ -4002,7 +4902,7 @@ gotResult:
         return result;
     }
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 if (!notendofline()) {
     CError_Error(ERR_UNEXPECTED_END_LINE);
     return NULL;
@@ -4053,7 +4953,7 @@ static Boolean CPrep_CheckOption(void) {
 #endif
     CompilerOption* option;
     SInt32 offset;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     SInt32 result;
 #else
     Boolean result;
@@ -4079,35 +4979,35 @@ static Boolean CPrep_CheckOption(void) {
         return FALSE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 has none of the PowerPC names; structalignment comes first (0x43F340)
     if (!strcmp(tkidentifier->name, "structalignment")) {
         result = copts.structalignment;
 #else
     if (!strcmp(tkidentifier->name, "scheduling")) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
         result = COPTS_X.schedule_factor != 0;
 #endif
 #else
         result = copts.schedule_factor != 0;
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     } else if (!strcmp(tkidentifier->name, "floatingpoint")) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
         result = COPTS_X.use_fp;
 #endif
 #else
         result = copts.use_fp;
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     } else if (!strcmp(tkidentifier->name, "sfp_emulation")) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
         result = COPTS_X.soft_float;
 #endif
 #else
@@ -4121,7 +5021,7 @@ static Boolean CPrep_CheckOption(void) {
         for (option = compileroptions; option->name; option++) {
             if (!strcmp(tkidentifier->name, option->name)) {
                 offset = option->bits & OPT_OFFSET_MASK;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 result = ((SInt8*)&copts)[offset];
 #else
                 result = ((UInt8*)&copts)[offset];
@@ -4198,9 +5098,7 @@ gotResult:
         AppendGListByte(&mlist, quote);
         start = p;
         for (;;) {
-            c = *p;
-            p++;
-            if (!c) {
+            if (!(c = *p++)) {
 unterminated:
                 if (quote == '"') {
                     CPrep_Error(ERR_ILLEGAL_STRING_CONSTANT);
@@ -4588,7 +5486,7 @@ allocateResult:
         return (char*)start;
     }
 
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 has none (XpandSpecialMacro)
+#if !MWCC_OLD_011126_LINE // 011126 has none (XpandSpecialMacro)
     static void CPrep_GetQuotedFileName(char* buffer) {
 #if MWCCPS2
         char filename[260]; // b210: MAX_PATH, the name read as a C string
@@ -4598,7 +5496,7 @@ allocateResult:
         char* src;
         int len;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (COPTS_T.fullpath_file) {
 #else
         if (copts.fullpath_file) {
@@ -4633,7 +5531,7 @@ allocateResult:
     }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     static char cprep_mwerks_version[16]; // 3.0.1's; b52 0x5844B4
 
 #endif
@@ -4647,7 +5545,7 @@ allocateResult:
 #if MWCCPSP
         char buf[256];
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     char buf[256];
 #else
     char buf[512];
@@ -4663,7 +5561,7 @@ allocateResult:
             sprintf(buf, "%ld", CPrep_CheckOption());
             goto do_string;
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         // 3.0.1: the option's value, not just whether it is set
         sprintf(buf, "%ld", CPrep_CheckOption());
         goto do_string;
@@ -4680,7 +5578,7 @@ do_string:
             strcpy(strptr, buf);
             return strptr;
         } else if (macro == &fileM) {
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
             // 011126 (0x43E6E0): the plain quoted name (CPrep_GetFileName
             // 0x43E650), no fullpath_file, no escapes
             CPrep_GetFileName(buf, FALSE, TRUE);
@@ -4713,12 +5611,22 @@ do_string:
 #endif
             return cprep_mwerks_version;
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         sprintf(cprep_mwerks_version, "0x%lx", 0x3004L); // b52 0x43FCF5
         return cprep_mwerks_version;
+#elif OLD_IS(OLD_233)
+        return "0x2301"; // 2.3.3 0x442725
 #else
         return "0x2407";
 #endif
+#endif
+#if OLD_IS(OLD_233)
+        } else if (macro == &mc68020M || macro == &mc68881M || macro == &a5M) {
+            return "0";
+        } else if (macro == &ieeedM || macro == &fourbyteintsM) {
+            return "1";
+        } else if (macro == &profM) {
+            return copts.profile ? "1" : "0";
 #endif
         } else if (macro == &cpplM) {
             return "199711L";
@@ -4726,7 +5634,7 @@ do_string:
             return copts.direct_to_som ? "1" : "0";
         } else if (macro == &ecppM) {
             return copts.ecplusplus ? "1" : "0";
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         } else if (macro == &ia64M) {
             return "0";
 #endif
@@ -4738,12 +5646,12 @@ do_string:
             return copts.c9x ? "199901L" : "199409L";
         } else if (macro == &stchM) {
             return "0";
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         } else if (macro == &envM) {
             CPrep_GetQuotedEnvVar(buf);
             goto do_string;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         } else if (macro == &envM) {
             CPrep_GetQuotedEnvVar(buf);
             goto do_string;
@@ -4986,31 +5894,31 @@ argumentFinished:
 #else
                 AppendGListByte(&mlist, '"');
                 if ((argumentText = arguments[*text++ - 1]) != NULL) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     char quote = 0;
 #endif
                     while ((character = *argumentText++) != 0) {
                         switch (character) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             case TK_MACRO_NOEXPAND:
                             case TK_MACRO_BOUNDARY:
                                 break;
 #endif
                             case '"':
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 quote = (quote == '"') ? 0 : '"';
 #endif
                                 AppendGListByte(&mlist, '\\');
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 AppendGListByte(&mlist, '"');
                                 break;
 #endif
                             case '\'':
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 quote = (quote == '\'') ? 0 : '\'';
 #endif
                                 AppendGListByte(&mlist, character);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 break;
                             case '\\':
                                 if (*argumentText == '"' && quote == '"') {
@@ -5163,6 +6071,13 @@ argumentFinished:
         return 0;
     }
 
+#if MWCC_ARM && MWCCPSP_NATIVE
+    // a pragma with no option and no handler (ushort_wchar_t, uchar_bool) pushes id -1: b137 writes
+    // the byte before copts there (the last of ptmstruct, which C never reads); the native, this one
+    static UInt8 cprep_beforecopts;
+#define COPTS_BYTE(id) (*((id) < 0 ? &cprep_beforecopts : &((UInt8*)&copts)[(UInt32)(id)]))
+#endif
+
     void CPrep_PushOption(SInt32 id, char value) {
         struct COptPush* opt;
         struct COptPush* newopt;
@@ -5181,15 +6096,19 @@ argumentFinished:
             opt = opt->next;
         } while (1);
 
-#if MWCCPSP
-        opt->value = ((UInt8*)&copts)[(UInt32)id];
+#if MWCC_ARM && MWCCPSP_NATIVE
+        opt->value = COPTS_BYTE(id);
+#elif MWCCPSP
+    opt->value = ((UInt8*)&copts)[(UInt32)id];
 #else
     opt->value = ((UInt8*)&copts)[id];
 #endif
         opt->id = id;
         opt->pushed = TRUE;
-#if MWCCPSP
-        ((UInt8*)&copts)[(UInt32)id] = value;
+#if MWCC_ARM && MWCCPSP_NATIVE
+        COPTS_BYTE(id) = value;
+#elif MWCCPSP
+    ((UInt8*)&copts)[(UInt32)id] = value;
 #else
     ((UInt8*)&copts)[id] = value;
 #endif
@@ -5200,8 +6119,10 @@ argumentFinished:
 
         for (opt = coptpush; opt; opt = opt->next) {
             if (opt->pushed && opt->id == id) {
-#if MWCCPSP
-                ((UInt8*)&copts)[(UInt32)id] = opt->value;
+#if MWCC_ARM && MWCCPSP_NATIVE
+                COPTS_BYTE(id) = opt->value;
+#elif MWCCPSP
+            ((UInt8*)&copts)[(UInt32)id] = opt->value;
 #else
             ((UInt8*)&copts)[id] = opt->value;
 #endif
@@ -5252,10 +6173,10 @@ argumentFinished:
         }
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-4)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1089)
 #endif
@@ -5322,11 +6243,11 @@ argumentFinished:
             CPrep_Warning(ERR_ILLEGAL_PRAGMA);
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -5712,7 +6633,11 @@ static void CPrep_PragmaOnce(void) {
         NameSpaceObjectList* list;
         short t;
 
-        if (cparamblkptr->preprocess) {
+#if MWCCPSP || MWCC_OLD_LATE
+        if (preprocessing_only) {
+#else
+    if (cparamblkptr->preprocess) {
+#endif
             skipendofline();
             return;
         }
@@ -5750,7 +6675,7 @@ restart:
         }
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -5770,10 +6695,14 @@ restart:
                 case TK_INTCONST:
                     lv = CInt64_GetULong(&tkintconst);
                     if (lv >= 0 && lv <= 1024) {
-                        if (!lv) {
-                            lv = -1;
-                        }
-                        copts.inlinelevel = lv;
+#if MWCCPSP
+                        copts.inlinelevel = lv ? lv : -1;
+#else
+                    if (!lv) {
+                        lv = -1;
+                    }
+                    copts.inlinelevel = lv;
+#endif
                     } else {
                         CPrep_Warning(ERR_ILLEGAL_PRAGMA);
                     }
@@ -5798,7 +6727,7 @@ restart:
             CPrep_Warning(ERR_ILLEGAL_PRAGMA);
         }
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
@@ -5808,7 +6737,7 @@ restart:
         if (notendofline() && plex() == '(' && notendofline()) {
             switch (plex()) {
                 case TK_INTCONST:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     COPTS_T.inlinemaxsize = CInt64_GetULong(&tkintconst);
 #else
                 copts.inlinemaxsize = CInt64_GetULong(&tkintconst);
@@ -5835,7 +6764,7 @@ restart:
         }
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -5844,7 +6773,7 @@ restart:
         if (notendofline() && plex() == '(' && notendofline()) {
             switch (plex()) {
                 case TK_INTCONST:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     COPTS_T.inlinemaxtotalsize = CInt64_GetULong(&tkintconst);
 #else
                 copts.inlinemaxtotalsize = CInt64_GetULong(&tkintconst);
@@ -5870,7 +6799,7 @@ restart:
             CPrep_Warning(ERR_ILLEGAL_PRAGMA);
         }
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
@@ -5921,7 +6850,7 @@ restart:
             if (!strcmp(tkidentifier->name, "reset")) {
                 CPrep_PopOption(OPT_OFFSET(structalignment));
                 goto done;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             }
             // b52 (0x441166): align=reset only; any other mode is an illegal pragma
             if (1) {
@@ -5961,7 +6890,7 @@ done:
         COptsPush* push;
 
 #if !MWCCPSP // 3.0.1 saves only the options
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         CodeGen_PragmaPush();
 #endif
 #endif
@@ -5976,7 +6905,7 @@ done:
             copts = coptpushs->opts;
             coptpushs = coptpushs->next;
 #if !MWCCPSP
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             CodeGen_PragmaPop();
 #endif
 #endif
@@ -5989,7 +6918,11 @@ done:
     static void pragma_overload(void) {
         Object* obj;
 
-        if (cparamblkptr->preprocess) {
+#if MWCCPSP || MWCC_OLD_LATE
+        if (preprocessing_only) {
+#else
+    if (cparamblkptr->preprocess) {
+#endif
             skipendofline();
             return;
         }
@@ -6022,7 +6955,7 @@ done:
             if (t == TK_INTCONST) {
                 lv = CInt64_GetULong(&tkintconst);
                 if (lv >= 0 && lv <= 4) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     if (COPTS_T.crippled && lv > 1) {
 #else
                 if (copts.crippled && lv > 1) {
@@ -6452,12 +7385,12 @@ static void pragma_opt_unroll_instr_count(void) {
     }
 
     static void pragma_message(void) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         char str[128];
         char* ptr;
 #endif
         int start_tokenstacklevel;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         char* ptr;
         char str[128];
 #endif
@@ -6668,7 +7601,7 @@ static void preppragma(void) {
         if (preprocessing_only) {
             CPrep_PreprocessDumpDirective("#pragma ", tkidentifier->name);
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69 0x43FC70 has no "pack": the back end's CodeGen_ParsePragma takes it
         // (0x437FC0, an alignment cap outside copts, so push/pop keep it)
         if (!strcmp(tkidentifier->name, "optimization_level")) {
@@ -6880,14 +7813,12 @@ all_done:
     }
 
 #if MWCCPSP
-    extern int COS_FileMakeSpec(CWFileSpec * spec, const char* path); // 0x439800
-
     // 3.0.1: a #line file name only renames the current file
     static void prepline(void) {
         short t;
         short len;
         char buf[256];
-        char* path;
+        CPrepFileInfo* file;
 
         cprep_hasprepline = TRUE;
         if (!notendofline()) {
@@ -6927,9 +7858,9 @@ all_done:
         }
         buf[len] = 0;
 
-        path = filestack[filesp]->nameNode ? filestack[filesp]->nameNode
-                                           : CTool_GetPathName(&filestack[filesp]->textfile, NULL);
-        filestack[filesp]->nameNode = path;
+        file = filestack[filesp];
+        filestack[filesp]->nameNode =
+            file->nameNode ? file->nameNode : CTool_GetPathName(&file->textfile, NULL);
         COS_FileMakeSpec(&filestack[filesp]->textfile, buf);
         goendofline();
 
@@ -6937,8 +7868,8 @@ all_done:
             CPrep_PreprocessDumpFileInfo(FALSE);
         }
     }
-#elif MWCC_CORE
-#if MWCC_CORE == MWCC_CORE_B52
+#elif MWCC_OLD
+#if MWCC_OLD_LATE
 extern void COS_FileMakeSpec(CWFileSpec* spec, const char* path); // b52 0x42D850
 #else
 extern void COS_FileMakeFSSpec(FSSpec* spec, ConstStringPtr name); // b69 0x4418B0
@@ -6991,7 +7922,7 @@ static void prepline(void) {
     }
     buf[len] = 0;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 inlines CPrep_GetSourceFilePath and names files by path
     if (!filestack[filesp]->nameNode) {
         filestack[filesp]->nameNode = CTool_GetPathName(&filestack[filesp]->textfile, NULL);
@@ -6999,14 +7930,14 @@ static void prepline(void) {
     COS_FileMakeSpec(&filestack[filesp]->textfile, buf);
 #else
     CTool_CtoPstr(buf);
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 keeps no name in the file info
+#if !OLD_IS(OLD_233) // 2.3.3 keeps no name in the file info
     filestack[filesp]->nameNode = CPrep_GetSourceFilePath(filestack[filesp]);
 #endif
     COS_FileMakeFSSpec(&filestack[filesp]->textfile, (StringPtr)buf);
 #endif
     goendofline();
 
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     if (preprocessing_only && !copts.simple_prepdump) {
         CPrep_PreprocessDumpFileInfo(FALSE);
     }
@@ -7077,7 +8008,7 @@ static void prepline(void) {
     }
 
     filestack[filesp]->nameNode = GetHashNameNode(buf);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     filestack[filesp]->linedelta = linedelta;
 #endif
     filestack[filesp]->linenumber = linenumber;
@@ -7091,7 +8022,7 @@ static void prepline(void) {
 #endif
 
     static short exprtk;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     static UInt8
         cprep_noeval; // 3.0.1's data_005E8DE0 (b52 0x5844B0): set while an operand is not evaluated
 #endif
@@ -7226,6 +8157,12 @@ static void prepline(void) {
                         CPrep_WarningName(ERR_UNDEFINED_MACRO_IN_IF, tkidentifier->name);
                     }
 #endif
+#if MWCC_OLD_LATE
+                    else if (!cprep_noeval && copts.warn_undefmacro) {
+                        // 0x4424A8: message 427 (the enum stops before it)
+                        CPrep_WarningName(427 - CError_ERR_SHIFT, tkidentifier->name);
+                    }
+#endif
                     break;
             }
         }
@@ -7244,7 +8181,7 @@ static void prepline(void) {
         short op;
         short prec;
         short newprec;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         UInt8 saved;
 #endif
 #if MWCCPSP
@@ -7267,7 +8204,7 @@ static void prepline(void) {
                 return a;
             }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             // 3.0.1: the right operand of a decided && or || is not evaluated
             saved = cprep_noeval;
             if ((int)op == TK_LOGICAL_AND && CInt64_IsZero(&a.val)) {
@@ -7290,7 +8227,7 @@ static void prepline(void) {
             data_005E8DE0 = saved;
 #else
         b = CPrep_ParseUnary();
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         cprep_noeval = saved;
 #endif
 #endif
@@ -7357,7 +8294,7 @@ static void prepline(void) {
         macrocheck = TRUE;
         nlflag = FALSE;
         cprep_incondexpr = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         cprep_noeval = 0;
 #endif
 #if MWCCPSP
@@ -7379,7 +8316,7 @@ static void prepline(void) {
     static void pushifstate(SInt16 state) {
         if (iflevel >= 64) {
             CPrep_Error(ERR_IF_NESTING_OVERFLOW);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             return;
         }
 #else
@@ -7395,7 +8332,7 @@ static void prepline(void) {
 #endif
         iflevel++;
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
@@ -7530,10 +8467,10 @@ static void prepifndef(void) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-24)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1404)
 #endif
@@ -7544,30 +8481,22 @@ static void prepifndef(void) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -21 // b119 asserts
 #endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 8 // b151 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -2 // b95 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -4 // b87 asserts
 static void prepelif(void) {
-#if MWCCPSP
-    int state;
-
     if (iflevel <= 0 ||
-        (state = ifstack[iflevel - 1].state) == IfState_ElseActive ||
-        state == IfState_ElseDone) {
+        ifstack[iflevel - 1].state == IfState_ElseActive ||
+        ifstack[iflevel - 1].state == IfState_ElseDone) {
         CPrep_Error(ERR_PRECEDING_IF_MISSING);
         skipendofline();
         return;
     }
 
-    switch (state) {
-#else
-        if (iflevel <= 0 ||
-            ifstack[iflevel - 1].state == IfState_ElseActive ||
-            ifstack[iflevel - 1].state == IfState_ElseDone) {
-            CPrep_Error(ERR_PRECEDING_IF_MISSING);
-            skipendofline();
-            return;
-        }
-
-        switch (ifstack[iflevel - 1].state) {
-#endif
+    switch (ifstack[iflevel - 1].state) {
         case IfState_Searching:
             doevalconstexpr();
             if (!CInt64_IsZero(&tkintconst)) {
@@ -7586,7 +8515,7 @@ static void prepelif(void) {
 #if MWCCPSP
             CError_FATAL(7219);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_FATAL(5833);
 #else
                 CError_FATAL(5787);
@@ -7594,11 +8523,17 @@ static void prepelif(void) {
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -7609,10 +8544,10 @@ static void prepelif(void) {
 #define CError_B145_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-24)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1404)
 #endif
@@ -7623,6 +8558,12 @@ static void prepelif(void) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -21 // b119 asserts
 #endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 8 // b151 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -2 // b95 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -4 // b87 asserts
 static void prepelse(void) {
     if (iflevel <= 0 ||
 #if MWCCPSP
@@ -7658,7 +8599,7 @@ static void prepelse(void) {
 #if MWCCPSP
             CError_FATAL(7257);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_FATAL(5871);
 #else
                 CError_FATAL(5825);
@@ -7666,11 +8607,17 @@ static void prepelse(void) {
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -7790,11 +8737,11 @@ void preprocessor(void) {
     switch (t) {
         case 0:
             CPrep_Error(ERR_UNEXPECTED_END_FILE);
-#if MWCCPSP && !(MWCCPS2 && MWCCPS2_BUILD == 119)
+#if V301_SINCE(120)
             return; // 3.0.1: case 13 handles the newline now (not yet in b119)
 #endif
         case 13:
-#if MWCCPSP && !(MWCCPS2 && MWCCPS2_BUILD == 119)
+#if V301_SINCE(120)
             newline();
 #endif
             return;
@@ -7835,8 +8782,8 @@ void preprocessor(void) {
     }
     if (!copts.ANSIstrict) {
         if (!strcmp("warning", tkidentifier->name)) {
-#if MWCCPSP
-            // 3.0.1: #warning stays a warning under warning_errors
+#if MWCCPSP || MWCC_OLD_LATE
+            // 3.0.1 (b52 0x443169): #warning stays a warning under warning_errors
             char save = copts.warningerrors;
             copts.warningerrors = FALSE;
             CPrep_Warning(ERR_PREPROCESSOR_WARNING_DIRECTIVE);
@@ -7887,7 +8834,7 @@ void preprocessor(void) {
 #if MWCCPSP
     if (!copts.ANSIstrict) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (COPTS_X.objective_c || !copts.ANSIstrict) {
 #else
         if (copts.objective_c || !copts.ANSIstrict) {
@@ -7907,13 +8854,15 @@ void preprocessor(void) {
         return;
     }
 #endif
+#if !OLD_IS(OLD_233) // 2.3.3 (0x445995) skips an unknown directive silently
     CPrep_Error(ERR_UNDEFINED_PREPROCESSOR_DIRECTIVE);
+#endif
     skipendofline();
     macrocheck = TRUE;
 }
 
 SInt32 CPrep_BrowserTokenOffset(FileOffsetInfo* foi) {
-#if MWCC_CORE == MWCC_CORE_B233 // no token offset in 2.3.3's FileOffsetInfo
+#if OLD_IS(OLD_233) // no token offset in 2.3.3's FileOffsetInfo
     return 0;
 #else
         return foi->tokenoffset;
@@ -7929,6 +8878,14 @@ SInt32 CPrep_BrowserFileOffset(void) {
         return pos - filestack[filesp]->textbuffer;
     }
 }
+
+#if MWCC_ARM
+Boolean CPrep_FileRecordsBrowseInfo(CPrepFileInfo* file) {
+    PrepFile* f = (PrepFile*)file;
+
+    return f && f->kind == PREPFILE_FILE && f->recordbrowseinfo;
+}
+#endif
 
 void CPrep_BrowserFilePosition(CPrepFileInfo** fileinfo, SInt32* offset) {
     CPrepFileInfo* file;
@@ -7996,4 +8953,1758 @@ char* func_0043FFC0(void) {
     FreeGList(&gl);
     return result;
 }
+#endif
+
+#if MWCC_ARM
+// mwccarm b137 0x46A2E0..0x46AD90: the compiler's entry (b137_func_0046AB60, from MWC_main) and its
+// helpers, the tail of b137's CPrep.c. 3.0.1's C_Compiler is split up: setup and cleanup, the
+// preprocessor's file push (the new lexer), the parse, the outputs (object, precompiled header,
+// preprocessed text, the IR object) and the -compilestats report. The helper names are ours.
+
+typedef struct COptsB137 {
+    UInt8 bytes[0x26A];
+} COptsB137; // b137's copts is 0x26A bytes; ours keeps 3.0.1's unplaced fields after them
+#define COPTS_SAVE() (*(COptsB137*)coptssave = *(COptsB137*)&copts)
+
+extern UInt32 b137_data_0063A818; // ticks: the compile's start
+extern UInt32 b137_data_0063BAC0; // ticks: phase marks for -compilestats
+extern UInt32 b137_data_0063A1D4;
+extern UInt32 b137_data_0063A140;
+extern UInt32 b137_data_0063A1B8; // ticks: the compile's end
+extern void* b137_data_0063A7A4;
+extern COSFileSpec*
+    b137_data_0063A2B0; // an alternate source: a file to compile instead of the text
+extern UInt8 b137_data_00646535;
+extern UInt8 b137_data_0064642D; // the preprocessor panel's pchUsesPrefixText (CCompilerARM.c)
+extern void* b137_data_00607498; // the warnings #pragma warning turned off (ArmWarningSave)
+extern jmp_buf b137_data_00630DB8;
+extern SInt32 b137_data_0063A120; // errors the message table counted (Messages.c)
+extern void* b137_data_0063A730; // the message table (MWC_main)
+extern void b137_func_004F40F0(void);
+extern void b137_func_004F4100(void);
+extern void b137_func_004F3830(void);
+extern Boolean lexer_push_string(
+    const char* name,
+    const char* text,
+    SInt32 length,
+    UInt8 encoding,
+    const TStreamPos* pos,
+    UInt8 notline,
+    UInt8 unk25,
+    PrepFile** out
+); // CPrepLexer.c
+extern PrepFile* b137_data_0063BAF0; // the prefix text's file (lexer_push_string)
+extern void b137_func_00467240(SInt16 error, const char* arg);
+extern Boolean b137_func_004D58B0(const char* name, Boolean a, Boolean b, Boolean c, Boolean d);
+extern void b137_func_004F3B20(void);
+extern Boolean b137_func_0044FC30(void);
+extern void b137_func_0044FBE0(void);
+extern Boolean b137_func_004EF880(const char* text, SInt32 size);
+extern SInt32 b137_func_00441FE0(void);
+extern void b137_func_00474700(void* messages, SInt32 a, SInt32 b, const char* format, ...);
+extern void m601_initialize(void);
+extern void PointerAnalysis_Cleanup(void);
+extern CWMemHandle COS_DetachHandle(Handle* handle);
+extern int COS_FileDelete(const COSFileSpec* spec);
+extern const char* COS_FileGetPath(const COSFileSpec* spec);
+extern const char* COS_GetFileExtension(const char* path);
+extern const char* COS_GetErrorText(int err);
+extern void ObjGen_CodeCleanup(void);
+
+// 0x46A230: the preprocessor panel's prefix text, as the first file
+static void C_Compiler_PushPrefixText(void) {
+    char* text;
+
+    b137_data_0063BAF0 = 0;
+    if ((!cparamblkptr->precompile || b137_data_0064642D) &&
+        !(cparamblkptr->stage10 && cparamblkptr->preprocess) &&
+        cparams.prefixtext &&
+        !CWLockMemHandle(cparams.context, cparams.prefixtext, 0, (void**)&text) &&
+        *text) {
+        lexer_push_string(
+            "(C-C++ Preprocessor Panel)", text, strlen(text), 0, NULL, 0, 0, &b137_data_0063BAF0
+        );
+    }
+}
+
+// 0x46A2E0
+static Boolean C_Compiler_Init(void) {
+    CInt64_Init();
+    b137_data_0063A818 = 0;
+    b137_data_0063BAC0 = 0;
+    b137_data_0063A1D4 = 0;
+    b137_data_0063A140 = 0;
+    cprep_packstackp = 128;
+    b137_data_0063A7A4 = NULL;
+    cprep_nomem_exit = FALSE;
+    if (CWDisplayLines(cparamblkptr->context, 0) != cwNoErr) {
+        return 0;
+    }
+    linetick = COS_GetTicks() + 5;
+    CPrep_SetDefaultOptions();
+    coptssave = NULL;
+    b137_data_0063A2B0 = NULL;
+    b137_data_00646535 = 0;
+    if (initheaps(&CError_NoMem)) {
+        releaseheaps();
+        cprep_nomem_exit = TRUE;
+        return 0;
+    }
+    return 1;
+}
+
+// 0x46A390
+static void C_Compiler_Exit(void) {
+    coptssave = NULL;
+    if (cprep_nomem_exit) {
+        CompilerGetCString(7, string);
+        CWReportMessage(cparamblkptr->context, NULL, string, NULL, messagetypeError, 0);
+    }
+}
+
+// 0x46A3D0
+static void C_Compiler_Setup(Boolean output) {
+    InitNameHash();
+    setupprep();
+    CParser_Setup();
+    m601_initialize();
+    b137_func_004F40F0();
+    ObjGen_Setup();
+    IRO_InitializeAllocators();
+    BackEnd_ResetMacros();
+    PointerAnalysis_Setup();
+    CBrowse_Setup(cparamblkptr);
+    if (preprocessing_only && output) {
+        b137_func_004F3830();
+    }
+}
+
+// 0x46A430: -compilestats
+static void C_Compiler_Stats(void) {
+    if (!anyerrors && copts.compilestats) {
+        b137_func_00474700(
+            b137_data_0063A730, 0, 0, "File: '%u'", preprocessor_get_mainfile()->name->name
+        );
+        if (b137_data_0063A140) {
+            b137_func_00474700(
+                b137_data_0063A730,
+                0,
+                0,
+                "    Total Time: %i ticks / IPA Inliner: %i ticks / IPA Optimizer: %i ticks / BE/IRO: %i ticks",
+                b137_data_0063A1B8 - b137_data_0063A818,
+                b137_data_0063A1D4 - b137_data_0063BAC0,
+                b137_data_0063A140 - b137_data_0063A1D4,
+                b137_data_0063A1B8 - b137_data_0063A140
+            );
+        } else {
+            b137_func_00474700(
+                b137_data_0063A730,
+                0,
+                0,
+                "    Total Time: %i ticks",
+                b137_data_0063A1B8 - b137_data_0063A818
+            );
+        }
+        b137_func_00474700(
+            b137_data_0063A730,
+            0,
+            0,
+            "    All heaps: %i bytes / gheap: %i bytes",
+            CTool_TotalHeapSize(),
+            b137_func_00441FE0()
+        );
+    }
+}
+
+// 0x46A510
+static void C_Compiler_Cleanup(void) {
+    b137_data_0063A1B8 = COS_GetTicks();
+    C_Compiler_Stats();
+    CParser_Cleanup();
+    CleanupPrecompiler();
+    b137_func_004F4100();
+    ObjGen_Cleanup();
+    ObjGen_CodeCleanup();
+    PointerAnalysis_Cleanup();
+    IRO_TerminateAllocators();
+    cleanupprep();
+    CBrowse_Cleanup(cparamblkptr);
+}
+
+// 0x46A560: the main file and the prefix file
+static void C_Compiler_PushMainFile(void) {
+    PrepFile* mainfile;
+
+    mainfile = preprocessor_get_mainfile();
+    if (!lexer_push_file(mainfile, 0, 1, NULL)) {
+        b137_func_00467240(0x149, mainfile->name->name);
+        longjmp(errorreturn, -1);
+    }
+    if (copts.oldprefixname[0] &&
+        !b137_func_004D58B0((const char*)copts.oldprefixname, 0, 0, 0, 0)) {
+        b137_func_00467240(0x16E, (const char*)copts.oldprefixname);
+    }
+    C_Compiler_PushPrefixText();
+}
+
+// 0x46A5D0: the alternate source, or the text the shell gave
+static void C_Compiler_PushSource(void) {
+    PrepFile* file;
+
+    if (b137_data_0063A2B0) {
+        if ((file = preprocessor_lookup_file(
+                 GetHashNameNodeExport(COS_FileGetPath(b137_data_0063A2B0)), 0, NULL, 0, 0
+             )) &&
+            lexer_push_file(file, 0, 0, NULL)) {
+            return;
+        }
+        longjmp(errorreturn, -1);
+    }
+    if ((file = preprocessor_new_string(
+             GetHashNameNodeExport(func_004393A0(&cparamblkptr->sourcefile)),
+             2,
+             *pplist.data,
+             pplist.size,
+             NULL
+         )) &&
+        lexer_push_file(file, 1, 0, NULL)) {
+        return;
+    }
+    longjmp(errorreturn, -1);
+}
+
+// 0x46A680: preprocess only
+static void C_Compiler_Preprocess(Boolean dump) {
+    if (!coptssave) {
+        coptssave = galloc(sizeof(COptsB137));
+    }
+    COPTS_SAVE();
+    coptpushs = NULL;
+    coptpush = NULL;
+    b137_data_00607498 = 0;
+    if (dump) {
+        copts.line_prepdump = 1;
+        copts.fullpath_prepdump = 1;
+        copts.space_prepdump = 1;
+        copts.pragma_prepdump = 1;
+        copts.simple_prepdump = 0;
+    }
+    C_Compiler_PushMainFile();
+    b137_func_004F3B20();
+    lexer_pop();
+}
+
+// 0x46A760: the options as they were before preprocessing
+static void C_Compiler_RestoreOptions(void) {
+    *(COptsB137*)&copts = *(COptsB137*)coptssave;
+    coptpushs = NULL;
+    coptpush = NULL;
+    b137_data_00607498 = 0;
+}
+
+// 0x46A7E0: the parse
+static void C_Compiler_Parse(Boolean preprocessed) {
+    if (b137_func_0044FC30()) {
+        return;
+    }
+    if (!coptssave) {
+        coptssave = galloc(sizeof(COptsB137));
+    }
+    COPTS_SAVE();
+    coptpushs = NULL;
+    coptpush = NULL;
+    b137_data_00607498 = 0;
+    if (preprocessed) {
+        C_Compiler_PushSource();
+    } else {
+        C_Compiler_PushMainFile();
+    }
+    cparser();
+    lexer_pop();
+}
+
+// 0x46A8C0: the preprocessed text, to the shell
+static Boolean C_Compiler_StorePreprocessed(void) {
+    COSFileRef ref;
+    void* ptr;
+    SInt32 size;
+    CWMemHandle handle;
+    int err;
+
+    cparamblkptr->object.browsedata = NULL;
+    cparamblkptr->object.objectdata = NULL;
+    if (CWUserBreak(cparamblkptr->context)) {
+        FreeGList(&pplist);
+        b137_data_0063A2B0 = NULL;
+        return 1;
+    }
+    if (!b137_data_0063A2B0) {
+        if (pplist.data) {
+            ShrinkGList(&pplist);
+            cparamblkptr->object.objectdata = COS_DetachHandle((Handle*)&pplist);
+        } else {
+            FreeGList(&pplist);
+        }
+        return 1;
+    }
+    ref = 0;
+    handle = NULL;
+    if (!(err = COS_FileOpen(b137_data_0063A2B0, &ref)) && !(err = COS_FileGetSize(ref, &size))) {
+        err = 8;
+        if (CWAllocMemHandle(cparamblkptr->context, size ? size : 1, 0, &handle) == cwNoErr &&
+            CWLockMemHandle(cparamblkptr->context, handle, 0, &ptr) == cwNoErr &&
+            !(err = COS_FileRead(ref, ptr, size))) {
+            COS_FileClose(ref);
+            cparamblkptr->object.objectdata = handle;
+            COS_FileDelete(b137_data_0063A2B0);
+            return 1;
+        }
+    }
+    CWFreeMemHandle(cparamblkptr->context, handle);
+    COS_FileClose(ref);
+    CError_SetNullErrorToken();
+    CError_Error(0x165, COS_FileGetPath(b137_data_0063A2B0), COS_GetErrorText(err));
+    return 0;
+}
+
+// 0x46AAA0
+static Boolean C_Compiler_WritePrecompiled(void) {
+    if (anyerrors) {
+        return 0;
+    }
+    CBrowse_Finish(cparamblkptr);
+    PrecompilerWrite();
+    return 1;
+}
+
+// 0x46AAD0
+static Boolean C_Compiler_WriteObject(void) {
+    if (anyerrors) {
+        return 0;
+    }
+    ObjGen_Finish();
+    CBrowse_Finish(cparamblkptr);
+    return 1;
+}
+
+// 0x46AB00: an IR object (".irobj"): set up and write the object straight away
+static Boolean C_Compiler_IRObject(void) {
+    Boolean result;
+
+    if (setjmp(errorreturn)) {
+        result = 0;
+    } else {
+        InitNameHash();
+        setupprep();
+        CParser_Setup();
+        m601_initialize();
+        b137_func_004F40F0();
+        ObjGen_Setup();
+        ObjGen_Finish();
+        result = 1;
+    }
+    ObjGen_Cleanup();
+    ObjGen_CodeCleanup();
+    cleanupprep();
+    CParser_Cleanup();
+    return result;
+}
+
+// 0x46AB60: the compiler, for one file (MWC_main)
+UInt8 b137_func_0046AB60(CompilerLinkerParamBlk* params) {
+    Boolean result;
+
+    if (!C_Compiler_Init()) {
+        return 0;
+    }
+    b137_data_0063A818 = COS_GetTicks();
+    result = 0;
+    switch (params->request) {
+        case reqCompile:
+            if (!strcmp(COS_GetFileExtension(COS_FileGetPath(&params->sourcefile)), ".irobj") ||
+                b137_func_004EF880(params->sourcetext, params->sourcetextsize)) {
+                return C_Compiler_IRObject();
+            }
+            if (!setjmp(errorreturn)) {
+                setjmp(b137_data_00630DB8);
+                if (b137_data_00646535) {
+                    result = 1;
+                } else {
+                    result = 0;
+                }
+                if (result) {
+                    preprocessing_only = 1;
+                } else {
+                    preprocessing_only = params->preprocess;
+                }
+                C_Compiler_Setup(1);
+                if (preprocessing_only) {
+                    C_Compiler_Preprocess(result);
+                    if (!anyerrors && result) {
+                        C_Compiler_Setup(0);
+                        preprocessing_only = params->preprocess;
+                        C_Compiler_RestoreOptions();
+                    }
+                }
+                if (!anyerrors && !params->preprocess) {
+                    preprocessing_only = 0;
+                    C_Compiler_Parse(result);
+                }
+                anyerrors |= b137_data_0063A120 > 0;
+                if (params->precompile == 1 && !params->preprocess) {
+                    result = C_Compiler_WritePrecompiled();
+                } else if (!params->preprocess) {
+                    result = C_Compiler_WriteObject();
+                } else {
+                    result = 1;
+                }
+            }
+            CWDisplayLines(params->context, lexer_getlines());
+            if (params->preprocess) {
+                C_Compiler_StorePreprocessed();
+            }
+            C_Compiler_Cleanup();
+            params->object.compiledlines = lexer_getlines();
+            break;
+        case -20:
+        case -17:
+        case -16:
+            if (!setjmp(errorreturn)) {
+                C_Compiler_Setup(1);
+                anyerrors |= b137_data_0063A120 > 0;
+                result = !anyerrors;
+            }
+            C_Compiler_Cleanup();
+            break;
+        case -14:
+            if (!setjmp(errorreturn)) {
+                copts.filesyminfo = 1;
+                C_Compiler_Setup(1);
+                b137_func_0044FBE0();
+                anyerrors |= b137_data_0063A120 > 0;
+                result = !anyerrors;
+            }
+            C_Compiler_Cleanup();
+            break;
+    }
+    C_Compiler_Exit();
+    return result;
+}
+#endif
+
+#if MWCC_ARM
+// ---- b137's pragmas (0x467280 .. 0x467AB8, 0x4699D0): a table of the pragmas (0x5DD656), each an
+// option (a copts byte set by on/off/reset) or a routine of its own, found by a hash of its name
+
+#define PRAGMA_LIST 0x2000 // on/off/reset/list (the cfm export pragmas)
+#define PRAGMA_IGNORED 0x4000 // known, not taken (an unknown pragma's warning)
+#define PRAGMA_NOEXPAND 0x800 // its arguments' macros are not expanded
+#define PRAGMA_NOPREPROCESS 0x400 // skipped when preprocessing only
+#define PRAGMA_GLOBALSCOPE 0x200 // only before any declaration
+#define PRAGMA_CONFIGURE 0x8000 // the machine is configured again after it
+
+typedef struct CPrepPragma {
+    const char* name;
+    SInt16 offset; // +4: its copts byte (-1 none)
+    SInt16 flags; // +6: PRAGMA_*
+    Boolean (*handler)(struct CPrepPragma* pragma); // +8: NULL: on/off/reset of the copts byte
+    void (*unkC)(void); // +0xC
+} CPrepPragma;
+
+typedef struct CPrepPragmaLink {
+    CPrepPragma* pragma;
+    struct CPrepPragmaLink* next;
+} CPrepPragmaLink;
+
+#define COPT_OFFSET(field) ((SInt16)offsetof(CompilerLinkerOptions, field))
+
+extern Boolean b137_func_00467AC0(struct CPrepPragma* pragma);
+static Boolean arm_pragma_unused(struct CPrepPragma* pragma);
+extern Boolean b137_func_00467E90(struct CPrepPragma* pragma);
+extern Boolean b137_func_00467F00(struct CPrepPragma* pragma);
+extern Boolean b137_func_00467F70(struct CPrepPragma* pragma);
+extern Boolean b137_func_00467F90(struct CPrepPragma* pragma);
+static Boolean arm_pragma_push(struct CPrepPragma* pragma);
+static Boolean arm_pragma_pop(struct CPrepPragma* pragma);
+extern Boolean b137_func_004682B0(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468310(struct CPrepPragma* pragma);
+static Boolean arm_pragma_optimization_level(struct CPrepPragma* pragma);
+static Boolean arm_pragma_ipa(struct CPrepPragma* pragma);
+static Boolean arm_pragma_options(struct CPrepPragma* pragma);
+static Boolean arm_pragma_warning(struct CPrepPragma* pragma);
+static Boolean arm_pragma_template_depth(struct CPrepPragma* pragma);
+static Boolean arm_pragma_inline_depth(struct CPrepPragma* pragma);
+static Boolean arm_pragma_inline_max_size(struct CPrepPragma* pragma);
+static Boolean arm_pragma_inline_max_total_size(struct CPrepPragma* pragma);
+static Boolean arm_pragma_inline_max_auto_size(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468410(struct CPrepPragma* pragma);
+extern Boolean b137_func_004684D0(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468590(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468650(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468690(struct CPrepPragma* pragma);
+extern Boolean b137_func_004686E0(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468B50(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468CD0(struct CPrepPragma* pragma);
+extern Boolean b137_func_00468D40(struct CPrepPragma* pragma);
+extern Boolean b137_func_004914D0(struct CPrepPragma* pragma);
+extern Boolean b137_func_00491520(struct CPrepPragma* pragma);
+extern Boolean b137_func_004B7CE0(struct CPrepPragma* pragma);
+extern Boolean b137_func_004B80F0(struct CPrepPragma* pragma);
+extern Boolean b137_func_004B8280(struct CPrepPragma* pragma);
+extern Boolean b137_func_004B8390(struct CPrepPragma* pragma);
+extern Boolean b137_func_004B84E0(struct CPrepPragma* pragma);
+extern Boolean b137_func_004B85F0(struct CPrepPragma* pragma);
+extern Boolean b137_func_004C9D00(struct CPrepPragma* pragma);
+extern Boolean b137_func_004E6440(struct CPrepPragma* pragma);
+extern Boolean b137_func_004E6470(struct CPrepPragma* pragma);
+extern Boolean b137_func_004E64D0(struct CPrepPragma* pragma);
+extern Boolean b137_func_004F01B0(struct CPrepPragma* pragma);
+extern Boolean b137_func_004F1430(struct CPrepPragma* pragma);
+extern Boolean b137_func_004F1670(struct CPrepPragma* pragma);
+extern Boolean b137_func_004F1A70(struct CPrepPragma* pragma);
+extern Boolean b137_func_004F1BD0(struct CPrepPragma* pragma);
+extern void b137_func_00467570(void);
+extern void b137_func_004675D0(void);
+extern void b137_func_004675F0(void);
+extern void b137_func_00467620(void);
+extern void b137_func_00467630(void);
+extern void b137_func_004F19F0(void);
+extern void b137_func_004F1A10(void);
+extern void b137_func_004F1CA0(void);
+
+// 0x5DD656
+static CPrepPragma cprep_pragmas[] = {
+    {"little_endian", COPT_OFFSET(littleendian), 0x4000, NULL, NULL},
+    {"longlong", COPT_OFFSET(longlong), 0x0000, NULL, NULL},
+    {"debug_listing", COPT_OFFSET(debuglisting), 0x0000, NULL, NULL},
+    {"debuglisting", COPT_OFFSET(debuglisting), 0x0000, NULL, NULL},
+    {"debugmode", -1, 0x0000, b137_func_004F1A70, NULL},
+    {"opt_usedef_mem_limit", -1, 0x0000, b137_func_004F1BD0, b137_func_004F1CA0},
+    {"opt_defuse_mem_limit", -1, 0x0000, b137_func_004F1BD0, b137_func_004F1CA0},
+    {"codegen_statistics", -1, 0x0000, b137_func_004F1430, b137_func_004F19F0},
+    {"instruction_statistics", -1, 0x0000, b137_func_004F1670, b137_func_004F1A10},
+    {"interworking", COPT_OFFSET(interworking), 0x0000, NULL, NULL},
+    {"PIC", COPT_OFFSET(PIC), 0x0000, NULL, NULL},
+    {"PID", COPT_OFFSET(PID), 0x0000, NULL, NULL},
+    {"ASHLA", COPT_OFFSET(ASHLA), 0x0000, NULL, NULL},
+    {"dead_stripping", COPT_OFFSET(dead_stripping), 0x0000, NULL, NULL},
+    {"debuglisting", COPT_OFFSET(unk022), 0x0000, NULL, NULL},
+    {"thumb", COPT_OFFSET(thumb), 0x0000, NULL, NULL},
+    {"profile", COPT_OFFSET(profile), 0x0000, NULL, NULL},
+    {"stack_alloc_vla", COPT_OFFSET(stack_alloc_vla), 0x0000, NULL, NULL},
+    {"define_section", -1, 0x0000, b137_func_004B7CE0, NULL},
+    {"section", -1, 0x0000, b137_func_004B80F0, NULL},
+    {"avoid_byte", -1, 0x0000, b137_func_004B8280, NULL},
+    {"allow_byte", -1, 0x0000, b137_func_004B8390, NULL},
+    {"warn_byte", -1, 0x0000, b137_func_004B84E0, NULL},
+    {"generic_symbol_names", -1, 0x0000, b137_func_004B85F0, NULL},
+    {"big_switch", COPT_OFFSET(big_switch), 0x0000, NULL, NULL},
+    {"pace_native_object", COPT_OFFSET(pace_native_object), 0x0000, NULL, NULL},
+    {"armlet_callback", COPT_OFFSET(armlet_callback), 0x0000, NULL, NULL},
+    {"pace_native_callback", COPT_OFFSET(armlet_callback), 0x0000, NULL, NULL},
+    {"keepcomments", COPT_OFFSET(keepcomments), 0x0000, NULL, NULL},
+    {"trigraphs", COPT_OFFSET(trigraphs), 0x8000, NULL, NULL},
+    {"multibyteaware", COPT_OFFSET(multibyteaware), 0x8000, NULL, NULL},
+    {"dollar_identifiers", COPT_OFFSET(dollar_identifiers), 0x8000, NULL, NULL},
+    {"srcrelincludes", COPT_OFFSET(srcrelincludes), 0x0000, NULL, NULL},
+    {"flat_include", COPT_OFFSET(flat_include), 0x0000, NULL, NULL},
+    {"syspath_once", COPT_OFFSET(syspath_once), 0x0000, NULL, NULL},
+    {"always_import", COPT_OFFSET(always_import), 0x0000, NULL, NULL},
+    {"warn_filenamecaps", COPT_OFFSET(warn_filenamecaps), 0x0000, NULL, NULL},
+    {"warn_filenamecaps_system", COPT_OFFSET(warn_filenamecaps_system), 0x0000, NULL, NULL},
+    {"fullpath_file", COPT_OFFSET(fullpath_file), 0x0000, NULL, NULL},
+    {"simple_prepdump", COPT_OFFSET(simple_prepdump), 0x0000, NULL, NULL},
+    {"line_prepdump", COPT_OFFSET(line_prepdump), 0x0000, NULL, NULL},
+    {"fullpath_prepdump", COPT_OFFSET(fullpath_prepdump), 0x0000, NULL, NULL},
+    {"space_prepdump", COPT_OFFSET(space_prepdump), 0x0000, NULL, NULL},
+    {"macro_prepdump", COPT_OFFSET(macro_prepdump), 0x0000, NULL, NULL},
+    {"longlong_prepeval", COPT_OFFSET(longlong_prepeval), 0x0000, NULL, NULL},
+    {"asmsemicolcomment", COPT_OFFSET(asmsemicolcomment), 0x0000, NULL, NULL},
+    {"asmpoundcomment", COPT_OFFSET(asmpoundcomment), 0x0000, NULL, NULL},
+    {"warn_undefmacro", COPT_OFFSET(warn_undefmacro), 0x0000, NULL, NULL},
+    {"multibyteaware_preserve_literals",
+     COPT_OFFSET(multibyteaware_preserve_literals),
+     0x0000,
+     NULL,
+     NULL},
+    {"msg_show_lineref", COPT_OFFSET(msg_show_lineref), 0x0000, NULL, NULL},
+    {"msg_show_realref", COPT_OFFSET(msg_show_realref), 0x0000, NULL, NULL},
+    {"pragma_prepdump", COPT_OFFSET(pragma_prepdump), 0x0000, NULL, NULL},
+    {"warn_illtokenpasting", COPT_OFFSET(warn_illtokenpasting), 0x0000, NULL, NULL},
+    {"new_textloading", COPT_OFFSET(new_textloading), 0x1000, NULL, NULL},
+    {"filestack_show_fullpath", COPT_OFFSET(filestack_show_fullpath), 0x0000, NULL, NULL},
+    {"allow_macro_redefs", COPT_OFFSET(allow_macro_redefs), 0x0000, NULL, NULL},
+    {"asm_accept_unterm_quote", COPT_OFFSET(asm_accept_unterm_quote), 0x0000, NULL, NULL},
+    {"showmessagenumber", COPT_OFFSET(showmessagenumber), 0x0000, NULL, NULL},
+    {"warning_errors", COPT_OFFSET(warningerrors), 0x0000, NULL, NULL},
+    {"maxerrorcount", -1, 0x0000, b137_func_00468B50, NULL},
+    {"suppress_warnings", COPT_OFFSET(supress_warnings), 0x0000, NULL, NULL},
+    {"cplusplus", COPT_OFFSET(cplusplus), 0x0000, NULL, NULL},
+    {"ecplusplus", COPT_OFFSET(ecplusplus), 0x0000, NULL, NULL},
+    {"ARM_scoping", COPT_OFFSET(ARMscoping), 0x0000, NULL, NULL},
+    {"require_prototypes", COPT_OFFSET(checkprotos), 0x0000, NULL, NULL},
+    {"error_on_missingprotos", COPT_OFFSET(error_on_missingprotos), 0x0000, NULL, NULL},
+    {"only_std_keywords", COPT_OFFSET(onlystdkeywords), 0x0000, NULL, NULL},
+    {"enumsalwaysint", COPT_OFFSET(enumsalwaysint), 0x0000, NULL, NULL},
+    {"ANSI_strict", COPT_OFFSET(ANSIstrict), 0x0000, NULL, NULL},
+    {"mpwc_relax", COPT_OFFSET(mpwc_relax), 0x0000, NULL, NULL},
+    {"mpwc_newline", COPT_OFFSET(mpwc_newline), 0x0000, NULL, NULL},
+    {"ignore_oldstyle", COPT_OFFSET(ignore_oldstyle), 0x0000, NULL, NULL},
+    {"cpp_extensions", COPT_OFFSET(cpp_extensions), 0x0000, NULL, NULL},
+    {"pointercast_lvalue", COPT_OFFSET(pointercast_lvalue), 0x1000, NULL, NULL},
+    {"RTTI", COPT_OFFSET(RTTI), 0x0000, NULL, NULL},
+    {"delete_exception", COPT_OFFSET(delete_exception), 0x0000, NULL, NULL},
+    {"oldalignment", COPT_OFFSET(oldalignment), 0x1000, NULL, NULL},
+    {"unsigned_char", COPT_OFFSET(unsigned_char), 0x0000, NULL, NULL},
+    {"auto_inline", COPT_OFFSET(auto_inline), 0x0000, NULL, NULL},
+    {"inline_bottom_up", COPT_OFFSET(inline_bottom_up), 0x0000, NULL, NULL},
+    {"inline_bottom_up_once", COPT_OFFSET(inline_bottom_up_once), 0x0000, NULL, NULL},
+    {"defer_codegen", COPT_OFFSET(defer_codegen), 0x0000, NULL, NULL},
+    {"bool", COPT_OFFSET(booltruefalse), 0x0000, NULL, b137_func_004675F0},
+    {"_Bool", COPT_OFFSET(booltruefalse), 0x1000, NULL, b137_func_004675F0},
+    {"longlong_enums", COPT_OFFSET(longlong_enums), 0x0000, NULL, NULL},
+    {"simple_class_byval", COPT_OFFSET(simple_class_byval), 0x1000, NULL, NULL},
+    {"wchar_type", COPT_OFFSET(wchar_type), 0x0000, NULL, NULL},
+    {"vbase_ctor_offset", COPT_OFFSET(vbase_ctor_offset), 0x1000, NULL, NULL},
+    {"def_inherited", COPT_OFFSET(def_inherited), 0x0000, NULL, NULL},
+    {"template_patch", COPT_OFFSET(template_patch), 0x1000, NULL, NULL},
+    {"faster_pch_gen", COPT_OFFSET(faster_pch_gen), 0x0000, NULL, NULL},
+    {"array_new_delete", COPT_OFFSET(array_new_delete), 0x0000, NULL, NULL},
+    {"arg_dep_lookup", COPT_OFFSET(arg_dep_lookup), 0x0000, NULL, NULL},
+    {"suppress_init_code", COPT_OFFSET(suppress_init_code), 0x0000, NULL, NULL},
+    {"reverse_bitfields", COPT_OFFSET(reverse_bitfields), 0x0000, NULL, NULL},
+    {"c9x", COPT_OFFSET(c9x), 0x0000, NULL, NULL},
+    {"c99", COPT_OFFSET(c9x), 0x0000, NULL, NULL},
+    {"c9x_alias_by_type", COPT_OFFSET(c9x_alias_by_type), 0x0000, NULL, NULL},
+    {"float_constants", COPT_OFFSET(float_constants), 0x0000, NULL, NULL},
+    {"no_static_dtors", COPT_OFFSET(no_static_dtors), 0x0000, NULL, NULL},
+    {"const_strings", COPT_OFFSET(const_strings), 0x0000, NULL, NULL},
+    {"dumpir", COPT_OFFSET(dumpir), 0x1000, NULL, NULL},
+    {"dumpfsir", COPT_OFFSET(dumpfsir), 0x1000, NULL, NULL},
+    {"dumpfsalias", COPT_OFFSET(dumpfsalias), 0x1000, NULL, NULL},
+    {"dumpir_postiro", COPT_OFFSET(dumpir_postiro), 0x1000, NULL, NULL},
+    {"dump_file", COPT_OFFSET(dump_file), 0x1000, NULL, NULL},
+    {"dump_files", COPT_OFFSET(dump_files), 0x1000, NULL, NULL},
+    {"dump_source", COPT_OFFSET(dump_source), 0x1000, NULL, NULL},
+    {"dump_options", COPT_OFFSET(dump_options), 0x1000, NULL, NULL},
+    {"experimental", COPT_OFFSET(experimental), 0x1000, NULL, NULL},
+    {"late_fixes", COPT_OFFSET(late_fixes), 0x1000, NULL, NULL},
+    {"gcc_extensions", COPT_OFFSET(gcc_extensions), 0x0000, NULL, NULL},
+    {"stdc_fp_contract", COPT_OFFSET(stdc_fp_contract), 0x1000, NULL, NULL},
+    {"stdc_fenv_access", COPT_OFFSET(stdc_fenv_access), 0x1000, NULL, NULL},
+    {"stdc_cx_limitedr", COPT_OFFSET(stdc_cx_limitedr), 0x1000, NULL, NULL},
+    {"always_fold_floats", COPT_OFFSET(always_fold_floats), 0x0000, NULL, NULL},
+    {"optEH", COPT_OFFSET(optEH), 0x0000, NULL, NULL},
+    {"optEHC", COPT_OFFSET(optEHC), 0x0000, NULL, NULL},
+    {"new_mangler", COPT_OFFSET(new_mangler), 0x0000, NULL, NULL},
+    {"parse_func_templ", COPT_OFFSET(parse_func_templ), 0x0000, NULL, NULL},
+    {"parse_mfunc_templ", COPT_OFFSET(parse_mfunc_templ), 0x0000, NULL, NULL},
+    {"old_depfunc_lookup", COPT_OFFSET(old_depfunc_lookup), 0x1000, NULL, NULL},
+    {"show_error_filestack", COPT_OFFSET(show_error_filestack), 0x0000, NULL, NULL},
+    {"defer_defarg_parsing", COPT_OFFSET(defer_defarg_parsing), 0x0000, NULL, NULL},
+    {"reg_class_allocs", COPT_OFFSET(reg_class_allocs), 0x1000, NULL, NULL},
+    {"new_calldeduction", COPT_OFFSET(new_calldeduction), 0x1000, NULL, NULL},
+    {"opt_classresults", COPT_OFFSET(opt_classresults), 0x0000, NULL, NULL},
+    {"use_simple_stdpnew", COPT_OFFSET(use_simple_stdpnew), 0x0000, NULL, NULL},
+    {"ushort_wchar_t", -1, 0x0000, NULL, b137_func_00467620},
+    {"uchar_bool", -1, 0x0000, NULL, b137_func_00467630},
+    {"no_conststringconv", COPT_OFFSET(no_conststringconv), 0x0000, NULL, NULL},
+    {"store_object_files", COPT_OFFSET(store_object_files), 0x0000, NULL, NULL},
+    {"min_enum_size", -1, 0x0000, b137_func_00468CD0, NULL},
+    {"rvalue_refs", COPT_OFFSET(rvalue_refs), 0x1000, NULL, NULL},
+    {"old_tail_padding", COPT_OFFSET(old_tail_padding), 0x0000, NULL, NULL},
+    {"old_pods", COPT_OFFSET(old_pods), 0x0000, NULL, NULL},
+    {"cobj_extensions", COPT_OFFSET(cobj_extensions), 0x0000, NULL, NULL},
+    {"reject_floats", COPT_OFFSET(reject_floats), 0x0000, NULL, NULL},
+    {"ipa", -1, 0x1000, arm_pragma_ipa, NULL},
+    {"microsoft_exceptions", COPT_OFFSET(microsoft_EH), 0x8000, NULL, NULL},
+    {"microsoft_RTTI", COPT_OFFSET(microsoft_EH), 0x9000, NULL, NULL},
+    {"emit_templ_stack", COPT_OFFSET(emit_templ_stack), 0x0000, NULL, NULL},
+    {"continue_on_error", COPT_OFFSET(continue_on_error), 0x1000, NULL, NULL},
+    {"access_errors", COPT_OFFSET(access_errors), 0x0000, NULL, NULL},
+    {"extended_errorcheck", COPT_OFFSET(pedantic), 0x0000, NULL, NULL},
+    {"check_header_flags", COPT_OFFSET(checkprecompflags), 0x0000, NULL, NULL},
+    {"warn_illpragma", COPT_OFFSET(warn_illpragma), 0x0000, NULL, NULL},
+    {"warn_emptydecl", COPT_OFFSET(warn_emptydecl), 0x0000, NULL, NULL},
+    {"warn_possunwant", COPT_OFFSET(warn_possunwant), 0x0000, NULL, NULL},
+    {"warn_unusedvar", COPT_OFFSET(warn_unusedvar), 0x0000, NULL, NULL},
+    {"warn_unusedarg", COPT_OFFSET(warn_unusedarg), 0x0000, NULL, NULL},
+    {"warn_extracomma", COPT_OFFSET(warn_extracomma), 0x0000, NULL, NULL},
+    {"warn_hidevirtual", COPT_OFFSET(warn_hidevirtual), 0x0000, NULL, NULL},
+    {"warn_largeargs", COPT_OFFSET(warn_largeargs), 0x0000, NULL, NULL},
+    {"warn_implicitconv", COPT_OFFSET(warn_implicitconv), 0x0000, NULL, NULL},
+    {"warn_impl_i2f_conv", COPT_OFFSET(warn_impl_i2f_conv), 0x0000, NULL, NULL},
+    {"warn_impl_f2i_conv", COPT_OFFSET(warn_impl_f2i_conv), 0x0000, NULL, NULL},
+    {"warn_impl_s2u_conv", COPT_OFFSET(warn_impl_s2u_conv), 0x0000, NULL, NULL},
+    {"relax_i2i_conv", COPT_OFFSET(relax_i2i_conv), 0x0000, NULL, NULL},
+    {"warn_notinlined", COPT_OFFSET(warn_notinlined), 0x0000, NULL, NULL},
+    {"warn_structclass", COPT_OFFSET(warn_structclass), 0x0000, NULL, NULL},
+    {"warn_padding", COPT_OFFSET(warn_padding), 0x0000, NULL, NULL},
+    {"warn_no_side_effect", COPT_OFFSET(warn_no_side_effect), 0x0000, NULL, NULL},
+    {"warn_resultnotused", COPT_OFFSET(warn_resultnotused), 0x0000, NULL, NULL},
+    {"warn_ptr_int_conv", COPT_OFFSET(warn_ptr_int_conv), 0x0000, NULL, NULL},
+    {"warn_no_typename", COPT_OFFSET(warn_no_typename), 0x0000, NULL, NULL},
+    {"warn_no_explicit_virtual", COPT_OFFSET(warn_no_explicit_virtual), 0x0000, NULL, NULL},
+    {"warn_uninitializedvar", COPT_OFFSET(warn_uninitializedvar), 0x0000, NULL, NULL},
+    {"warn_possiblyuninitializedvar",
+     COPT_OFFSET(warn_possiblyuninitializedvar),
+     0x0000,
+     NULL,
+     NULL},
+    {"warn_illunionmembers", COPT_OFFSET(warn_illunionmembers), 0x0000, NULL, NULL},
+    {"warn_hiddenlocals", COPT_OFFSET(warn_hiddenlocals), 0x0000, NULL, NULL},
+    {"warn_missingreturn", COPT_OFFSET(warn_missingreturn), 0x0000, NULL, NULL},
+    {"warn_any_ptr_int_conv", COPT_OFFSET(warn_any_ptr_int_conv), 0x0000, NULL, NULL},
+    {"warn_imm_to_ptr_conv", COPT_OFFSET(warn_imm_to_ptr_conv), 0x0000, NULL, NULL},
+    {"warn_nonpod_vararg", COPT_OFFSET(warn_nonpod_vararg), 0x1000, NULL, NULL},
+    {"warn_missing_enum_case", COPT_OFFSET(warn_missing_enum_case), 0x0000, NULL, NULL},
+    {"align_array_members", COPT_OFFSET(alignarraymembers), 0x0000, NULL, NULL},
+    {"dont_reuse_strings", COPT_OFFSET(dont_reuse_strings), 0x0000, NULL, NULL},
+    {"pool_strings", COPT_OFFSET(poolstrings), 0x0000, NULL, NULL},
+    {"explicit_zero_data", COPT_OFFSET(explicit_zero_data), 0x0000, NULL, NULL},
+    {"readonly_strings", COPT_OFFSET(readonly_strings), 0x0000, NULL, NULL},
+    {"thread_safe_init", COPT_OFFSET(thread_safe_init), 0x0000, NULL, NULL},
+    {"old_class_export", COPT_OFFSET(old_class_export), 0x0000, NULL, NULL},
+    {"opt_common_subs", COPT_OFFSET(commonsubs), 0x0000, NULL, NULL},
+    {"opt_loop_invariants", COPT_OFFSET(loopinvariants), 0x0000, NULL, NULL},
+    {"opt_propagation", COPT_OFFSET(propagation), 0x0000, NULL, NULL},
+    {"opt_unroll_loops", COPT_OFFSET(unrolling), 0x0000, NULL, NULL},
+    {"opt_lifetimes", COPT_OFFSET(lifetimes), 0x0000, NULL, NULL},
+    {"opt_strength_reduction", COPT_OFFSET(strengthreduction), 0x0000, NULL, NULL},
+    {"opt_strength_reduction_strict", COPT_OFFSET(strengthreductionstrict), 0x0000, NULL, NULL},
+    {"opt_dead_code", COPT_OFFSET(deadcode), 0x0000, NULL, NULL},
+    {"opt_dead_assignments", COPT_OFFSET(deadstore), 0x0000, NULL, NULL},
+    {"opt_vectorize_loops", COPT_OFFSET(vectorizeloops), 0x0000, NULL, NULL},
+    {"opt_pointer_analysis", COPT_OFFSET(opt_pointer_analysis), 0x1000, NULL, NULL},
+    {"opt_scalarize", COPT_OFFSET(opt_scalarize), 0x1000, NULL, NULL},
+    {"opt_prelinearize", COPT_OFFSET(opt_prelinearize), 0x1000, NULL, NULL},
+    {"opt_treetransformation", COPT_OFFSET(opt_treetransformation), 0x1000, NULL, NULL},
+    {"opt_arithtransformation", COPT_OFFSET(opt_arithtransformation), 0x1000, NULL, NULL},
+    {"opt_rebuildconditionals", COPT_OFFSET(opt_rebuildconditionals), 0x1000, NULL, NULL},
+    {"opt_rebuildlogicals", COPT_OFFSET(opt_rebuildlogicals), 0x1000, NULL, NULL},
+    {"opt_generateconditionalassignments",
+     COPT_OFFSET(opt_generateconditionalassignments),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_removeemptyloops", COPT_OFFSET(opt_removeemptyloops), 0x1000, NULL, NULL},
+    {"opt_alwaysdumpopts", COPT_OFFSET(opt_alwaysdumpopts), 0x1000, NULL, NULL},
+    {"opt_rotateloops", COPT_OFFSET(opt_rotateloops), 0x1000, NULL, NULL},
+    {"opt_optimizenonregaccess", COPT_OFFSET(opt_optimizenonregaccess), 0x1000, NULL, NULL},
+    {"opt_movepostops", COPT_OFFSET(opt_movepostops), 0x1000, NULL, NULL},
+    {"opt_findoptimalunrollfactor", COPT_OFFSET(opt_findoptimalunrollfactor), 0x1000, NULL, NULL},
+    {"opt_findoptimalvectorunrollfactor",
+     COPT_OFFSET(opt_findoptimalvectorunrollfactor),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_unrollpostloop", COPT_OFFSET(opt_unrollpostloop), 0x1000, NULL, NULL},
+    {"opt_unrollvectorpostloop", COPT_OFFSET(opt_unrollvectorpostloop), 0x1000, NULL, NULL},
+    {"opt_createvectortemps", COPT_OFFSET(opt_createvectortemps), 0x1000, NULL, NULL},
+    {"opt_unpromotetypes", COPT_OFFSET(opt_unpromotetypes), 0x1000, NULL, NULL},
+    {"opt_dumptypes", COPT_OFFSET(opt_dumptypes), 0x1000, NULL, NULL},
+    {"opt_scalarizebitfields", COPT_OFFSET(opt_scalarizebitfields), 0x1000, NULL, NULL},
+    {"opt_propagatemultiplydivideassignments",
+     COPT_OFFSET(opt_propagatemultiplydivideassignments),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_moveinvariantsinaddressexpr",
+     COPT_OFFSET(opt_moveinvariantsinaddressexpr),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_convertfpconsts", COPT_OFFSET(opt_convertfpconsts), 0x1000, NULL, NULL},
+    {"opt_transformcounterloops", COPT_OFFSET(opt_transformcounterloops), 0x1000, NULL, NULL},
+    {"opt_markcounterloops", COPT_OFFSET(opt_markcounterloops), 0x1000, NULL, NULL},
+    {"opt_markvariablecounterloops", COPT_OFFSET(opt_markvariablecounterloops), 0x1000, NULL, NULL},
+    {"opt_pulloutconstants", COPT_OFFSET(opt_pulloutconstants), 0x1000, NULL, NULL},
+    {"opt_defineargorder", COPT_OFFSET(opt_defineargorder), 0x1000, NULL, NULL},
+    {"opt_useexpressioncostswhenlinearizingassignments",
+     COPT_OFFSET(opt_useexpressioncostswhenlinearizingassignments),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_intelcompareoplinearizationhack",
+     COPT_OFFSET(opt_intelcompareoplinearizationhack),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_rearrangemultiplesubscripts",
+     COPT_OFFSET(opt_rearrangemultiplesubscripts),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_returnloopdepthinstatementvalue",
+     COPT_OFFSET(opt_returnloopdepthinstatementvalue),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_marknonregtemps", COPT_OFFSET(opt_marknonregtemps), 0x1000, NULL, NULL},
+    {"opt_addgotounrolledlooptest", COPT_OFFSET(opt_addgotounrolledlooptest), 0x1000, NULL, NULL},
+    {"opt_addtogetherconstantpartsoftreeexpressions",
+     COPT_OFFSET(opt_addtogetherconstantpartsoftreeexpressions),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_propagateequivalentscalartypes",
+     COPT_OFFSET(opt_propagateequivalentscalartypes),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_unpromoteenumtointconversions",
+     COPT_OFFSET(opt_unpromoteenumtointconversions),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_unpromotemultipliestochartype",
+     COPT_OFFSET(opt_unpromotemultipliestochartype),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_dospecialmultiplyunpromotion",
+     COPT_OFFSET(opt_dospecialmultiplyunpromotion),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_docrossconversionofinductionreference",
+     COPT_OFFSET(opt_docrossconversionofinductionreference),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_intrinsicfunctioncallscanhavesideeffects",
+     COPT_OFFSET(opt_intrinsicfunctioncallscanhavesideeffects),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_collapselogicalselectionintobittest",
+     COPT_OFFSET(opt_collapselogicalselectionintobittest),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_collapselogicalselectionintobittest_uselonglong",
+     COPT_OFFSET(opt_collapselogicalselectionintobittest_uselonglong),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_reverseloops", COPT_OFFSET(opt_reverseloops), 0x1000, NULL, NULL},
+    {"opt_foldconstants", COPT_OFFSET(opt_foldconstants), 0x1000, NULL, NULL},
+    {"opt_optimizecontrolflow", COPT_OFFSET(opt_optimizecontrolflow), 0x1000, NULL, NULL},
+    {"opt_serializeassignments", COPT_OFFSET(opt_serializeassignments), 0x1000, NULL, NULL},
+    {"opt_branchlessexpensivethandiv",
+     COPT_OFFSET(opt_branchlessexpensivethandiv),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_repositioncode", COPT_OFFSET(opt_repositioncode), 0x1000, NULL, NULL},
+    {"opt_decomposeaggregates", COPT_OFFSET(opt_decomposeaggregates), 0x1000, NULL, NULL},
+    {"opt_recomposeaggregates", COPT_OFFSET(opt_recomposeaggregates), 0x1000, NULL, NULL},
+    {"opt_scalarizeliveranges", COPT_OFFSET(opt_scalarizeliveranges), 0x1000, NULL, NULL},
+    {"opt_obeyfunceffects", COPT_OFFSET(opt_obeyfunceffects), 0x1000, NULL, NULL},
+    {"inlineforsize", COPT_OFFSET(inlineforsize), 0x1000, NULL, NULL},
+    {"inline_optimization_max_size", -1, 0x1000, b137_func_00467E90, NULL},
+    {"inline_const_arg_analysis_max", -1, 0x1000, b137_func_00467F00, NULL},
+    {"loopinvariantmax", -1, 0x1000, b137_func_00467F70, NULL},
+    {"opt_econdsfromarithmeticexpressions",
+     COPT_OFFSET(opt_econdsfromarithmeticexpressions),
+     0x1000,
+     NULL,
+     NULL},
+    {"opt_altransformlandtoand", COPT_OFFSET(opt_altransformlandtoand), 0x1000, NULL, NULL},
+    {"opt_removetailrecursions", COPT_OFFSET(opt_removetailrecursions), 0x1000, NULL, NULL},
+    {"exceptions", COPT_OFFSET(exceptions), 0x0000, NULL, NULL},
+    {"dont_inline", COPT_OFFSET(dontinline), 0x0000, NULL, NULL},
+    {"always_inline", COPT_OFFSET(alwaysinline), 0x0000, NULL, NULL},
+    {"optimize_for_size", COPT_OFFSET(optimizesize), 0x0000, NULL, NULL},
+    {"peephole", COPT_OFFSET(peephole), 0x0000, NULL, NULL},
+    {"global_optimizer", COPT_OFFSET(globaloptimizer), 0x0000, NULL, NULL},
+    {"side_effects", COPT_OFFSET(sideeffects), 0x0000, NULL, NULL},
+    {"internal", COPT_OFFSET(cfm_internal), 0x2000, NULL, NULL},
+    {"import", COPT_OFFSET(cfm_import), 0x2000, NULL, NULL},
+    {"export", COPT_OFFSET(cfm_export), 0x2000, NULL, NULL},
+    {"lib_export", COPT_OFFSET(cfm_lib_export), 0x2000, NULL, NULL},
+    {"nosyminline", COPT_OFFSET(nosyminline), 0x0000, NULL, NULL},
+    {"force_active", COPT_OFFSET(force_active), 0x0000, NULL, NULL},
+    {"block_assign", COPT_OFFSET(block_assign), 0x1000, NULL, NULL},
+    {"force_func_export", COPT_OFFSET(force_func_export), 0x0000, NULL, NULL},
+    {"inlineintrinsics", COPT_OFFSET(inlineintrinsics), 0x0000, NULL, NULL},
+    {"strictheaderchecking", COPT_OFFSET(strictheaderchecking), 0x0000, NULL, NULL},
+    {"sym", COPT_OFFSET(filesyminfo), 0x0000, NULL, NULL},
+    {"symstringtypes", COPT_OFFSET(symstringtypes), 0x1000, NULL, NULL},
+    {"debuginline", COPT_OFFSET(debuginline), 0x0000, NULL, NULL},
+    {"compilestats", COPT_OFFSET(compilestats), 0x1000, NULL, NULL},
+    {"preprocess_for_compile", -1, 0x0000, b137_func_00468D40, NULL},
+    {"optimization_level",
+     COPT_OFFSET(optimization_level),
+     0x0000,
+     arm_pragma_optimization_level,
+     NULL},
+    {"unused", -1, 0x0400, arm_pragma_unused, NULL},
+    {"template_depth", -1, 0x0000, arm_pragma_template_depth, NULL},
+    {"inline_depth", -1, 0x0000, arm_pragma_inline_depth, NULL},
+    {"inline_max_size", -1, 0x0000, arm_pragma_inline_max_size, NULL},
+    {"inline_max_total_size", -1, 0x0000, arm_pragma_inline_max_total_size, NULL},
+    {"inline_max_auto_size", -1, 0x0000, arm_pragma_inline_max_auto_size, NULL},
+    {"opt_pointer_analysis_mode", -1, 0x1400, b137_func_004C9D00, NULL},
+    {"errno_name", -1, 0x0000, b137_func_004F01B0, NULL},
+    {"options", -1, 0x0000, arm_pragma_options, NULL},
+    {"segment", -1, 0x0000, b137_func_00467F90, NULL},
+    {"push", -1, 0x0000, arm_pragma_push, NULL},
+    {"pop", -1, 0x0000, arm_pragma_pop, NULL},
+    {"parameter", -1, 0x0000, b137_func_00468310, NULL},
+    {"overload", -1, 0x1400, b137_func_004682B0, NULL},
+    {"precompile_target", -1, 0x0000, b137_func_00467AC0, NULL},
+    {"opt_full_unroll_limit", -1, 0x1000, b137_func_00468590, NULL},
+    {"opt_unroll_count", -1, 0x1000, b137_func_00468410, NULL},
+    {"opt_unroll_instr_count", -1, 0x1000, b137_func_004684D0, NULL},
+    {"exception_terminate", -1, 0x0400, b137_func_004E6440, NULL},
+    {"exception_arrayinit", -1, 0x0400, b137_func_004E64D0, NULL},
+    {"exception_magic", -1, 0x0400, b137_func_004E6470, NULL},
+    {"BeginErrorCheck", -1, 0x0000, b137_func_00468650, NULL},
+    {"EndErrorCheck", -1, 0x0000, b137_func_00468690, NULL},
+    {"STDC", -1, 0x0000, b137_func_004686E0, NULL},
+    {"implements_std_header", -1, 0x1000, b137_func_004914D0, NULL},
+    {"debug_stdlibfuncchecking", -1, 0x1000, b137_func_00491520, NULL},
+    {"warning", -1, 0x0000, arm_pragma_warning, NULL},
+    {"structalignment", COPT_OFFSET(unk1E3), 0x0000, NULL, NULL},
+    {"precompile", -1, 0x0000, NULL, b137_func_00467570},
+    {"preprocess", -1, 0x0000, NULL, b137_func_004675D0},
+    {NULL, 0, 0, NULL, NULL}
+};
+
+#define PRAGMA_HASH 97
+static CPrepPragmaLink* cprep_pragmahash[PRAGMA_HASH]; // 0x607314
+
+// 0x467480: the pragmas hashed (each chain in the table's order)
+void CPrep_InitPragmas(void) {
+    CPrepPragma* p;
+    CPrepPragmaLink* link;
+    short h;
+
+    memset(cprep_pragmahash, 0, sizeof(cprep_pragmahash));
+    for (p = cprep_pragmas; p->name; p++) {}
+    for (p--; p >= cprep_pragmas; p--) {
+        h = CHash(p->name) % PRAGMA_HASH;
+        link = malloc(sizeof(CPrepPragmaLink));
+        link->pragma = p;
+        link->next = cprep_pragmahash[h];
+        cprep_pragmahash[h] = link;
+    }
+}
+
+// 0x467510
+static CPrepPragma* CPrep_FindPragma(const char* name) {
+    CPrepPragmaLink* link;
+    short h;
+
+    h = CHash(name) % PRAGMA_HASH;
+    for (link = cprep_pragmahash[h]; link; link = link->next) {
+        if (!strcmp(name, link->pragma->name)) {
+            return link->pragma;
+        }
+    }
+    return NULL;
+}
+
+extern short lexer_peek_next(void* stop, PrepToken* tok, Boolean atstop, Boolean skipeol);
+extern char* BackEnd_GetSpecialMacroText(CompilerLinkerParamBlk* params, PrepMacro* macro);
+extern UInt8 b137_data_0064669E; // CPrepLexer.c: no warnings for undefined names (#if)
+extern Boolean lexer_expect_next(PrepToken* tok, short type, short code);
+extern Boolean CodeGen_HasIntrinsic(const char* name);
+extern void b137_func_004D5310(void* ref, int code, ...);
+extern void lexer_skip_line(void);
+
+// 0x469040: _Pragma("text"): the text, its \" and \\ unescaped, is read next as a #pragma line
+static char* CPrep_PragmaOperator(void) {
+    PrepToken tok;
+    char* text;
+    char* p;
+    const char* s;
+    SInt32 length;
+
+    if (lexer_peek_next(NULL, &tok, FALSE, TRUE) != '(') {
+        return "_Pragma";
+    }
+    if (!lexer_expect_next(&tok, '(', 0xF)) {
+        return "";
+    }
+    switch (lexer_next(&tok)) {
+        case PREPTK_STRING:
+        case PREPTK_STRING16:
+        case PREPTK_STRING32:
+            break;
+        default:
+            if (tok.type == PREPTK_EOL) {
+                b137_func_004D5310(&tok, 0xD);
+            } else {
+                b137_func_004D5310(&tok, 0x14F);
+                lexer_skip_line();
+            }
+            return "";
+    }
+    text = galloc(tok.length + 13);
+    strcpy(text, "\n#pragma ");
+    p = text + 9;
+    for (s = tok.text; s < tok.text + tok.length; s++) {
+        if (s[0] == '\\' && (s[1] == '"' || s[1] == '\\')) {
+            s++;
+        }
+        *p++ = *s;
+    }
+    p[0] = '\n';
+    p[1] = 0;
+    length = p + 1 - text;
+    if (!lexer_expect_next(&tok, ')', 0x10)) {
+        return "";
+    }
+    lexer_push_string("(_Pragma)", text, length, PREPENC_PLAIN, &tok.pos, TRUE, FALSE, NULL);
+    return "";
+}
+
+// (name): the name, read with no macros expanded (NULL: "" is the macro's text)
+static HashNameNode* CPrep_SpecialMacroName(void) {
+    PrepToken tok;
+    HashNameNode* name;
+
+    if (!lexer_expect_next(&tok, '(', 0xF)) {
+        return NULL;
+    }
+    lexer_macro_expansion_lock();
+    if (!lexer_expect_next(&tok, PREPTK_IDENTIFIER, 8)) {
+        lexer_macro_expansion_unlock();
+        return NULL;
+    }
+    lexer_macro_expansion_unlock();
+    name = GetHashNameNode(tok.text);
+    if (!lexer_expect_next(&tok, ')', 0x10)) {
+        return NULL;
+    }
+    return name;
+}
+
+// 0x469210: __has_intrinsic(name): 1 for the front end's intrinsics (and the back end's)
+static char* CPrep_HasIntrinsic(void) {
+    static const char* const names[] = {
+        "__builtin_align",
+        "__builtin_type",
+        "__builtin_ntype",
+        "__builtin_vargtype",
+        "__builtin_classify_type",
+        "__builtin_trivial_members",
+        "__builtin_constant_p",
+        "__builtin_isintconst",
+        "__builtin_expect",
+        "__builtin_is_pod",
+        "__builtin_is_polymorphic",
+        "__builtin_is_abstract",
+        "__builtin_has_nothrow_default_constructor",
+        "__builtin_has_nothrow_copy",
+        "__builtin_has_nothrow_assign",
+        "__builtin_has_nothrow_destructor",
+        "__builtin_has_virtual_destructor",
+        "__builtin_passbyaddress",
+        "__builtin_addressof",
+        "__noop",
+        "__offsetof",
+    };
+    PrepToken tok;
+    HashNameNode* name;
+    int i;
+
+    if (lexer_peek_next(NULL, &tok, FALSE, TRUE) != '(') {
+        return "__has_intrinsic";
+    }
+    if (!(name = CPrep_SpecialMacroName())) {
+        return "";
+    }
+    for (i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
+        if (!strcmp(name->name, names[i])) {
+            return "1";
+        }
+    }
+    return CodeGen_HasIntrinsic(name->name) ? "1" : "0";
+}
+
+// 0x469580: __has_feature(name)
+static char* CPrep_HasFeature(void) {
+    PrepToken tok;
+    HashNameNode* name;
+
+    if (lexer_peek_next(NULL, &tok, FALSE, TRUE) != '(') {
+        return "__has_feature";
+    }
+    if (!(name = CPrep_SpecialMacroName())) {
+        return "";
+    }
+    if (!strcmp(name->name, "LONGLONG") ||
+        !strcmp(name->name, "HAS_ALIGN_QUALS") ||
+        !strcmp(name->name, "DISABLE_FE_BITFIELD_OPT")) {
+        return "1";
+    }
+    return "0";
+}
+
+// 0x467590
+static CInt64 CPrep_LongValue(SInt32 value) {
+    CInt64 result;
+
+    CInt64_SetLong(&result, value);
+    return result;
+}
+
+// 0x4672A0: a warning at the pragma, with its name
+static void CPrep_PragmaWarningName(short code, const char* name) {
+    b137_func_004D5370(&cprep_lextoken, code, name);
+}
+
+// 0x467640: __option(name): the pragma's value (its copts byte, or what its function gives)
+static CInt64 CPrep_OptionValue(void) {
+    CPrepPragma* pragma;
+    CInt64 value;
+
+    if (!notendofline()) {
+        CPrep_Error(13);
+        return cint64_zero;
+    }
+    if (plex() != '(') {
+        CPrep_Error(15);
+        return cint64_zero;
+    }
+    if (!notendofline()) {
+        CPrep_Error(13);
+        return cint64_zero;
+    }
+    if (CPrep_LexRaw() != TK_IDENTIFIER) {
+        CPrep_Error(8);
+        return cint64_zero;
+    }
+    if (!(pragma = CPrep_FindPragma(tkidentifier->name))) {
+        if (!b137_data_0064669E && copts.warn_illpragma) {
+            CPrep_PragmaWarningName(0x16F, tkidentifier->name);
+        }
+        value = cint64_zero;
+    } else if (pragma->unkC) {
+        value = ((CInt64 (*)(CPrepPragma*))pragma->unkC)(pragma);
+    } else if (pragma->handler) {
+        if (!b137_data_0064669E && copts.warn_illpragma) {
+            CPrep_PragmaWarningName(0x170, tkidentifier->name);
+        }
+        value = cint64_zero;
+    } else {
+        value = CPrep_LongValue(((char*)&copts)[pragma->offset]);
+    }
+    if (!notendofline()) {
+        CPrep_Error(13);
+        return cint64_zero;
+    }
+    if (plex() != ')') {
+        CPrep_Error(16);
+        return cint64_zero;
+    }
+    return value;
+}
+
+// 0x469690: a special macro's text (NULL: none; the text is the caller's to free). b137 reads the
+// options through params->options, which is &copts
+static char* CPrep_MacroText(CompilerLinkerParamBlk* params, PrepMacro* macro) {
+    PrepToken tok;
+    char buf[0x100];
+    char* result;
+    CInt64 value;
+
+    result = NULL;
+    if (macro == &prep_optiM) {
+        if (!params->main) {
+            return NULL;
+        }
+        if (lexer_peek_next(NULL, &tok, FALSE, FALSE) != '(') {
+            return "__option";
+        }
+        value = CPrep_OptionValue();
+        if (CInt64_IsInRange(value, 4)) {
+            sprintf(buf, "%ld", (long)(SInt32)CInt64_GetULong(&value));
+        } else {
+            CInt64_PrintDec(buf, value);
+        }
+    } else if (macro == &prep_stdcM) {
+        return "1";
+    } else if (macro == &prep_casmM || macro == &prep_MWRSM) {
+        sprintf(buf, "0x%lx", 0x4020L);
+    } else if (macro == &prep_cpplM) {
+        return "199711L";
+    } else if (macro == &prep_ecppM) {
+        return copts.ecplusplus ? "1" : "0";
+    } else if (macro == &prep_ia64M || macro == &prep_ia64armM || macro == &prep_stchM) {
+        return "1";
+    } else if (macro == &prep_stcvM) {
+        return copts.c9x ? "199901L" : "199409L";
+    } else if (macro == &prep_pragM && (!copts.ANSIstrict || copts.c9x)) {
+        return params->main ? CPrep_PragmaOperator() : NULL;
+    } else if (macro == &prep_hasintrM) {
+        return params->main ? CPrep_HasIntrinsic() : NULL;
+    } else if (macro == &prep_hasfeatM) {
+        return params->main ? CPrep_HasFeature() : NULL;
+    } else {
+        return BackEnd_GetSpecialMacroText(params, macro);
+    }
+    if (!CWAllocateMemory(params->context, strlen(buf) + 1, FALSE, (void**)&result)) {
+        strcpy(result, buf);
+    }
+    return result;
+}
+
+// 0x469970
+static char* CPrep_SpecialMacroText(PrepMacro* macro) {
+    return CPrep_MacroText(&cparams, macro);
+}
+
+// 0x467280: a warning at the pragma
+static void CPrep_PragmaWarning(short code) {
+    b137_func_004D5370(&cprep_lextoken, code);
+}
+
+// 0x4678D0: #pragma internal/import/export/lib_export list name, ...: each function or data
+// object named gets the flag
+static Boolean CPrep_PragmaList(UInt16 flag) {
+    NameSpaceObjectList* list;
+    Object* obj;
+
+    for (;;) {
+        if (!notendofline() || plex() != TK_IDENTIFIER) {
+            return FALSE;
+        }
+        if (!(list = CScope_GetLocalObject(cscope_root, tkidentifier))) {
+            return FALSE;
+        }
+        for (; list; list = list->next) {
+            obj = OBJECT(list->object);
+            if (obj->otype == OT_OBJECT) {
+                switch (obj->datatype) {
+                    case DDATA:
+                    case DFUNC:
+                        obj->flags |= flag;
+                        break;
+                    case DLOCAL:
+                    case DABSOLUTE:
+                        return FALSE;
+                }
+            }
+        }
+        if (!notendofline()) {
+            return TRUE;
+        }
+        if (plex() != ',') {
+            return FALSE;
+        }
+        if (!notendofline()) {
+            return FALSE;
+        }
+    }
+}
+
+// 0x467960: on, off or reset of the pragma's copts byte (or a list, for PRAGMA_LIST)
+static Boolean CPrep_PragmaOnOff(CPrepPragma* pragma) {
+    const char* s;
+    SInt16 id;
+    UInt16 flag;
+    Boolean list;
+
+    list = (pragma->flags & PRAGMA_LIST) != 0;
+    id = pragma->offset;
+    if (!notendofline()) {
+        return FALSE;
+    }
+    if (plex() != TK_IDENTIFIER) {
+        return FALSE;
+    }
+    s = tkidentifier->name;
+    if (!strcmp(s, "on")) {
+        CPrep_PushOption(id, 1);
+        return TRUE;
+    }
+    if (!strcmp(s, "off")) {
+        CPrep_PushOption(id, 0);
+        return TRUE;
+    }
+    if (!strcmp(s, "reset")) {
+        CPrep_PopOption(id);
+        return TRUE;
+    }
+    if (!list || strcmp(s, "list")) {
+        return FALSE;
+    }
+    if (preprocessing_only) {
+        skipendofline();
+        return TRUE;
+    }
+    cprep_expandmacros = 1;
+    if (id == COPT_OFFSET(cfm_internal)) {
+        flag = 0x10;
+    } else if (id == COPT_OFFSET(cfm_import)) {
+        flag = 0x20;
+    } else if (id == COPT_OFFSET(cfm_export)) {
+        flag = 0x40;
+    } else if (id == COPT_OFFSET(cfm_lib_export)) {
+        flag = 0x60;
+    } else {
+        CError_Internal("CPrep.c", 1825);
+        flag = 0;
+    }
+    return CPrep_PragmaList(flag);
+}
+
+// 0x4699D0: a #pragma the lexer does not take itself (tok: its name); FALSE when it is not known
+static Boolean CPrep_DoPragma(PrepToken* tok) {
+    CPrepPragma* pragma;
+    Boolean save;
+    Boolean known;
+    SInt16 offset;
+
+    save = cprep_eoltokens;
+    cprep_lextoken = *tok;
+    cprep_expandmacros = 1;
+    known = TRUE;
+    cprep_eoltokens = 0;
+    if (!(pragma = CPrep_FindPragma(tok->text)) || (pragma->flags & PRAGMA_IGNORED)) {
+        known = FALSE;
+    } else {
+        if (pragma->flags & PRAGMA_NOEXPAND) {
+            cprep_expandmacros = 0;
+        }
+        if ((pragma->flags & PRAGMA_NOPREPROCESS) && preprocessing_only) {
+            skipendofline();
+        } else if (!(pragma->handler ? pragma->handler(pragma) : CPrep_PragmaOnOff(pragma))) {
+            if (copts.warn_illpragma) {
+                CPrep_PragmaWarning(0x57);
+            }
+            skipendofline();
+        } else {
+            if ((pragma->flags & PRAGMA_GLOBALSCOPE) && !CScope_IsEmptySymTable()) {
+                CError_Internal("CPrep.c", 4497);
+            }
+            if (pragma->flags & PRAGMA_CONFIGURE) {
+                CMach_Configure();
+                offset = pragma->offset;
+                if (offset < 0) {
+                    offset = 0;
+                }
+                preprocessor_option_changed((UInt8*)&copts + offset);
+            }
+        }
+    }
+    cprep_eoltokens = save;
+    return known;
+}
+
+extern Boolean lexer_rest_empty(void);
+extern void lexer_skip_line(void);
+
+// 0x466DA0: more than white space is left on the line
+short notendofline(void) {
+    return !lexer_rest_empty();
+}
+
+// 0x466DC0
+void skipendofline(void) {
+    lexer_skip_line();
+}
+
+extern void b137_func_0046B050(CompilerLinkerParamBlk* params); // ARMCodeGenPanels.c
+extern void b137_func_0046B080(CompilerLinkerParamBlk* params);
+
+// 0x467AF0: #pragma unused(local, ...): the locals marked used
+static Boolean arm_pragma_unused(struct CPrepPragma* pragma) {
+    NameSpace* nspace;
+    NameSpaceObjectList* list;
+    short t;
+
+    if (!cscope_currentfunc || !notendofline() || plex() != '(' || !notendofline()) {
+        return FALSE;
+    }
+    for (;;) {
+        if (plex() != TK_IDENTIFIER) {
+            return FALSE;
+        }
+        for (nspace = cscope_current;; nspace = nspace->parent) {
+            if (!nspace || nspace->is_global) {
+                return FALSE;
+            }
+            list = CScope_GetLocalObject(nspace, tkidentifier);
+            if (list &&
+                list->object->otype == OT_OBJECT &&
+                OBJECT(list->object)->datatype == DLOCAL) {
+                break;
+            }
+        }
+        OBJECT(list->object)->flags |= OBJECT_USED;
+        if (!notendofline()) {
+            return FALSE;
+        }
+        t = plex();
+        if (t == ')') {
+            return TRUE;
+        }
+        if (t != ',' || !notendofline()) {
+            return FALSE;
+        }
+    }
+}
+
+// 0x4681A0: #pragma push: the options saved
+static Boolean arm_pragma_push(struct CPrepPragma* pragma) {
+    COptsPush* push;
+
+    push = galloc(sizeof(COptsPush));
+    push->next = coptpushs;
+    coptpushs = push;
+    push->opts = copts;
+    return TRUE;
+}
+
+// 0x468220: #pragma pop: and restored
+static Boolean arm_pragma_pop(struct CPrepPragma* pragma) {
+    if (coptpushs) {
+        copts = coptpushs->opts;
+        coptpushs = coptpushs->next;
+        CMach_Configure();
+    } else {
+        CPrep_Error(ERR_PRECEDING_PRAGMA_PUSH_MISSING);
+    }
+    return TRUE;
+}
+
+extern void b137_func_0044D6C0(UInt8 level); // CMiddleLayer.c: the IPA level
+
+// 0x468C10: #pragma ipa file|on|program|function|off: before any declaration only
+static Boolean arm_pragma_ipa(struct CPrepPragma* pragma) {
+    const char* s;
+    UInt8 level;
+
+    if (!CScope_IsEmptySymTable()) {
+        CError_Error(0x197, pragma->name);
+        return TRUE;
+    }
+    if (!notendofline() || plex() != TK_IDENTIFIER) {
+        return FALSE;
+    }
+    s = tkidentifier->name;
+    if (!strcmp(s, "file") || !strcmp(s, "on")) {
+        level = 1;
+    } else if (!strcmp(s, "program")) {
+        level = 2;
+    } else if (!strcmp(s, "function") || !strcmp(s, "off")) {
+        level = 0;
+    } else {
+        return FALSE;
+    }
+    b137_func_0044D6C0(level);
+    return TRUE;
+}
+
+// 0x467C20: the integer just read when it is in [min, max]; else a warning, and def
+static SInt32 arm_pragma_intvalue(SInt32 min, SInt32 def, SInt32 max) {
+    SInt32 value;
+
+    if (CInt64_IsInRange(tkintconst, 4)) {
+        value = CInt64_GetULong(&tkintconst);
+        if (value >= min && value <= max) {
+            return value;
+        }
+    }
+    CPrep_PragmaWarning(0x37);
+    return def;
+}
+
+// 0x467BA0: #pragma template_depth(1..30000)
+static Boolean arm_pragma_template_depth(struct CPrepPragma* pragma) {
+    SInt32 value;
+
+    if (!notendofline() || plex() != '(' || !notendofline()) {
+        return FALSE;
+    }
+    if (plex() == TK_INTCONST) {
+        value = CInt64_GetULong(&tkintconst);
+        if (value < 1 || value > 30000) {
+            return FALSE;
+        }
+        ctempl_maxinstdepth = value;
+    }
+    if (!notendofline() || plex() != ')') {
+        CPrep_PragmaWarning(0x10);
+    }
+    return TRUE;
+}
+
+// 0x467C60: #pragma inline_depth(smart | 0..1024): 0 is no inlining (-1)
+static Boolean arm_pragma_inline_depth(struct CPrepPragma* pragma) {
+    if (!notendofline() || plex() != '(' || !notendofline()) {
+        return FALSE;
+    }
+    switch (plex()) {
+        case TK_IDENTIFIER:
+            if (!strcmp(tkidentifier->name, "smart")) {
+                copts.inlinelevel = 0;
+            } else if (copts.warn_illpragma) {
+                CPrep_PragmaWarning(0x57);
+            }
+            break;
+        case TK_INTCONST:
+            copts.inlinelevel = arm_pragma_intvalue(0, copts.inlinelevel, 0x400);
+            if (!copts.inlinelevel) {
+                copts.inlinelevel = -1;
+            }
+            break;
+        default:
+            return FALSE;
+    }
+    if (!notendofline() || plex() != ')') {
+        CPrep_PragmaWarning(0x10);
+    }
+    return TRUE;
+}
+
+// #pragma name(n): *value is n (0x467D40, 0x467DB0, 0x467E20 each do this)
+static Boolean arm_pragma_size(SInt32* value) {
+    if (!notendofline() || plex() != '(' || !notendofline() || plex() != TK_INTCONST) {
+        return FALSE;
+    }
+    *value = arm_pragma_intvalue(0, *value, 0x7FFFFFFF);
+    if (!notendofline() || plex() != ')') {
+        CPrep_PragmaWarning(0x10);
+    }
+    return TRUE;
+}
+
+// 0x467D40: #pragma inline_max_size(n)
+static Boolean arm_pragma_inline_max_size(struct CPrepPragma* pragma) {
+    return arm_pragma_size(&copts.inlinemaxsize);
+}
+
+// 0x467DB0: #pragma inline_max_total_size(n)
+static Boolean arm_pragma_inline_max_total_size(struct CPrepPragma* pragma) {
+    return arm_pragma_size(&copts.inlinemaxtotalsize);
+}
+
+// 0x467E20: #pragma inline_max_auto_size(n)
+static Boolean arm_pragma_inline_max_auto_size(struct CPrepPragma* pragma) {
+    return arm_pragma_size(&copts.unknown52);
+}
+
+// 0x468050: #pragma options align=mac68k|mac68k4byte|power|packed|native|reset (native: nothing
+// changes)
+static Boolean arm_pragma_options(struct CPrepPragma* pragma) {
+    const char* s;
+
+    if (!notendofline() ||
+        plex() != TK_IDENTIFIER ||
+        strcmp(tkidentifier->name, "align") ||
+        !notendofline() ||
+        plex() != '=' ||
+        !notendofline() ||
+        plex() != TK_IDENTIFIER) {
+        return FALSE;
+    }
+    s = tkidentifier->name;
+    if (!strcmp(s, "reset")) {
+        CPrep_PopOption(COPT_OFFSET(unk1E3));
+        return TRUE;
+    }
+    if (!strcmp(s, "native")) {
+        return TRUE;
+    }
+    if (copts.warn_illpragma) {
+        CPrep_PragmaWarningName(0x16F, s);
+    }
+    s = tkidentifier->name;
+    if (!strcmp(s, "mac68k")) {
+        CPrep_PushOption(COPT_OFFSET(unk1E3), 0);
+    } else if (!strcmp(s, "mac68k4byte")) {
+        CPrep_PushOption(COPT_OFFSET(unk1E3), 1);
+    } else if (!strcmp(s, "power")) {
+        CPrep_PushOption(COPT_OFFSET(unk1E3), 2);
+    } else if (!strcmp(s, "packed")) {
+        CPrep_PushOption(COPT_OFFSET(unk1E3), 8);
+    } else {
+        return FALSE;
+    }
+    return TRUE;
+}
+
+// a warning #pragma warning off(n) turned off, and how it was (10 bytes; galloc)
+typedef struct ArmWarningSave {
+    struct ArmWarningSave* next;
+    SInt32 number; // +4
+    Boolean used; // +8
+    Boolean wasoff; // +9
+} ArmWarningSave;
+
+extern SInt32 msg_index(void* messages, SInt32 number); // Messages.c
+extern Boolean msg_set_off(void* messages, SInt32 index, Boolean off);
+extern Boolean msg_is_off(void* messages, SInt32 index);
+
+// 0x468800: message number turned off (or on)
+static void arm_warning_set(SInt32 number, Boolean off) {
+    SInt32 index;
+
+    if ((index = msg_index(b137_data_0063A730, number)) == -1) {
+        if (copts.warn_illpragma) {
+            CError_Warning(0x179);
+        }
+    } else {
+        msg_set_off(b137_data_0063A730, index, off);
+    }
+}
+
+// 0x468850: message number is off
+static Boolean arm_warning_is_off(SInt32 number) {
+    SInt32 index;
+
+    if ((index = msg_index(b137_data_0063A730, number)) == -1) {
+        return FALSE;
+    }
+    return msg_is_off(b137_data_0063A730, index);
+}
+
+// 0x468880: #pragma warning on|off(number): the old state kept for reset
+static void arm_warning_change(SInt32 number, Boolean off) {
+    ArmWarningSave* save;
+
+    for (save = (ArmWarningSave*)b137_data_00607498; save; save = save->next) {
+        if (save->used) {
+            if (save->number == number) {
+                break;
+            }
+        } else {
+            goto use;
+        }
+    }
+    save = galloc(sizeof(ArmWarningSave));
+    save->next = (ArmWarningSave*)b137_data_00607498;
+    b137_data_00607498 = save;
+use:
+    save->wasoff = arm_warning_is_off(number);
+    save->number = number;
+    save->used = TRUE;
+    arm_warning_set(number, off);
+}
+
+// 0x4688F0: #pragma warning reset(number): as it was before the first on or off
+static void arm_warning_reset(SInt32 number) {
+    ArmWarningSave* save;
+
+    for (save = (ArmWarningSave*)b137_data_00607498; save; save = save->next) {
+        if (save->used && save->number == number) {
+            arm_warning_set(number, save->wasoff);
+            save->used = FALSE;
+            return;
+        }
+    }
+    arm_warning_set(number, FALSE);
+}
+
+// 0x468940: #pragma warning on|off|reset(number, ...); the Microsoft form, warning(disable: n ...,
+// push, ...), is read and does nothing
+static Boolean arm_pragma_warning(struct CPrepPragma* pragma) {
+    const char* s;
+    Boolean off;
+    Boolean reset;
+    short t;
+
+    off = FALSE;
+    reset = FALSE;
+    t = CPrep_PLexLine(FALSE);
+    if (t == '(') {
+        for (;;) {
+            t = CPrep_PLexLine(FALSE);
+            if (t == TK_IDENTIFIER) {
+                s = tkidentifier->name;
+                if (strcmp(s, "enable") &&
+                    strcmp(s, "disable") &&
+                    strcmp(s, "push") &&
+                    strcmp(s, "pop")) {
+                    return FALSE;
+                }
+            } else if (t != TK_DEFAULT) {
+                return FALSE;
+            }
+            t = CPrep_PLexLine(FALSE);
+            if (t == ':') {
+                if (CPrep_PLexLine(FALSE) != TK_INTCONST) {
+                    return FALSE;
+                }
+                while ((t = CPrep_PLexLine(FALSE)) == TK_INTCONST) {}
+            }
+            if (t != ',') {
+                return t == ')';
+            }
+        }
+    }
+    if (t != TK_IDENTIFIER) {
+        return FALSE;
+    }
+    s = tkidentifier->name;
+    if (!strcmp(s, "on")) {
+        off = FALSE;
+    } else if (!strcmp(s, "off")) {
+        off = TRUE;
+    } else if (!strcmp(s, "reset")) {
+        reset = TRUE;
+    } else {
+        return FALSE;
+    }
+    if (CPrep_PLexLine(FALSE) != '(') {
+        return FALSE;
+    }
+    t = CPrep_PLexLine(FALSE);
+    if (t != ')' && t != TK_INTCONST) {
+        return FALSE;
+    }
+    while (t == TK_INTCONST) {
+        if (reset) {
+            arm_warning_reset(CInt64_GetULong(&tkintconst));
+        } else {
+            arm_warning_change(CInt64_GetULong(&tkintconst), off);
+        }
+        if ((t = CPrep_PLexLine(FALSE)) != ',') {
+            break;
+        }
+        t = CPrep_PLexLine(FALSE);
+    }
+    return t == ')';
+}
+
+// 0x468320: #pragma optimization_level 0-4 | reset
+static Boolean arm_pragma_optimization_level(struct CPrepPragma* pragma) {
+    short t;
+    int lv;
+
+    if (!notendofline()) {
+        return FALSE;
+    }
+    t = plex();
+    if (t == TK_INTCONST) {
+        lv = CInt64_GetULong(&tkintconst);
+        if (lv >= 0 && lv <= 4) {
+            if (copts.crippled && lv > 1) {
+                CPrep_PragmaWarning(ERR_ILLEGAL_OPTIMIZATION_LEVEL_LIMITED);
+                lv = 1;
+            }
+            CPrep_PushOption(OPT_OFFSET(optimization_level), lv);
+            b137_func_0046B080(&cparams);
+            b137_func_0046B050(&cparams);
+            return TRUE;
+        }
+        CPrep_Error(ERR_NUMBER_OUT_RANGE);
+    } else if (t == TK_IDENTIFIER && !strcmp(tkidentifier->name, "reset")) {
+        CPrep_PopOption(OPT_OFFSET(optimization_level));
+        b137_func_0046B080(&cparams);
+        b137_func_0046B050(&cparams);
+        return TRUE;
+    } else {
+        CPrep_Error(ERR_ILLEGAL_TOKEN);
+    }
+    skipendofline();
+    return TRUE;
+}
+
 #endif

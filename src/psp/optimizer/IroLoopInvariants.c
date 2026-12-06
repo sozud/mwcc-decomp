@@ -23,7 +23,6 @@
 extern void func_0056AB70(
     IROLinear* linear, Boolean alloc, Boolean stop, Boolean recurse
 ); // IroCSE.c
-extern Type* func_0055A650(Type* type);
 
 // a candidate assignment (0x10 bytes)
 typedef struct IROInvariantRec {
@@ -43,6 +42,11 @@ typedef struct IRONodeQueue {
 
 #if MWCCPS2
 #line 120 "IroFlowgraph.h" // b210 has the queue in IroFlowgraph.h
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroFlowgraph.h"
+#endif
 #else
 #line 43 "IroFlowgraph.h"
 #endif
@@ -59,6 +63,11 @@ static inline void Enqueue(IRONodeQueue* q, UInt16 index) {
 }
 #if MWCCPS2
 #line 55 "IroLoopInvariants.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroLoopInvariants.c"
+#endif
 #endif
 
 static inline UInt16 Dequeue(IRONodeQueue* q) {
@@ -72,14 +81,58 @@ static inline UInt16 Dequeue(IRONodeQueue* q) {
     return index;
 }
 #line 63 "IroLoopInvariants.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroLoopInvariants.c"
+#endif
+
+// 0x593F60: hoist the invariant assignments of every loop
+Boolean IRO_PullOutInvariantAssignments(void) {
+    IRONaturalLoop* loops;
+    IRONaturalLoop* loop;
+    Boolean changed;
+
+    loops = IRO_FindLoopHeaders301();
+    func_00589B10(&loops);
+    changed = FALSE;
+    for (loop = loops; loop; loop = loop->next) {
+        ComputeLoopBody(loop);
+        IRO_Dump(
+            "IRO_PullOutInvariantAssignments:transforming loop with header %d\n",
+            loop->header->index
+        );
+        IRO_DumpBits("Loop includes: ", loop->nodes);
+        changed |= func_005922C0(loop);
+        IRO_UpdateFlagsOnInts(IRO_FirstLinear);
+    }
+    func_00589A80(loops);
+    IRO_CheckForUserBreak();
+    return changed;
+}
 
 // an assignment (not a modify op) of a non-volatile value
+#if MWCC_ARM
+extern Boolean IRO_IsNotSubable(IROLinear* nd); // IroSubable.c (b137 0x51BAF0)
+extern Boolean b137_func_0051BB60(IROLinear* nd); // IroSubable.c: anything in the tree not subable
+#endif
+#if MWCC_ARM
+// b137 (0x57E067, 0x57DF89): nor one the subable hook refuses
+static inline Boolean IsPlainAssignment(IROLinear* nd) {
+    return IRO_IsAssignment(nd) &&
+        !IRO_IsModifyOp[nd->nodetype] &&
+        nd->rtype &&
+        !CParser_IsVolatile(nd->rtype, nd->nodeflags & ENODE_FLAG_QUALS) &&
+        !IRO_IsNotSubable(nd);
+}
+#else
 static inline Boolean IsPlainAssignment(IROLinear* nd) {
     return IRO_IsAssignment(nd) &&
         !IRO_IsModifyOp[nd->nodetype] &&
         nd->rtype &&
         !CParser_IsVolatile(nd->rtype, nd->nodeflags & ENODE_FLAG_QUALS);
 }
+#endif
 
 // 0x593D60: an assignment to an invariant place whose value reads nothing
 // the loop changes and nothing the place's address reads
@@ -97,6 +150,11 @@ Boolean func_00593D60(IROLinear* nd, IRONaturalLoop* loop) {
         if (right &&
             left &&
             (left->u.monadic->flags & IROLF_LoopInvariant) &&
+#if MWCC_ARM
+            // b137 0x57E0C6
+            !b137_func_0051BB60(right) &&
+            !b137_func_0051BB60(left) &&
+#endif
             !IRO_HasSideEffect(right) &&
             !IRO_HasSideEffect(left)) {
             func_0056AB70(right, FALSE, FALSE, TRUE);
@@ -104,10 +162,15 @@ Boolean func_00593D60(IROLinear* nd, IRONaturalLoop* loop) {
             func_0056AB70(left, TRUE, FALSE, TRUE);
             if (!Bv_BitsInCommon(depends, IRO_Depends)) {
                 bad = FALSE;
+#if MWCC_ARM
+                // b137 (0x57E11F) asks only about the variables the loop changes
+                if (0) {
+#else
                 if (depends->size > 0 && (depends->data[0] & 1)) {
                     bad = TRUE;
                 } else if (loop->xC->size > 0 && (loop->xC->data[0] & 1) && !Bv_IsEmpty(depends)) {
                     bad = TRUE;
+#endif
                 } else {
                     for (var = IRO_FirstVar; var; var = var->next) {
                         if (Bv_IsBitSet(var->index, depends) &&
@@ -141,18 +204,25 @@ void func_00593C30(
 
     for (nd = node->first; nd; nd = nd->next) {
         if (!(nd->flags & IROLF_Reffed)) {
-            invariant = FALSE;
             if (IsPlainAssignment(nd)) {
                 right = (nd->type == IROLinearOp1Arg) ? NULL : nd->u.diadic.right;
                 left = nd->u.diadic.left;
+                invariant = FALSE;
                 if (right &&
                     left &&
                     (right->flags & IROLF_LoopInvariant) &&
                     (left->u.monadic->flags & IROLF_LoopInvariant) &&
+#if MWCC_ARM
+                    // b137 0x57DFDB
+                    !b137_func_0051BB60(right) &&
+                    !b137_func_0051BB60(left) &&
+#endif
                     !IRO_HasSideEffect(right) &&
                     !IRO_HasSideEffect(left)) {
                     invariant = TRUE;
                 }
+            } else {
+                invariant = FALSE;
             }
             if (invariant || func_00593D60(nd, loop)) {
                 rec = IRO_malloc(sizeof(IROInvariantRec));
@@ -227,20 +297,22 @@ void func_005939A0(IRONaturalLoop* loop, IROInvariantRec** head, IROInvariantRec
 void func_00593920(
     IROInvariantRec* list, int* invEvery, int* invSome, int* otherEvery, int* otherSome
 ) {
+    IROInvariantRec* rec;
     int a = 0;
     int b = 0;
     int c = 0;
     int d = 0;
 
-    for (; list; list = list->next) {
-        if (!list->done) {
-            if (list->invariant) {
-                if (list->node->unk3F) {
+    for (rec = list; rec; rec = rec->next) {
+        if (!rec->done) {
+            Boolean every = rec->node->unk3F;
+            if (rec->invariant) {
+                if (every) {
                     a++;
                 } else {
                     b++;
                 }
-            } else if (list->node->unk3F) {
+            } else if (every) {
                 c++;
             } else {
                 d++;
@@ -254,8 +326,6 @@ void func_00593920(
 }
 
 // --- what a candidate kills, against the rest of the loop ------------------
-
-extern void func_0056A2E0(IROLinear* linear, Boolean isEntry); // IroVars.c: kills of one linear
 
 // clear the nodes' marks and queue the loop header
 static inline void StartQueue(IRONodeQueue* q, IRONaturalLoop* loop) {
@@ -325,7 +395,7 @@ Boolean func_00592FF0(IRONode* node, IROInvariantRec* rec, BitVector* kills) {
             } else {
                 func_00552EE0(nd, func_005930A0, NULL);
             }
-            if (Bv_BitsInCommon(IRO_VarKills, kills)) {
+            if (Bv_BitsInCommon(kills, IRO_VarKills)) {
                 return TRUE;
             }
         }
@@ -337,11 +407,9 @@ Boolean func_00592FF0(IRONode* node, IROInvariantRec* rec, BitVector* kills) {
 }
 
 // 0x592E80
-#if MWCCPS2
-__declspec(noinline) // b210 calls it from func_00592C10
-#endif
-Boolean
-func_00592E80(IRONodeQueue* q, IROInvariantRec* rec, IRONaturalLoop* loop, BitVector* kills) {
+Boolean func_00592E80(
+    IRONodeQueue* q, IROInvariantRec* rec, IRONaturalLoop* loop, BitVector* kills
+) {
     IRONode* node;
     Boolean found = FALSE;
 
@@ -355,17 +423,15 @@ func_00592E80(IRONodeQueue* q, IROInvariantRec* rec, IRONaturalLoop* loop, BitVe
 
 // --- what the loop reads of what a candidate kills ---------------------------
 
-// the linear only writes its target (its value is not used)
-static inline Boolean WritesOnly(IROLinear* nd) {
-    return (IRO_IsAssignment(nd) && nd->u.monadic && !(nd->u.monadic->flags & IROLF_Used)) ||
-        ((nd->flags & IROLF_Assigned) && !(nd->flags & IROLF_Used));
-}
-
 void func_005938A0(IROLinear* nd, Boolean isFirst, void* arg);
 
 // the variables nd reads, added to used
-static inline void AddUses(IROLinear* nd, BitVector* used) {
-    if (WritesOnly(nd)) {
+static inline void AddUses(IROLinear* nd, void* arg) {
+    BitVector* used;
+
+    used = arg;
+    if ((IRO_IsAssignment(nd) && nd->u.monadic && !(nd->u.monadic->flags & IROLF_Used)) ||
+        ((nd->flags & IROLF_Assigned) && !(nd->flags & IROLF_Used))) {
         func_00552F00(nd, func_005938A0, used);
     } else {
         func_0056AB70(nd, FALSE, FALSE, TRUE);
@@ -387,13 +453,10 @@ static inline Boolean ReadsKills(IROLinear* nd, BitVector* kills, BitVector* use
     } else {
         func_00552EE0(nd, func_005938A0, used);
     }
-    return Bv_BitsInCommon(used, kills);
+    return Bv_BitsInCommon(kills, used);
 }
 
 // 0x593370: a statement of node other than the candidate reads what it kills
-#if MWCCPS2
-__declspec(noinline) // b210 calls it (func_005931F0)
-#endif
 Boolean func_00593370(IRONode* node, IROInvariantRec* rec, BitVector* kills, BitVector* used) {
     IROLinear* nd;
 
@@ -424,9 +487,6 @@ Boolean func_005931F0(
 }
 
 // 0x5930C0: the loop reads what the (not invariant) candidate kills
-#if MWCCPS2
-__declspec(noinline) // b210 calls it from func_00592C10
-#endif
 Boolean func_005930C0(IROInvariantRec* rec, IRONaturalLoop* loop, BitVector* kills) {
     BitVector* used;
     IRONodeQueue q;
@@ -495,9 +555,6 @@ Boolean func_005935A0(
 }
 
 // 0x593470: the loop reads what the invariant candidate kills before it
-#if MWCCPS2
-__declspec(noinline) // b210 calls it from func_00592C10
-#endif
 Boolean func_00593470(IROInvariantRec* rec, IRONaturalLoop* loop, BitVector* kills) {
     BitVector* used;
     IRONodeQueue q;
@@ -572,7 +629,11 @@ Boolean func_00592C10(IROInvariantRec* rec, IRONaturalLoop* loop) {
 Boolean func_00592BA0(IRONode* node, IROInvariantRec* rec) {
     IROLinear* nd;
 
-    nd = (node == rec->node) ? rec->linear : node->first;
+    if (node == rec->node) {
+        nd = rec->linear;
+    } else {
+        nd = node->first;
+    }
     for (; nd; nd = nd->next) {
         if (!(nd->flags & IROLF_Reffed) && !(nd->flags & IROLF_Unk200000) && nd != rec->linear) {
             if (nd->type == IROLinearAsm) {

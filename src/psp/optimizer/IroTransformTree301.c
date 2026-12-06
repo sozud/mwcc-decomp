@@ -150,7 +150,7 @@ Boolean func_0056E480(ENode* expr) {
 }
 
 // 0x56E370: TransformExprTree2 (x & c1 & c2 chains over one variable)
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52) // 3.0.1: a switch over the node kinds
+#if !MWCC_OLD // 3.0.1: a switch over the node kinds
 void func_0056E370(ENode* expr) {
     ENodeList* list;
 
@@ -245,7 +245,7 @@ void func_0056E370(ENode* expr) {
 #endif
 
 // 0x56E690: FoldConstantsinAssociativeExprs
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 // mwccps2 (b198 0x005834F0, b210): one guarded block, the right constant read into val1 (the PS2
 // b198 decompilation's FoldConstantsinAssociativeExprs)
 void func_0056E690(ENode* expr) {
@@ -439,7 +439,7 @@ void func_0056E690(ENode* expr) {
 #endif
 
 // 0x56E5E0: TransformExprTree1 (fold constants bottom-up)
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52) // 3.0.1: a switch over the node kinds
+#if !MWCC_OLD // 3.0.1: a switch over the node kinds
 void func_0056E5E0(ENode* expr) {
     ENodeList* list;
 
@@ -511,16 +511,17 @@ void func_0056E5E0(ENode* expr) {
 
 // 0x56EEC0: an EADD tree with a volatile-typed sum in it
 Boolean func_0056EEC0(ENode* expr) {
-    if (expr->type == EADD &&
-        ((expr->rtype && CParser_IsVolatile(expr->rtype, expr->flags & 3)) ||
-         func_0056EEC0(expr->data.diadic.left) ||
-         func_0056EEC0(expr->data.diadic.right))) {
-        return TRUE;
+    if (expr->type == EADD) {
+        if ((expr->rtype && CParser_IsVolatile(expr->rtype, expr->flags & 3)) ||
+            func_0056EEC0(expr->data.diadic.left) ||
+            func_0056EEC0(expr->data.diadic.right)) {
+            return TRUE;
+        }
     }
     return FALSE;
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 has no AppendAddend: every use in 0x56F0F0 (and its inlined
 // recursion) is expanded in place; a macro keeps CW from leaving calls
 #define AppendAddend(expr) \
@@ -566,7 +567,7 @@ static inline Type* SumType(ENode* left, Type* other) {
 
 // 0x56EB50: CombineConstants (an address sum: variable first, constant parts
 // added together at the end)
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x00583A90, b210): while loops for the searches and the frees, the result types
 // written out (the PS2 b198 decompilation's CombineConstants)
 ENode* func_0056EB50(ENode* expr) {
@@ -906,7 +907,7 @@ ENode* func_0056EA70(ENode* expr) {
 }
 
 // 0x56E9A0: TransformExprTree
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52) // 3.0.1: a switch over the node kinds
+#if !MWCC_OLD // 3.0.1: a switch over the node kinds
 ENode* func_0056E9A0(ENode* expr) {
     ENodeList* list;
 

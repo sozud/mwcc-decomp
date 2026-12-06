@@ -25,7 +25,7 @@
 #include "compiler/CSOM.h"
 #include "compiler/CTemplateNew.h"
 #include "compiler/CTemplateTools.h"
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 #include "compiler/CTemplateFunc.h"
 #endif
 #include "compiler/enode.h"
@@ -36,11 +36,25 @@
 #include "compiler/tokens.h"
 #include "compiler/types.h"
 #include <string.h>
+#if OLD_IS(OLD_233) || MWCC_ARM
+// 2.3.3 has no 128-bit check: its expressions never go through CodeGen_CheckExpr (which returns
+// them as they are for it); mwccarm b137 has no CodeGen_CheckExpr either
+#define CodeGen_CheckExpr(expr) (expr)
+#endif
 
 NameObjCheckCB name_obj_check;
 Boolean disallowgreaterthan;
 
 static ENode* makeaddnode(ENode* left, ENode* right);
+#if MWCC_ARM
+// b137: the arithmetic operators make their results unqualified (CExpr_UnaryFloatExpression,
+// 0x4E38F0) whatever the type; <? and >? through CExpr_BinaryFloatExpression (0x4E3A30)
+#define ARM_ARITH(e) CExpr_UnaryFloatExpression(e)
+#define ARM_ARITH_BIN(e) CExpr_BinaryFloatExpression(e)
+#else
+#define ARM_ARITH(e) e
+#define ARM_ARITH_BIN(e) e
+#endif
 static ENode* makesubnode(ENode* left, ENode* right);
 
 ENode* CExpr_RewriteConst(ENode* expr) {
@@ -64,7 +78,7 @@ restart:
                 case TYPEPOINTER:
                     expr->type = EINTCONST;
                     expr->data.intval = obj->u.data.u.intconst;
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                     expr->rtype = TYPE(&stunsignedint);
 #else
                     expr->rtype = TYPE(&stunsignedlong);
@@ -82,10 +96,10 @@ restart:
                     }
                     break;
                 default:
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                     CError_FATAL(128);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     CError_FATAL(94);
 #else
                     CError_FATAL(105);
@@ -101,7 +115,7 @@ restart:
 void optimizecomm(ENode* expr) {
     ENode* right;
     ENode* left;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ENode* b69_dead;
 #endif
 
@@ -112,7 +126,7 @@ void optimizecomm(ENode* expr) {
     left = expr->data.diadic.left;
     if (ENODE_IS(left, EINTCONST)) {
 swap:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = right;
 #endif
         expr->data.diadic.right = left;
@@ -167,6 +181,10 @@ static void checkadditive(ENode* expr) {
 
     CError_Error(ERR_ILLEGAL_OPERAND_TYPE, expr->rtype, ENODE_QUALS(expr));
 }
+
+#if MWCC_ARM
+static inline ENode* CExpr_PromoteTo(ENode* expr, Type* type);
+#endif
 
 static void CExpr_CompareConvert(ENode** leftp, char* opname, ENode** rightp, Boolean unused) {
     ENode* left;
@@ -229,7 +247,7 @@ static void CExpr_CompareConvert(ENode** leftp, char* opname, ENode** rightp, Bo
             right = nullnode();
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 (0x466910): no comparison shortening (a u16 against a constant
     // stays an int compare: andi + slti, not sltiu)
     (void)val;
@@ -238,7 +256,58 @@ static void CExpr_CompareConvert(ENode** leftp, char* opname, ENode** rightp, Bo
     CExpr_ArithmeticConversion(leftp, rightp);
     return;
 #endif
-#if MWCCPSP
+#if MWCC_ARM
+    // b137 (0x4CC8C0): the comparison is shortened to the narrower operand's type when the
+    // other is a constant that fits it, through CExpr_PromoteTo
+    if (left->rtype == right->rtype) {
+        *leftp = left;
+        *rightp = right;
+        return;
+    }
+
+    if (left->rtype->size == right->rtype->size) {
+        if (is_unsigned(left->rtype) == is_unsigned(right->rtype)) {
+            if (IS_TYPE_INT(left->rtype) &&
+                IS_TYPE_INT(right->rtype) &&
+                TYPE_INTEGRAL(left->rtype)->integral > TYPE_INTEGRAL(right->rtype)->integral) {
+                right = CExpr_PromoteTo(right, left->rtype);
+            } else {
+                left = CExpr_PromoteTo(left, right->rtype);
+            }
+            *leftp = left;
+            *rightp = right;
+            return;
+        }
+    } else {
+        if (ENODE_IS(right, EINTCONST) &&
+            left->rtype->size <= right->rtype->size &&
+            (is_unsigned(left->rtype) == is_unsigned(right->rtype) || is_unsigned(left->rtype))) {
+            val = CMach_CalcIntDiadic(left->rtype, right->data.intval, '+', cint64_zero);
+            val = CMach_CalcIntDiadic(right->rtype, val, '+', cint64_zero);
+            if (CInt64_Equal(val, right->data.intval)) {
+                *leftp = left;
+                *rightp = CExpr_PromoteTo(right, left->rtype);
+                return;
+            }
+        }
+
+        if (ENODE_IS(left, EINTCONST) &&
+            left->rtype->size >= right->rtype->size &&
+            (is_unsigned(left->rtype) == is_unsigned(right->rtype) || is_unsigned(right->rtype))) {
+            val = CMach_CalcIntDiadic(right->rtype, left->data.intval, '+', cint64_zero);
+            val = CMach_CalcIntDiadic(left->rtype, val, '+', cint64_zero);
+            if (CInt64_Equal(val, left->data.intval)) {
+                *leftp = CExpr_PromoteTo(left, right->rtype);
+                *rightp = right;
+                return;
+            }
+        }
+    }
+
+    *leftp = left;
+    *rightp = right;
+    CEXPR_ARITHCONV(leftp, opname, rightp);
+#elif MWCCPSP
     // 3.0.1 (0x519ED0): straight to the usual arithmetic conversions
     *leftp = left;
     *rightp = right;
@@ -305,19 +374,19 @@ static ENode* CExpr_ConstResult(ENode* expr, SInt32 value) {
     }
 
     if (CInline_ExpressionHasSideEffect(expr)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         expr = makediadicnode(expr, constnode, ECOMMA);
 #else
         return makediadicnode(expr, constnode, ECOMMA);
 #endif
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         expr = constnode;
 #else
         return constnode;
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return expr;
 #endif
 }
@@ -345,15 +414,15 @@ static ENode* makemultnode(ENode* left, ENode* right) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '*', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
     if (ENODE_IS(left, EFLOATCONST) && ENODE_IS(right, EFLOATCONST)) {
         left->data.floatval =
             CMach_CalcFloatDiadic(left->rtype, left->data.floatval, '*', right->data.floatval);
-        return left;
+        return ARM_ARITH(left);
     }
 
-    left = makediadicnode(left, right, EMUL);
+    left = ARM_ARITH(makediadicnode(left, right, EMUL));
     optimizecomm(left);
     if (IS_TYPE_INT(left->rtype) && left->rtype->size > 2) {
         left->cost++;
@@ -394,15 +463,15 @@ static ENode* makedivnode(ENode* left, ENode* right, Boolean no_warning) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '/', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
     if (ENODE_IS(left, EFLOATCONST) && ENODE_IS(right, EFLOATCONST)) {
         left->data.floatval =
             CMach_CalcFloatDiadic(left->rtype, left->data.floatval, '/', right->data.floatval);
-        return left;
+        return ARM_ARITH(left);
     }
 
-    left = makediadicnode(left, right, EDIV);
+    left = ARM_ARITH(makediadicnode(left, right, EDIV));
     if (IS_TYPE_FLOAT(left->rtype)) {
         left = CExpr_BinaryFloatExpression(left);
     }
@@ -445,10 +514,10 @@ static short canadd2(ENode* expr, CInt64 value) {
         case ETYPCON:
             if (IS_TYPE_POINTER_ONLY(expr->rtype) && ENODE_IS(expr->data.monadic, EINTCONST)) {
                 expr->data.monadic->data.intval = CMach_CalcIntDiadic(
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // b137: unsigned long, as the GameCube compilers
                     TYPE(&stunsignedint), expr->data.monadic->data.intval, '+', value
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     TYPE(&stofsulong), expr->data.monadic->data.intval, '+', value
 #else
                     TYPE(&stunsignedlong), expr->data.monadic->data.intval, '+', value
@@ -491,6 +560,19 @@ static ENode* addconst(ENode* expr, SInt32 value) {
     return expr;
 }
 
+#if MWCCPSP
+//! @matching_workaround an inline function keeps the node in a second register
+static inline ENode* CExpr_PromoteTo(ENode* expr, Type* type) {
+    if (ENODE_IS(expr, EINTCONST)) {
+        expr->data.intval = CExpr_IntConstConvert(type, expr->rtype, expr->data.intval);
+    } else {
+        expr = makemonadicnode(expr, ETYPCON);
+    }
+    expr->rtype = type;
+    return expr;
+}
+#endif
+
 static ENode* integralpointerpromote(ENode* expr) {
     Boolean uns;
     Type* type;
@@ -500,10 +582,10 @@ static ENode* integralpointerpromote(ENode* expr) {
     }
 
     if (expr->rtype->size != 4) {
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // b137: unsigned long, as the GameCube compilers
         type = TYPE(&stunsignedint); // 3.0.1 (0x5197A0)
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         type = TYPE(&stofsulong);
 #else
         type = TYPE(&stunsignedlong);
@@ -537,6 +619,9 @@ static ENode* integralpointerpromote(ENode* expr) {
             }
         }
 
+#if MWCCPSP
+        expr = CExpr_PromoteTo(expr, type);
+#else
         if (ENODE_IS(expr, EINTCONST)) {
             expr->data.intval = CExpr_IntConstConvert(type, expr->rtype, expr->data.intval);
         } else {
@@ -544,6 +629,7 @@ static ENode* integralpointerpromote(ENode* expr) {
         }
 
         expr->rtype = type;
+#endif
     }
 
     return expr;
@@ -562,23 +648,37 @@ static ENode* padd(ENode* left, ENode* right) {
         innertype = TPTR_TARGET(left->rtype);
         innersize = innertype->size;
         if (innersize == 0) {
-            CDecl_CompleteType(innertype);
-            innersize = innertype->size;
-            if (innersize == 0) {
-                goto error;
+#if MWCC_ARM
+            // b137 (0x4CCC90): a void or function pointer steps by 1 under -gccext, in C
+            if (IS_TYPE_VOID(innertype) || IS_TYPE_FUNC(innertype)) {
+                if (!copts.gcc_extensions || copts.cplusplus) {
+                    goto error;
+                }
+                innersize = 1;
+            } else {
+#endif
+                CDecl_CompleteType(innertype);
+                innersize = innertype->size;
+                if (innersize == 0) {
+                    goto error;
+                }
+#if MWCC_ARM
             }
+#endif
         }
 
-        expr = makemultnode(right, intconstnode(TYPE(&stsignedint), innersize));
+        expr = makemultnode(right, intconstnode(CABI_PADD_SIZE_TYPE, innersize));
 
         if (ENODE_IS(expr, EINTCONST) && canadd2(left, expr->data.intval)) {
             return left;
         }
 
+#if !MWCC_ARM // b137 (0x4CCD40): (p + c) + i stays as it is, the constant is not moved out
         if (ENODE_IS(left, EADD) && ENODE_IS(left->data.diadic.right, EINTCONST)) {
             left->data.diadic.left = makediadicnode(left->data.diadic.left, expr, EADD);
             return left;
         }
+#endif
 
         expr = makediadicnode(left, expr, EADD);
         expr->rtype = left->rtype;
@@ -617,7 +717,7 @@ static ENode* padd(ENode* left, ENode* right) {
 
     expr = makemultnode(
         right,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         intconstnode((innersize > 0x7FFF) ? TYPE(&stofslong) : TYPE(&stsignedint), innersize)
 #else
         intconstnode((innersize > 0x7FFF) ? TYPE(&stsignedlong) : TYPE(&stsignedint), innersize)
@@ -650,6 +750,15 @@ static ENode* psub(ENode* left, ENode* right) {
 
     if (IS_TYPE_POINTER_ONLY(right->rtype)) {
         innersize = TPTR_TARGET(left->rtype)->size;
+#if MWCC_ARM
+        // b137 (0x4CCE10): void pointers are a byte apart under -gccext, in C
+        if (innersize == 0 && IS_TYPE_VOID(TPTR_TARGET(left->rtype))) {
+            if (!copts.gcc_extensions || copts.cplusplus) {
+                goto error;
+            }
+            innersize = 1;
+        }
+#endif
         if (innersize == 0) {
             CDecl_CompleteType(TPTR_TARGET(left->rtype));
             innersize = TPTR_TARGET(left->rtype)->size;
@@ -690,11 +799,23 @@ static ENode* psub(ENode* left, ENode* right) {
         innertype = TPTR_TARGET(left->rtype);
         innersize = innertype->size;
         if (innersize == 0) {
-            CDecl_CompleteType(innertype);
-            innersize = innertype->size;
-            if (innersize == 0) {
-                goto error;
+#if MWCC_ARM
+            // b137 (0x4CCC90): a void or function pointer steps by 1 under -gccext, in C
+            if (IS_TYPE_VOID(innertype) || IS_TYPE_FUNC(innertype)) {
+                if (!copts.gcc_extensions || copts.cplusplus) {
+                    goto error;
+                }
+                innersize = 1;
+            } else {
+#endif
+                CDecl_CompleteType(innertype);
+                innersize = innertype->size;
+                if (innersize == 0) {
+                    goto error;
+                }
+#if MWCC_ARM
             }
+#endif
         }
 
         expr = makemultnode(right, intconstnode(CABI_GetPtrDiffTType(), innersize));
@@ -810,12 +931,12 @@ static ENode* makeaddnode(ENode* left, ENode* right) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '+', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
     if (ENODE_IS(left, EFLOATCONST) && ENODE_IS(right, EFLOATCONST)) {
         left->data.floatval =
             CMach_CalcFloatDiadic(left->rtype, left->data.floatval, '+', right->data.floatval);
-        return left;
+        return ARM_ARITH(left);
     }
 
     if (ENODE_IS(left, EINTCONST) && canadd2(right, left->data.intval)) {
@@ -825,7 +946,7 @@ static ENode* makeaddnode(ENode* left, ENode* right) {
         return left;
     }
 
-    left = makediadicnode(left, right, EADD);
+    left = ARM_ARITH(makediadicnode(left, right, EADD));
     optimizecomm(left);
     if (IS_TYPE_FLOAT(left->rtype)) {
         left = CExpr_BinaryFloatExpression(left);
@@ -859,11 +980,11 @@ static ENode* makesubnode(ENode* left, ENode* right) {
     if (iszero(left)) {
         if (ENODE_IS(right, EINTCONST)) {
             right->data.intval = CInt64_Neg(right->data.intval);
-            return right;
+            return ARM_ARITH(right);
         }
         if (ENODE_IS(right, EFLOATCONST)) {
             right->data.floatval = CMach_CalcFloatMonadic(right->rtype, '-', right->data.floatval);
-            return right;
+            return ARM_ARITH(right);
         }
         return CExpr_UnaryFloatExpression(makemonadicnode(right, EMONMIN));
     }
@@ -871,19 +992,19 @@ static ENode* makesubnode(ENode* left, ENode* right) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '-', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
     if (ENODE_IS(left, EFLOATCONST) && ENODE_IS(right, EFLOATCONST)) {
         left->data.floatval =
             CMach_CalcFloatDiadic(left->rtype, left->data.floatval, '-', right->data.floatval);
-        return left;
+        return ARM_ARITH(left);
     }
 
     if (ENODE_IS(right, EINTCONST) && canadd2(left, CInt64_Neg(right->data.intval))) {
         return left;
     }
 
-    left = makediadicnode(left, right, ESUB);
+    left = ARM_ARITH(makediadicnode(left, right, ESUB));
     if (IS_TYPE_FLOAT(left->rtype)) {
         left = CExpr_BinaryFloatExpression(left);
     }
@@ -892,7 +1013,7 @@ static ENode* makesubnode(ENode* left, ENode* right) {
 }
 
 ENode* checkreference(ENode* expr) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     if (IS_TYPE_REFERENCE(expr->rtype)) {
         expr = makemonadicnode(expr, EINDIRECT);
         expr->rtype = TPTR_TARGET(expr->rtype);
@@ -967,7 +1088,7 @@ ENode* CExpr_PointerGeneration(ENode* expr) {
 }
 
 static void CExpr_ConstPointerCheck(ENode* expr, Type* type, short qual) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     Type* exprtype;
     Type* b;
     Type* a;
@@ -1163,7 +1284,7 @@ ENode* argumentpromotion(ENode* expr, Type* type, short qual, Boolean checkAcces
         ENode* result;
 
         expr = CExpr_AssignmentPromotion(expr, type, qual, FALSE);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69 0x467CFC, 2.3.3 0x46F3FC: an lvalue argument is passed by its address, without a copy
         if (ENODE_IS(expr, EINDIRECT)) {
             expr->data.monadic->rtype = CDecl_NewPointerType(expr->rtype);
@@ -1172,7 +1293,7 @@ ENode* argumentpromotion(ENode* expr, Type* type, short qual, Boolean checkAcces
         }
 #endif
         temp = CExpr_NewETEMPNode(type, TRUE);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         tempcopy = CExpr_CopyENode(temp);
 #else
         tempcopy = lalloc(sizeof(ENode));
@@ -1225,7 +1346,7 @@ ENodeList* CExpr_ScanExpressionList(Boolean is_parens) {
     while (1) {
         current->next = NULL;
         current->node = assignment_expression();
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x46F500) has no old_argmatch
+#if OLD_IS(OLD_233) // 2.3.3 (0x46F500) has no old_argmatch
         if (!ENODE_IS(current->node, EMEMBER)) {
 #else
         if (copts.old_argmatch && !ENODE_IS(current->node, EMEMBER)) {
@@ -1297,10 +1418,19 @@ ENode* CExpr_DoExplicitConversion(Type* type, UInt32 qual, ENodeList* list) {
             EINDIRECT
         );
         tempnode->rtype = type;
+#if MWCC_ARM
+        ENode_SetQuals(tempnode, qual);
+#else
         tempnode->flags = qual & ENODE_FLAG_QUALS;
+#endif
         return tempnode;
     }
 #endif
+#if OLD_IS(OLD_233)
+    // 2.3.3 (0x46F5B0): T() of a POD class is constructed (not initialized)
+    // like any other
+    (void)obj;
+#else
     if (!list && CClass_IsPODClass(TYPE_CLASS(type))) {
         obj = CParser_NewGlobalDataObject(NULL);
         obj->name = CParser_GetUniqueName();
@@ -1312,9 +1442,14 @@ ENode* CExpr_DoExplicitConversion(Type* type, UInt32 qual, ENodeList* list) {
 
         tempnode = makemonadicnode(create_temp_node(type), EINDIRECT);
         tempnode->rtype = type;
+#if MWCC_ARM
+        ENode_SetQuals(tempnode, qual);
+#else
         tempnode->flags = qual & ENODE_FLAG_QUALS;
+#endif
         return makediadicnode(tempnode, create_objectnode(obj), EASS);
     }
+#endif
 
     return CExpr_ConstructObject(
         TYPE_CLASS(type), create_temp_node(type), list, TRUE, TRUE, TRUE, TRUE, TRUE
@@ -1460,7 +1595,7 @@ ENode* CExpr_MakeNameLookupResultExpr(NameResult* pr) {
 #else
                 CClass_CheckEnumAccess(pr->basePath, OBJ_ENUM_CONST(pr->object));
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
                 expr = CExpr_NewENode(EINTCONST);
 #else
                 expr = lalloc(sizeof(ENode));
@@ -1624,6 +1759,11 @@ static ENode* CExpr_ParseNameResultExpr(
                         }
 
                         result = create_objectnode(OBJECT(pr->object));
+#if OLD_IS(OLD_233)
+                        // 2.3.3 (0x46FE60) drops the object expression of a
+                        // static member access, side effects and all
+                        expr = NULL;
+#endif
                         if (expr) {
                             while (ENODE_IS(expr, EINDIRECT)) {
                                 expr = expr->data.monadic;
@@ -1721,7 +1861,7 @@ static ENode* CExpr_ParseNameResultExpr(
                         }
                     }
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
                 result = CExpr_NewENode(EINTCONST);
 #else
                 result = lalloc(sizeof(ENode));
@@ -1932,7 +2072,7 @@ static ENode* CExpr_ParseRotate(Boolean is_right) {
     return makediadicnode(expr1, expr2, is_right ? EROTR : EROTL);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (1)
 #endif
@@ -1962,7 +2102,7 @@ static ENode* CExpr_ParseNextArg(void) {
         return nullnode();
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 (0x468D70): a call to the runtime's __builtin_next_arg with the
     // parameter, returning void* (as 3.0.1); no CMach_RoundedSizeOf
     (void)rounded_size;
@@ -1987,7 +2127,7 @@ static ENode* CExpr_ParseNextArg(void) {
         return expr;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2056,12 +2196,18 @@ static ENode* CExpr_ParseVecStep(void) {
 }
 
 static SInt32 CExpr_BuiltInComputeAlign(Type* type) {
-    return CMach_GetTypeAlign(type);
+    return CMACH_TYPE_ALIGN(type);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (625)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 635 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -631 // b137 asserts
 #endif
 static SInt32 CExpr_AtomTypeID(UInt8 integral) {
     switch (integral) {
@@ -2116,7 +2262,7 @@ static SInt32 CExpr_AtomTypeID(UInt8 integral) {
         case IT_24:
             return 39;
         default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1856);
 #else
             CError_FATAL(1976);
@@ -2124,7 +2270,13 @@ static SInt32 CExpr_AtomTypeID(UInt8 integral) {
             return 0;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -2202,7 +2354,7 @@ static SInt32 CExpr_BuiltInComputeVArgType(Type* type) {
 #if MWCCPSP
             if (COPTS_GONE(soft_float)) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (COPTS_X.soft_float) {
 #else
             if (copts.soft_float) {
@@ -2213,7 +2365,7 @@ static SInt32 CExpr_BuiltInComputeVArgType(Type* type) {
 #if MWCCPSP
                 } else if (COPTS_GONE(incompatible_sfpe_double_params)) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 } else if (COPTS_X.incompatible_sfpe_double_params) {
 #else
                 } else if (copts.incompatible_sfpe_double_params) {
@@ -2319,7 +2471,7 @@ static ENode* CExpr_ParseBuiltin_isintconst(void) {
     return expr;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern ENode* CFunc_StatementExpression(void); // CFunc.c
 #endif
 #if MWCCPSP
@@ -2376,6 +2528,40 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf);
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
+#if MWCC_ARM
+extern ENode* func_00505D30(Type* type, UInt32 qual); // a compound literal (CInit.c 0x495F50)
+
+// b137 0x4B18C0: (type){...}
+static ENode* CExpr_CompoundLiteral(void) {
+    DeclInfo di;
+    ENode* expr;
+
+    tk = lex();
+    memclrw(&di, sizeof(DeclInfo));
+    CParser_GetDeclSpecs(&di, FALSE);
+    scandeclarator(&di);
+    if (tk != ')') {
+        CError_ErrorSkip(ERR_RPAREN_EXPECTED);
+    } else {
+        tk = lex();
+    }
+    if (di.name != NULL) {
+        CError_Error(ERR_ILLEGAL_TYPE_CAST);
+    }
+    if (tk != '{') {
+        CError_Error(ERR_EXPRESSION_SYNTAX_ERROR);
+        return nullnode();
+    }
+    if (!(expr = func_00505D30(di.thetype, di.qual))) {
+        return nullnode();
+    }
+    if (ENODE_IS(expr, EINDIRECT)) {
+        ENode_AddFlags(expr, 0x8000);
+    }
+    return expr;
+}
+#endif
+
 // 0x516530
 static ENode* primary_expression(Boolean isAddressOf) {
     NameResult pr;
@@ -2456,6 +2642,12 @@ static ENode* primary_expression(Boolean isAddressOf) {
             tk = lex();
             return expr;
         case '(':
+#if MWCC_ARM // b137 0x4B1C82: a compound literal (type){...} is a primary expression
+            if ((copts.c9x || copts.gcc_extensions || !copts.ANSIstrict) &&
+                islookaheaddeclaration()) {
+                return CExpr_CompoundLiteral();
+            }
+#endif
             tk = lex();
             if (tk == '{') {
                 if (copts.ANSIstrict && !copts.gcc_extensions) {
@@ -2474,9 +2666,15 @@ static ENode* primary_expression(Boolean isAddressOf) {
             } else {
                 tk = lex();
             }
+#if MWCC_ARM // b137 0x4B1FFC: only with -gccext, and the flag is 8
+            if (ENODE_IS(expr, EASS) && copts.gcc_extensions) {
+                ENode_AddFlags(expr, 8);
+            }
+#else
             if (ENODE_IS(expr, EASS)) {
                 expr->flags |= ENODE_FLAG_PARENS;
             }
+#endif
             return expr;
         case TK_IDENTIFIER:
             if (tkidentifier->name[0] == '_' && tkidentifier->name[1] == '_') {
@@ -2520,7 +2718,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
 
     switch (tk) {
         case TK_TRUE:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
             expr = CExpr_NewENode(EINTCONST);
 #else
             expr = lalloc(sizeof(ENode));
@@ -2533,7 +2731,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
             tk = lex();
             return expr;
         case TK_FALSE:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
             expr = CExpr_NewENode(EINTCONST);
 #else
             expr = lalloc(sizeof(ENode));
@@ -2546,13 +2744,13 @@ static ENode* primary_expression(Boolean isAddressOf) {
             tk = lex();
             return expr;
         case TK_INTCONST:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             expr = CExpr_NewENode(EINTCONST);
 #else
             expr = lalloc(sizeof(ENode));
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
             // as TK_FLOATCONST below: promote() turns this node into a float
             // constant in place (a cast or an argument converted to float),
             // which keeps the hascall byte lalloc left; native takes b69's
@@ -2564,7 +2762,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
 #endif
 #endif
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
             expr->type = EINTCONST;
             expr->cost = 0;
             expr->flags = 0;
@@ -2575,7 +2773,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
             return expr;
         case TK_FLOATCONST:
             expr = lalloc(sizeof(ENode));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             // b69 (0x469350) leaves this node's ignored/hascall bytes as lalloc
             // found them, and the back end's call_function (0x4A4063) evaluates
             // an argument whose hascall byte is set before the others; a float
@@ -2638,7 +2836,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
         case TK_AT_PROTOCOL:
             return CObjC_ParseProtocolExpression();
         case '@':
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (COPTS_X.objective_c) {
 #else
             if (copts.objective_c) {
@@ -2648,7 +2846,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
             break;
         case '(':
             tk = lex();
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             // GCC statement expression ({ ... }) (b52 0x47A3A0, as 3.0.1)
             if (tk == '{') {
                 if (copts.ANSIstrict && !copts.gcc_extensions) {
@@ -2669,7 +2867,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
             }
             return expr;
         case '[':
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (COPTS_X.objective_c) {
 #else
             if (copts.objective_c) {
@@ -2696,7 +2894,7 @@ static ENode* primary_expression(Boolean isAddressOf) {
                     return CExpr_ParseNextArg();
                 }
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (COPTS_X.altivec_model && !strcmp("vec_step", tkidentifier->name)) {
 #else
             if (copts.altivec_model && !strcmp("vec_step", tkidentifier->name)) {
@@ -2751,7 +2949,7 @@ extern NameSpaceObjectList* CScope_CopyNameSpaceObjectList(
 ); // 0x4ED0D0
 static void CExpr_ObjAccessUnalias(EObjAccess* acc);
 static ENode* CExpr_MemberVarAccess301(
-    ENode* expr, TypeClass* tclass, BClassList* path, ObjMemberVar* ivar
+    ENode* expr, TypeClass* tclass, TypeClass* memberclass, ObjMemberVar* ivar
 );
 ENode* CExpr_ClassAccessNode301(
     ENode* expr,
@@ -2762,7 +2960,7 @@ ENode* CExpr_ClassAccessNode301(
     Boolean unused
 );
 extern ENode* func_004E23B0(
-    TypeClass* tclass, BClassList* path, ObjMemberVar* ivar, ENode* expr
+    TypeClass* tclass, TypeClass* memberclass, ObjMemberVar* ivar, ENode* expr
 ); // SOM member variable access
 extern void func_00500ED0(
     void* a, void* b, void* c, AccessType access, void* obj, void* unk
@@ -2776,26 +2974,26 @@ static SInt32 func_00516F40(Type* type) {
     switch (type->type) {
         case TYPEVOID:
             return 0;
+        case TYPEFUNC:
+            return 10;
+        case TYPEENUM:
+            return 3;
         case TYPEINT:
             return 1;
         case TYPEFLOAT:
             return 8;
-        case TYPEENUM:
-            return 3;
-        case TYPESTRUCT:
-            return 12;
-        case TYPECLASS:
-            return 12;
-        case TYPEFUNC:
-            return 10;
-        case TYPEMEMBERPOINTER:
         case TYPEPOINTER:
+        case TYPEMEMBERPOINTER:
             if (TPTR_TARGET(type)->type == TYPEFUNC) {
                 return 12;
             }
             return 5;
         case TYPEARRAY:
             return 14;
+        case TYPESTRUCT:
+            return 12;
+        case TYPECLASS:
+            return 12;
         case TYPEBITFIELD:
             return -1;
         case TYPETEMPLATE:
@@ -2806,7 +3004,6 @@ static SInt32 func_00516F40(Type* type) {
 }
 extern SInt32 func_00516FB0(Type* type); // __builtin_type / __builtin_ntype
 extern void func_00464B40(Type* type);
-extern ENode* func_00513730(void); // unary_expression (3.0.1)
 
 // 0x516D60: the value of a type operator: 0 sizeof, 1 __alignof__, 3
 // __builtin_align, 4 __builtin_type, 5 __builtin_vargtype, 6
@@ -2878,14 +3075,14 @@ ENode* CExpr_TypeOpValue(UInt8 kind, Type* type, ENode* expr) {
                     CError_Error(ERR_ILLEGAL_TYPE);
                 }
             }
-            if (!(value = CMach_GetTypeAlign(type))) {
+            if (!(value = CMACH_TYPE_ALIGN(type))) {
                 value = 1;
             }
             break;
         case 2:
             CError_FATAL(2897);
         case 3:
-            value = CMach_GetTypeAlign(type);
+            value = CMACH_TYPE_ALIGN(type);
             break;
         case 4:
             value = func_00516FB0(type);
@@ -2912,6 +3109,10 @@ ENode* CExpr_TypeOpValue(UInt8 kind, Type* type, ENode* expr) {
 }
 
 // 0x516C00: a type operator's operand, `(type-id)` or a unary expression
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -686 // b137 asserts
+#endif
 static ENode* CExpr_ParseTypeOp(UInt8 kind) {
     DeclInfo di;
     ENode* expr;
@@ -2923,7 +3124,7 @@ static ENode* CExpr_ParseTypeOp(UInt8 kind) {
         memclrw(&di, sizeof(DeclInfo));
         CParser_GetDeclSpecs(&di, FALSE);
         scandeclarator(&di);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         if (di.name != NULL) {
 #else
         if (di.name) {
@@ -2940,7 +3141,7 @@ static ENode* CExpr_ParseTypeOp(UInt8 kind) {
             type = TPTR_TARGET(type);
         }
     } else {
-        expr = func_00513730();
+        expr = unary_expression();
         if (CTemplTool_IsTemplDepExpr(expr)) {
             return CExpr_TypeOpValue(kind, NULL, expr);
         }
@@ -2959,6 +3160,10 @@ static ENode* CExpr_ParseTypeOp(UInt8 kind) {
     CDecl_CompleteType(type);
     return CExpr_TypeOpValue(kind, type, NULL);
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 // 0x517440: the expression for a looked-up name (`expr`: the object of a
 // member access)
@@ -3024,7 +3229,7 @@ static ENode* CExpr_NameResultExpr(NameResult* pr, ENode* expr, Boolean isAddres
         memclrw(&acc, sizeof(EObjAccess));
         acc.list = CExpr_DropTypeObjects(pr->objects);
         acc.tclass = (TypeClass*)pr->basePath; // 3.0.1: the class at +0x18, the path at +0x1C
-        acc.path = pr->unk1C;
+        acc.memberclass = pr->memberclass;
         acc.templargs = NULL;
         acc.expr = expr;
         acc.name = NULL;
@@ -3267,9 +3472,14 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf) {
             }
             result = create_objectnode(obj);
             if (acc->tclass) {
-                func_00500ED0(NULL, acc->tclass, acc->path, obj->access, obj, NULL);
+                func_00500ED0(NULL, acc->tclass, acc->memberclass, obj->access, obj, NULL);
             }
+#if OLD_IS(OLD_233)
+            // 2.3.3 drops the object expression of a static member access
+            if (0) {
+#else
             if ((expr = acc->expr)) {
+#endif
                 while (ENODE_IS(expr, EINDIRECT)) {
                     expr = expr->data.monadic;
                 }
@@ -3286,7 +3496,7 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf) {
         case OT_ENUMCONST:
             ec = OBJ_ENUM_CONST(list->object);
             if (acc->tclass) {
-                func_00500ED0(NULL, acc->tclass, acc->path, ec->access, NULL, ec->name);
+                func_00500ED0(NULL, acc->tclass, acc->memberclass, ec->access, NULL, ec->name);
             }
             if (!IS_TYPE_TEMPLATE(ec->type)) {
                 result = CExpr_NewENode(EINTCONST);
@@ -3322,7 +3532,11 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf) {
                 base = CExpr_NewTemplDepENode(TDE301_ENUMVAL);
                 ((TDEEnumVal*)&base->data)->expr = expr;
                 ((TDEEnumVal*)&base->data)->tenum = tenum;
+#if MWCC_ARM
+                ((TDEEnumVal*)&base->data)->qual = ENODE_QUALS(expr);
+#else
                 ((TDEEnumVal*)&base->data)->qual = expr->flags & ENODE_FLAG_QUALS;
+#endif
             }
             return base;
 
@@ -3330,9 +3544,9 @@ ENode* CExpr_ObjAccessExpr(EObjAccess* acc, Boolean isAddressOf) {
             if (acc->isambig) {
                 CError_Error(ERR_AMBIGUOUS_ACCESS_CLASS_STRUCT_UNION_MEMBER);
             }
-            CError_ASSERT(1999, acc->tclass && acc->path);
+            CError_ASSERT(1999, acc->tclass && acc->memberclass);
             result = CExpr_MemberVarAccess301(
-                acc->expr, acc->tclass, acc->path, OBJ_MEMBER_VAR(list->object)
+                acc->expr, acc->tclass, acc->memberclass, OBJ_MEMBER_VAR(list->object)
             );
             if (IS_TYPE_REFERENCE(result->rtype)) {
                 result = makemonadicnode(result, EINDIRECT);
@@ -3360,8 +3574,12 @@ templdep:
 
 // 0x517F60: a template-dependent access to a lone block-scope alias
 // (extern declaration) refers to the global itself
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -1195 // b137 asserts
+#endif
 static void CExpr_ObjAccessUnalias(EObjAccess* acc) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     Object* obj;
     NameSpaceObjectList* list;
     NameSpaceObjectList* n;
@@ -3385,6 +3603,10 @@ static void CExpr_ObjAccessUnalias(EObjAccess* acc) {
         }
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 // 0x517FE0: a member named after `.` or `->` (`expr` is the object)
 ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
@@ -3415,7 +3637,12 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
                 // a static member: the object expression only for its side effects
                 if (pr->basePath) {
                     func_00500ED0(
-                        NULL, pr->basePath, pr->unk1C, OBJECT(pr->object)->access, pr->object, NULL
+                        NULL,
+                        pr->basePath,
+                        pr->memberclass,
+                        OBJECT(pr->object)->access,
+                        pr->object,
+                        NULL
                     );
                 }
                 if ((scan = expr)) {
@@ -3436,7 +3663,7 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
                     func_00500ED0(
                         NULL,
                         pr->basePath,
-                        pr->unk1C,
+                        pr->memberclass,
                         OBJ_ENUM_CONST(ob)->access,
                         NULL,
                         OBJ_ENUM_CONST(ob)->name
@@ -3452,7 +3679,7 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
                 }
                 CError_ASSERT(1668, pr->basePath);
                 result = CExpr_MemberVarAccess301(
-                    expr, (TypeClass*)pr->basePath, pr->unk1C, OBJ_MEMBER_VAR(pr->object)
+                    expr, (TypeClass*)pr->basePath, pr->memberclass, OBJ_MEMBER_VAR(pr->object)
                 );
                 if (IS_TYPE_REFERENCE(result->rtype)) {
                     result = makemonadicnode(result, EINDIRECT);
@@ -3468,7 +3695,7 @@ ENode* CExpr_MemberNameExpr(NameResult* pr, ENode* expr) {
         result = CExpr_NewENode(EOBJACCESS);
         result->rtype = &stvoid;
         result->data.objaccess.tclass = (TypeClass*)pr->basePath;
-        result->data.objaccess.path = pr->unk1C;
+        result->data.objaccess.memberclass = pr->memberclass;
         result->data.objaccess.expr = expr;
         result->data.objaccess.is_qualified = pr->is_qualified;
         result->data.objaccess.isambig = pr->isambig;
@@ -3491,7 +3718,7 @@ member:
     result = CExpr_NewENode(EOBJACCESS);
     result->rtype = &stvoid;
     result->data.objaccess.tclass = (TypeClass*)pr->basePath;
-    result->data.objaccess.path = pr->unk1C;
+    result->data.objaccess.memberclass = pr->memberclass;
     result->data.objaccess.expr = expr;
     result->data.objaccess.is_qualified = pr->is_qualified;
     result->data.objaccess.isambig = pr->isambig;
@@ -3505,22 +3732,21 @@ member:
 // 0x5183E0: the list without its types (a copy when there are any)
 static NameSpaceObjectList* CExpr_DropTypeObjects(NameSpaceObjectList* list) {
     NameSpaceObjectList* scan;
-    NameSpaceObjectList* copy;
     NameSpaceObjectList** link;
 
     for (scan = list; scan; scan = scan->next) {
         if (scan->object->otype == OT_TYPE || scan->object->otype == OT_TYPETAG) {
-            copy = CScope_CopyNameSpaceObjectList(list, FALSE);
-            link = &copy;
-            for (scan = copy; scan; scan = *link) {
-                if (scan->object->otype == OT_TYPE || scan->object->otype == OT_TYPETAG) {
-                    *link = scan->next;
+            scan = CScope_CopyNameSpaceObjectList(list, FALSE);
+            link = &scan;
+            while (*link) {
+                if ((*link)->object->otype == OT_TYPE || (*link)->object->otype == OT_TYPETAG) {
+                    *link = (*link)->next;
                 } else {
-                    link = &scan->next;
+                    link = &(*link)->next;
                 }
             }
-            if (copy) {
-                return copy;
+            if (scan) {
+                return scan;
             }
             return list;
         }
@@ -3528,8 +3754,11 @@ static NameSpaceObjectList* CExpr_DropTypeObjects(NameSpaceObjectList* list) {
     return list;
 }
 
+#endif
+#if MWCCPSP || MWCC_OLD_LATE
 // 0x518C10: construct the object objexpr (of class tclass) from expr: a
-// temporary constructed for it is built in place instead
+// temporary constructed for it is built in place instead (b52 0x46C490: its
+// 3.0.1 CInit calls it)
 ENode* func_00518C10(
     ENode* objexpr, ENode* expr, TypeClass* tclass, void* qual, Boolean checkAccess, Boolean noconv
 ) {
@@ -3562,30 +3791,33 @@ ENode* func_00518C10(
     }
     return CExpr_ConstructObject(tclass, objexpr, list, TRUE, TRUE, TRUE, TRUE, noconv);
 }
+#endif
+#if MWCCPSP
 
 // 0x518470: a data member through `expr` (or `this`), found in `tclass`
 static ENode* CExpr_MemberVarAccess301(
-    ENode* expr, TypeClass* tclass, BClassList* path, ObjMemberVar* ivar
+    ENode* expr, TypeClass* tclass, TypeClass* memberclass, ObjMemberVar* ivar
 ) {
     TypeClass* objclass;
 
     if (expr) {
-        objclass = TYPE_CLASS(expr->rtype);
-        if (!IS_TYPE_CLASS(objclass)) {
+        if (IS_TYPE_CLASS(expr->rtype)) {
+            objclass = TYPE_CLASS(expr->rtype);
+        } else {
             CError_Error(ERR_ILLEGAL_USE_NON_STATIC_MEMBER);
             return nullnode();
         }
-    } else if (!(objclass = cscope_currentclass)) {
+    } else if ((objclass = cscope_currentclass) == NULL) {
         CError_Error(ERR_ILLEGAL_USE_NON_STATIC_MEMBER);
         return nullnode();
     }
 
-    func_00500ED0(objclass, tclass, path, ivar->access, NULL, ivar->name);
+    func_00500ED0(objclass, tclass, memberclass, ivar->access, NULL, ivar->name);
     CError_ASSERT(1447, tclass);
     if (tclass->sominfo) {
-        return func_004E23B0(objclass, path, ivar, expr);
+        return func_004E23B0(objclass, memberclass, ivar, expr);
     }
-    if (!(expr = CExpr_ClassAccessNode301(expr, tclass, TYPE_CLASS(path), NULL, ivar, TRUE))) {
+    if (!(expr = CExpr_ClassAccessNode301(expr, tclass, memberclass, NULL, ivar, TRUE))) {
         return nullnode();
     }
     return CClass_AccessMember(expr, ivar->type, ivar->qual, ivar->offset);
@@ -3701,7 +3933,7 @@ ENode* CExpr_ClassAccessNode301(
     if (obj) {
         while (obj->datatype == DALIAS) {
             obj = obj->u.alias.object;
-            CError_ASSERT(1396, obj->nspace->theclass);
+            CError_ASSERT(1396, obj->nspace->theclass != NULL);
             expr = CClass_ClassPointerCast(
                 expr, memberclass, obj->nspace->theclass, FALSE, TRUE, FALSE
             );
@@ -3774,7 +4006,7 @@ static ENode* call_ptmf(ENode* expr) {
     list->next = args;
     list->node = expr->data.mfpointer.mfpointer->data.monadic;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (!COPTS_T.old_argmatch) {
 #else
     if (!copts.old_argmatch) {
@@ -3875,15 +4107,23 @@ parsed:
         CError_Error(ERR_LPAREN_EXPECTED);
     }
 
+#if OLD_IS(OLD_233)
+    // 2.3.3 (0x470FAC): the object's EINDIRECT itself becomes the void cast
+    // (of the address, not the object)
+    CError_ASSERT(2482, ENODE_IS(expr, EINDIRECT));
+    expr->type = ETYPCON;
+#else
     expr = makemonadicnode(expr, ETYPCON);
+#endif
     expr->rtype = &stvoid;
     return expr;
 }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 extern ENode* func_00543CA0(void); // static_cast (CRTTI.c)
+#endif
+#if MWCCPSP
 static ENode* CExpr_Subscript301(ENode* expr, ENode* index);
-extern ENode* func_00524050(ENode* func, ENodeList* args); // f(args)
 typedef struct CExprMemberQual CExprMemberQual;
 static ENode* CExpr_MemberAccess301(ENode* expr, CExprMemberQual* mq, Boolean arrow);
 static ENode* CExpr_PostIncrement301(ENode* expr);
@@ -3929,16 +4169,20 @@ static ENode* CExpr_Subscript301(ENode* expr, ENode* index) {
 
 #pragma auto_inline off
 // 0x516100: x++
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -2083 // b137 asserts
+#endif
 static ENode* CExpr_PostIncrement301(ENode* expr) {
     Conversion conv;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* e;
 #endif
 
     if (CTemplTool_IsTemplDepExpr(expr)) {
         return CTempl_MakeTemplDepExpr(NULL, EPOSTINC, expr);
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     e = CExpr_RewriteConst(pointer_generation2(expr));
     expr = e;
     if (copts.cplusplus && CExpr_CheckOperator(TK_INCREMENT, e, nullnode(), &conv)) {
@@ -3963,6 +4207,10 @@ static ENode* CExpr_PostIncrement301(ENode* expr) {
     checkadditive(expr);
     return CodeGen_CheckExpr(makemonadicnode(expr, EPOSTINC));
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #pragma auto_inline reset
 
 #undef CError_B119_SHIFT
@@ -4065,7 +4313,7 @@ static ENode* postfix_expression(Boolean isAddressOf) {
                 if (tk != ')') {
                     CError_Error(ERR_RPAREN_EXPECTED);
                 }
-                expr = func_00524050(expr, args);
+                expr = CExpr_MakeFunctionCall(expr, args);
                 tk = lex();
                 break;
             case '.':
@@ -4122,7 +4370,6 @@ typedef struct TypeList301 {
 
 extern CExprMemberQual* func_00515410(Boolean flag); // the member name after . or ->
 extern ENode* func_005157E0(ENode* expr, CExprMemberQual* mq); // member access with a parsed name
-extern Boolean func_00464EE0(Type* type);
 
 // 0x514E00: x.m and x->m (operator-> chains, a class rvalue goes through
 // a temporary)
@@ -4181,7 +4428,7 @@ static ENode* CExpr_MemberAccess301(ENode* expr, CExprMemberQual* mq, Boolean ar
 
     if (ENODE_IS(expr, EFUNCCALL) &&
         (IS_TYPE_STRUCT(expr->rtype) || IS_TYPE_CLASS(expr->rtype)) &&
-        !func_00464EE0(expr->rtype)) {
+        !Type_RequiresMemoryReturn(expr->rtype)) {
         temp = CExpr_NewETEMPNode(expr->rtype, TRUE);
         copy = CExpr_CopyENode(temp);
         temp = makemonadicnode(temp, EINDIRECT);
@@ -4368,7 +4615,11 @@ static ENode* postfix_expression(Boolean isAddressOf) {
                 expr = CRTTI_Parse_reinterpret_cast();
                 break;
             case TK_STATIC_CAST:
+#if MWCC_OLD_LATE
+                expr = func_00543CA0(); // 3.0.1's static_cast (CRTTI.c)
+#else
                 expr = CRTTI_Parse_static_cast();
+#endif
                 break;
             case TK_TYPEID:
                 expr = CRTTI_ParseTypeID();
@@ -4464,7 +4715,7 @@ dont_do_indirect:
                 return expr;
             }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (copts.cplusplus && COPTS_X.objective_c && CObjC_IsType_id(expr->rtype)) {
 #else
             if (copts.cplusplus && copts.objective_c && CObjC_IsType_id(expr->rtype)) {
@@ -4484,7 +4735,7 @@ dont_do_indirect:
                 (IS_TYPE_CLASS(expr->rtype) || IS_TYPE_STRUCT(expr->rtype)) &&
                 !CEXPR_RESULT_IN_MEMORY(expr->rtype)) {
                 temp = CExpr_NewETEMPNode(expr->rtype, TRUE);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 copy = CExpr_CopyENode(temp);
 #else
                 copy = lalloc(sizeof(ENode));
@@ -4504,7 +4755,7 @@ dont_do_indirect:
             }
             if (IS_TYPE_CLASS(expr->rtype)) {
                 CDecl_CompleteType(expr->rtype);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (B69_OBJCINFO(TYPE_CLASS(expr->rtype)) &&
 #else
                 if (TYPE_CLASS(expr->rtype)->objcinfo &&
@@ -4551,7 +4802,7 @@ dont_do_indirect:
             }
             if (!ENODE_IS(expr, EINDIRECT)) {
                 subexpr = CExpr_NewETEMPNode(expr->rtype, TRUE);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 copy = CExpr_CopyENode(subexpr);
 #else
                 copy = lalloc(sizeof(ENode));
@@ -4705,7 +4956,7 @@ static ENode* CExpr_ParseAlignof(void) {
         }
     }
 
-    align = CMach_GetTypeAlign(type);
+    align = CMACH_TYPE_ALIGN(type);
     if (align == 0) {
         align = 1;
     }
@@ -4728,14 +4979,14 @@ SInt32 scanalignof(void) {
 static ENode* logicalexpression(ENode* expr) {
     if (copts.cplusplus && copts.booltruefalse) {
         expr->rtype = TYPE(&stbool);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         return expr;
 #else
     } else {
         expr->rtype = TYPE(&stsignedint);
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     expr->rtype = TYPE(&stsignedint);
 #endif
     return expr;
@@ -4767,7 +5018,7 @@ ENode* getnodeaddress(ENode* expr, Boolean isAddressOf) {
 #if MWCCPSP
     result = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     result = CExpr_CopyENode(expr);
 #else
     result = lalloc(sizeof(ENode));
@@ -4782,7 +5033,11 @@ restart:
         case EPREDEC:
             result->type = ETYPCON;
             if (IS_TYPE_POINTER_ONLY(result->rtype)) {
+#if MWCC_ARM
+                ENode_SetQuals(result, TPTR_QUAL(result->rtype));
+#else
                 result->flags = TPTR_QUAL(result->rtype) & ENODE_FLAG_QUALS;
+#endif
             }
             result->rtype = CDecl_NewPointerType(result->rtype);
             return result;
@@ -4868,7 +5123,7 @@ static ENode* CExpr_MakePTDM(ENode* expr) {
     return result;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
@@ -4887,6 +5142,10 @@ static ENode* CExpr_MemberFuncPointer(
 ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, Boolean c);
 // 0x514200: a pointer to member from an EOBJACCESS node: a data member's
 // offset + 1, or the member function chosen for `type`
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4091 // b137 asserts
+#endif
 ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, Boolean c) {
     ObjMemberVar* ivar;
     TypeMemberPointer* tmptr;
@@ -4915,7 +5174,7 @@ ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, 
         func_00500ED0(
             expr->data.objaccess.tclass,
             expr->data.objaccess.tclass,
-            expr->data.objaccess.path,
+            expr->data.objaccess.memberclass,
             ivar->access,
             NULL,
             ivar->name
@@ -4926,10 +5185,14 @@ ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, 
         memclrw(tmptr, sizeof(TypeMemberPointer));
         tmptr->type = TYPEMEMBERPOINTER;
         tmptr->size = 4;
-        tmptr->ty2 = TYPE(expr->data.objaccess.path);
+        tmptr->ty2 = TYPE(expr->data.objaccess.memberclass);
         tmptr->ty1 = ivartype;
         result->rtype = TYPE(tmptr);
+#if MWCC_ARM
+        ENode_SetQuals(result, ivar->qual);
+#else
         result->flags = ivar->qual & ENODE_FLAG_QUALS;
+#endif
         CInt64_SetLong(&result->data.intval, ivar->offset + 1);
         return result;
     }
@@ -4940,7 +5203,7 @@ ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, 
     }
     return CExpr_MemberFuncPointer(
         expr->data.objaccess.tclass,
-        TYPE_CLASS(expr->data.objaccess.path),
+        expr->data.objaccess.memberclass,
         expr->data.objaccess.list,
         expr->data.objaccess.templargs,
         type,
@@ -4949,6 +5212,10 @@ ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, 
         c
     );
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 // 0x514380: a pointer to member function: the function that fits `type`
 // (a second pass ignores the exact type when `retry`), its data object
@@ -5199,7 +5466,7 @@ ENode* getpointertomemberfunc(ENode* expr, Type* type, Boolean buildData) {
 
     return create_objectnode(dataobj);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -5215,6 +5482,12 @@ static ENode* getpointertomember(ENode* expr) {
     if (!expr->data.emember->list->next) {
         if (expr->data.emember->list->object->otype == OT_MEMBERVAR) {
             return CExpr_MakePTDM(expr);
+#if MWCC_OLD_LATE
+        } else if (TRUE) {
+            // b52 (0x4708D0): the member function stays an object access until
+            // its conversion picks it (a match, then the conversion itself)
+            return expr;
+#endif
         } else {
             return getpointertomemberfunc(expr, NULL, TRUE);
         }
@@ -5223,12 +5496,16 @@ static ENode* getpointertomember(ENode* expr) {
     return expr;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -2179 // b137 asserts
+#endif
 ENode* CExpr_New_ELOGNOT_Node(ENode* input) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define expr input
 #else
     ENode* expr;
@@ -5280,25 +5557,29 @@ ENode* CExpr_New_ELOGNOT_Node(ENode* input) {
             expr = makemonadicnode(expr, ELOGNOT);
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     expr = CodeGen_CheckExpr(expr);
     return logicalexpression(expr);
 #else
     return logicalexpression(CodeGen_CheckExpr(expr));
 #endif
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef expr
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
 ENode* CExpr_New_EMONMIN_Node(ENode* input) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define expr input
 #else
     ENode* expr;
@@ -5329,19 +5610,19 @@ ENode* CExpr_New_EMONMIN_Node(ENode* input) {
                 expr->data.intval = CMach_CalcIntMonadic(expr->rtype, '-', expr->data.intval);
                 return expr;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr = makemonadicnode(expr, EMONMIN);
             expr = CodeGen_CheckExpr(expr);
             return expr;
 #else
-            return CodeGen_CheckExpr(makemonadicnode(expr, EMONMIN));
+            return CodeGen_CheckExpr(ARM_ARITH(makemonadicnode(expr, EMONMIN)));
 #endif
         case TYPEFLOAT:
             if (ENODE_IS(expr, EFLOATCONST)) {
                 expr->data.floatval = CMach_CalcFloatMonadic(expr->rtype, '-', expr->data.floatval);
                 return expr;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr = CExpr_UnaryFloatExpression(makemonadicnode(expr, EMONMIN));
             expr = CodeGen_CheckExpr(expr);
             return expr;
@@ -5353,7 +5634,7 @@ ENode* CExpr_New_EMONMIN_Node(ENode* input) {
             return expr;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #undef expr
@@ -5403,7 +5684,6 @@ static ENode* CExpr_UnaryMinus301(ENode* expr);
 static ENode* CExpr_BinNot301(ENode* expr);
 static ENode* CExpr_LogNot301(ENode* expr);
 ENode* func_0051F4D0(Boolean global); // delete
-extern ENode* func_0051FEE0(Boolean global); // new (CExpr2.c)
 
 extern ENode* func_0051F530(
     ENode* expr, Boolean isGlobal, Boolean isArray
@@ -5427,9 +5707,13 @@ ENode* func_0051F4D0(Boolean isGlobal) {
 }
 
 // 0x513B30: ++x
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3310 // b137 asserts
+#endif
 static ENode* CExpr_PreIncrement301(ENode* expr) {
     Conversion conv;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* e;
 #endif
     ENode* one;
@@ -5437,7 +5721,7 @@ static ENode* CExpr_PreIncrement301(ENode* expr) {
     if (CTemplTool_IsTemplDepExpr(expr)) {
         return CTempl_MakeTemplDepExpr(NULL, EPREINC, expr);
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     e = CExpr_RewriteConst(pointer_generation2(expr));
     expr = e;
     if (copts.cplusplus && CExpr_CheckOperator(TK_INCREMENT, e, NULL, &conv)) {
@@ -5465,19 +5749,23 @@ static ENode* CExpr_PreIncrement301(ENode* expr) {
     checkadditive(expr);
     return CodeGen_CheckExpr(makemonadicnode(expr, EPREINC));
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 #pragma auto_inline off
 // 0x513C20: ~x
 static ENode* CExpr_BinNot301(ENode* expr) {
     Conversion conv;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* e;
 #endif
 
     if (CTemplTool_IsTemplDepExpr(expr)) {
         return CTempl_MakeTemplDepExpr(NULL, EBINNOT, expr);
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     e = CExpr_RewriteConst(pointer_generation2(expr));
     expr = e;
     if (copts.cplusplus && CExpr_CheckOperator('~', e, NULL, &conv)) {
@@ -5536,7 +5824,7 @@ static ENode* CExpr_AddressOf301(ENode* expr) {
 // 0x513DB0: *x
 static ENode* CExpr_Deref301(ENode* expr) {
     Conversion conv;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* e;
 #endif
     ENode* result;
@@ -5546,7 +5834,7 @@ static ENode* CExpr_Deref301(ENode* expr) {
         result->data.templdep.u.monadic = expr;
         return result;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     e = CExpr_RewriteConst(pointer_generation2(expr));
     expr = e;
     if (copts.cplusplus && CExpr_CheckOperator('*', e, NULL, &conv)) {
@@ -5577,7 +5865,7 @@ static ENode* CExpr_Deref301(ENode* expr) {
 // 0x513E70: +x
 static ENode* CExpr_UnaryPlus301(ENode* expr) {
     Conversion conv;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* e;
 #endif
     ENode* result;
@@ -5587,7 +5875,7 @@ static ENode* CExpr_UnaryPlus301(ENode* expr) {
         result->data.templdep.u.monadic = expr;
         return result;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     e = CExpr_RewriteConst(pointer_generation2(expr));
     expr = e;
     if (copts.cplusplus && CExpr_CheckOperator('+', e, NULL, &conv)) {
@@ -5614,7 +5902,11 @@ static ENode* CExpr_UnaryPlus301(ENode* expr) {
         case TYPEARRAY:
             return expr;
         default:
+#if MWCC_ARM
+            CError_Error(ERR_ILLEGAL_OPERAND_TYPE, expr->rtype, ENODE_QUALS(expr));
+#else
             CError_Error(ERR_ILLEGAL_OPERAND_TYPE, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
+#endif
             return expr;
     }
 }
@@ -5622,14 +5914,14 @@ static ENode* CExpr_UnaryPlus301(ENode* expr) {
 // 0x513F40: -x
 static ENode* CExpr_UnaryMinus301(ENode* expr) {
     Conversion conv;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* e;
 #endif
 
     if (CTemplTool_IsTemplDepExpr(expr)) {
         return CTempl_MakeTemplDepExpr(NULL, EMONMIN, expr);
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     e = CExpr_RewriteConst(pointer_generation2(expr));
     expr = e;
     if (copts.cplusplus && CExpr_CheckOperator('-', e, NULL, &conv)) {
@@ -5663,7 +5955,11 @@ static ENode* CExpr_UnaryMinus301(ENode* expr) {
             }
             return CodeGen_CheckExpr(CExpr_UnaryFloatExpression(makemonadicnode(expr, EMONMIN)));
         default:
+#if MWCC_ARM
+            CError_Error(ERR_ILLEGAL_OPERAND_TYPE, expr->rtype, ENODE_QUALS(expr));
+#else
             CError_Error(ERR_ILLEGAL_OPERAND_TYPE, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
+#endif
             return expr;
     }
 }
@@ -5671,7 +5967,7 @@ static ENode* CExpr_UnaryMinus301(ENode* expr) {
 // 0x514090: !x
 static ENode* CExpr_LogNot301(ENode* expr) {
     Conversion conv;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* e;
 #endif
     ENode* result;
@@ -5679,7 +5975,7 @@ static ENode* CExpr_LogNot301(ENode* expr) {
     if (CTemplTool_IsTemplDepExpr(expr)) {
         return CTempl_MakeTemplDepExpr(NULL, ELOGNOT, expr);
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     e = CExpr_RewriteConst(pointer_generation2(expr));
     expr = e;
     if (copts.cplusplus && CExpr_CheckOperator('!', e, NULL, &conv)) {
@@ -5710,7 +6006,11 @@ static ENode* CExpr_LogNot301(ENode* expr) {
             expr = CExpr_ConvertToCondition(expr);
             break;
         default:
+#if MWCC_ARM
+            CError_Error(ERR_ILLEGAL_OPERAND_TYPE, expr->rtype, ENODE_QUALS(expr));
+#else
             CError_Error(ERR_ILLEGAL_OPERAND_TYPE, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
+#endif
             return expr;
     }
     switch (expr->type) {
@@ -5749,11 +6049,11 @@ ENode* unary_expression(void) {
                     return func_0051F4D0(TRUE);
                 case TK_NEW:
                     tk = lex();
-                    return func_0051FEE0(TRUE);
+                    return scannew(TRUE);
             }
             return postfix_expression(FALSE);
         case TK_NEW:
-            return func_0051FEE0(FALSE);
+            return scannew(FALSE);
         case TK_DELETE:
             return func_0051F4D0(FALSE);
         case TK_INCREMENT:
@@ -5993,7 +6293,7 @@ ENode* unary_expression(void) {
                 return nullnode();
             }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
             expr = CExpr_NewENode(ELABEL);
 #else
             expr = lalloc(sizeof(ENode));
@@ -6027,7 +6327,7 @@ ENode* do_castnullcheck(ENode* condexpr, ENode* nullcheckexpr) {
 #if MWCCPSP
     result = CEXPR_COPYENODE(condexpr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     result = CExpr_CopyENode(condexpr);
 #else
     result = lalloc(sizeof(ENode));
@@ -6064,7 +6364,7 @@ ENode* CExpr_SafeClassPointerCast(
     return result;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
@@ -6140,7 +6440,7 @@ failed:
 #if MWCCPSP
             expr->rtype = TYPE_UNSIGNED_OFFSET;
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr->rtype = TYPE(&stofsulong);
 #else
             expr->rtype = TYPE(&stunsignedlong);
@@ -6150,7 +6450,7 @@ failed:
 #if MWCCPSP
                 makediadicnode(expr, intconstnode(TYPE_UNSIGNED_OFFSET, pathoffset), EADD), ETYPCON
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 makediadicnode(expr, intconstnode(TYPE(&stofsulong), pathoffset), EADD), ETYPCON
 #else
                 makediadicnode(expr, intconstnode(TYPE(&stunsignedlong), pathoffset), EADD), ETYPCON
@@ -6163,7 +6463,7 @@ failed:
     } else {
         expr = funccallexpr(
             rt_ptmf_cast,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             intconstnode(TYPE(&stofsulong), pathoffset),
 #else
             intconstnode(TYPE(&stsignedlong), pathoffset),
@@ -6177,7 +6477,7 @@ failed:
         return result;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -6197,13 +6497,13 @@ ENode* CExpr_MemberPointerConversion(ENode* expr, TypeMemberPointer* type, Boole
         return expr;
     }
     if (ENODE_IS(expr, EMEMBER)) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         expr = getpointertomemberfunc301(expr, TYPE(type), FALSE, buildData, retry);
         return expr;
 #elif MWCCPSP
         return getpointertomemberfunc301(expr, TYPE(type), FALSE, buildData, retry);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     expr = getpointertomemberfunc(expr, TYPE(type), buildData);
     return expr;
 #else
@@ -6230,7 +6530,11 @@ static ENode* CExpr_MemberPointerCast(ENode* expr, TypeMemberPointer* type, UInt
     }
 
     expr = PointerToMemberCast(expr, TYPE_MEMBER_POINTER(expr->rtype), type, FALSE);
+#if MWCC_ARM
+    ENode_SetQuals(expr, qual);
+#else
     expr->flags = qual & ENODE_FLAG_QUALS;
+#endif
     return expr;
 }
 
@@ -6243,7 +6547,7 @@ ENode* do_typecast(ENode* expr, Type* type, UInt32 qual) {
     ENode* tmp;
     short flags;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (!COPTS_T.old_argmatch) {
 #else
     if (!copts.old_argmatch) {
@@ -6400,7 +6704,7 @@ ENode* do_typecast(ENode* expr, Type* type, UInt32 qual) {
 #if MWCCPSP
             tmp->data.intval = CExpr_IntConstConvert(type, TYPE_UNSIGNED_OFFSET, tmp->data.intval);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             tmp->data.intval = CExpr_IntConstConvert(type, TYPE(&stofsulong), tmp->data.intval);
 #else
             tmp->data.intval = CExpr_IntConstConvert(type, TYPE(&stunsignedlong), tmp->data.intval);
@@ -6414,7 +6718,7 @@ ENode* do_typecast(ENode* expr, Type* type, UInt32 qual) {
 #if MWCCPSP
             expr->rtype = TYPE_UNSIGNED_OFFSET;
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr->rtype = TYPE(&stofsulong);
 #else
             expr->rtype = TYPE(&stunsignedlong);
@@ -6463,7 +6767,7 @@ ENode* do_typecast(ENode* expr, Type* type, UInt32 qual) {
 #if MWCCPSP
             expr->rtype = TYPE_UNSIGNED_OFFSET;
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr->rtype = TYPE(&stofsulong);
 #else
             expr->rtype = TYPE(&stunsignedlong);
@@ -6495,7 +6799,7 @@ static Boolean isvectorconst(ENode* node) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (5655)
 #endif
@@ -6528,7 +6832,7 @@ ENode* cast_expression(void) {
 #if MWCCPSP
     if (COPTS_GONE(altivec_model) && tk == '(' && IS_TYPE_VECTOR(di.thetype)) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.altivec_model && tk == '(' && IS_TYPE_VECTOR(di.thetype)) {
 #else
     if (copts.altivec_model && tk == '(' && IS_TYPE_VECTOR(di.thetype)) {
@@ -6546,7 +6850,7 @@ ENode* cast_expression(void) {
         }
 
         if (CodeGen_CollapseVectorExpression(expr, &vec, di.thetype)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
             result = CExpr_NewENode(EVECTOR128CONST);
 #else
             result = lalloc(sizeof(ENode));
@@ -6585,12 +6889,12 @@ ENode* cast_expression(void) {
     }
     return do_typecast(expr, di.thetype, di.qual);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
@@ -6604,6 +6908,11 @@ static ENode* pm_expression(void) {
     ENodeList* args;
     DeclInfo di;
 
+#if MWCC_ARM
+    SInt32 state;
+
+    CPrep_TokenStreamGetState(&state);
+#endif
     if (!(tk == '(' && islookaheaddeclaration())) {
         return unary_expression();
     }
@@ -6619,16 +6928,21 @@ static ENode* pm_expression(void) {
         tk = lex();
     }
 
-    if (di.name) {
+    if (di.name != NULL) {
         CError_Error(ERR_ILLEGAL_TYPE_CAST);
     }
 
     if (tk == '{' && (!copts.ANSIstrict || copts.c9x)) {
+#if MWCC_ARM // b137 0x4B3AD2: back to the '(': the compound literal is a primary expression
+        CPrep_TokenStreamSetCurState(&state);
+        return unary_expression();
+#else
         expr = func_00505D30(di.thetype, di.qual);
         if (ENODE_IS(expr, EINDIRECT)) {
             expr->flags |= 0x800;
         }
         return expr;
+#endif
     }
 
     expr = pm_expression();
@@ -6727,7 +7041,7 @@ common_part:
                         CInt64_SetLong(&left->data.monadic->data.diadic.right->data.intval, -1);
                         optimizecomm(left->data.monadic);
                     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     right->rtype = TYPE(&stofsulong);
 #else
                     right->rtype = TYPE(&stunsignedlong);
@@ -6737,7 +7051,7 @@ common_part:
                 } else {
                     right->data.intval = CInt64_Sub(right->data.intval, cint64_one);
                     if (!canadd2(left->data.monadic, right->data.intval)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         right->rtype = TYPE(&stofsulong);
 #else
                         right->rtype = TYPE(&stunsignedlong);
@@ -6759,14 +7073,14 @@ common_part:
                 goto restart;
             } else {
                 CError_ASSERT(4542, ENODE_IS(right, EINDIRECT));
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
                 result = CExpr_NewENode(EMFPOINTER);
 #else
                 result = lalloc(sizeof(ENode));
                 result->type = EMFPOINTER;
 #endif
                 result->cost = 4;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 result->flags = 0;
 #endif
                 result->rtype = &stvoid;
@@ -6778,15 +7092,21 @@ common_part:
             return left;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -5 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3975 // b137 asserts
 #endif
 ENode* CExpr_New_EMUL_Node(ENode* left, ENode* right) {
     Conversion conv;
@@ -6809,7 +7129,7 @@ ENode* CExpr_New_EMUL_Node(ENode* left, ENode* right) {
         CError_ASSERT(5828, left = conv.left);
         CError_ASSERT(5829, right = conv.right);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(4127, left = conv.left);
         CError_ASSERT(4128, right = conv.right);
 #else
@@ -6821,17 +7141,27 @@ ENode* CExpr_New_EMUL_Node(ENode* left, ENode* right) {
 
     return makemultnode(left, right);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts (inlined into CExpr_ParseDyadicExpression)
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3975 // b137 asserts
+#endif
 ENode* CExpr_New_EDIV_Node(ENode* left, ENode* right, Boolean no_warning) {
     Conversion conv;
 
@@ -6853,7 +7183,7 @@ ENode* CExpr_New_EDIV_Node(ENode* left, ENode* right, Boolean no_warning) {
         CError_ASSERT(5854, left = conv.left);
         CError_ASSERT(5855, right = conv.right);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(4153, left = conv.left);
         CError_ASSERT(4154, right = conv.right);
 #else
@@ -6865,21 +7195,29 @@ ENode* CExpr_New_EDIV_Node(ENode* left, ENode* right, Boolean no_warning) {
 
     return makedivnode(left, right, no_warning);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1241)
 #endif
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3975 // b137 asserts
+#endif
 ENode* CExpr_New_EMODULO_Node(ENode* left, ENode* right, Boolean no_warning) {
     Conversion conv;
 
@@ -6901,7 +7239,7 @@ ENode* CExpr_New_EMODULO_Node(ENode* left, ENode* right, Boolean no_warning) {
         CError_ASSERT(5880, left = conv.left);
         CError_ASSERT(5881, right = conv.right);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(4179, left = conv.left);
         CError_ASSERT(4180, right = conv.right);
 #else
@@ -6929,35 +7267,45 @@ ENode* CExpr_New_EMODULO_Node(ENode* left, ENode* right, Boolean no_warning) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '%', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
 
     if (iszero(left)) {
-        return makediadicnode(right, left, ECOMMA);
+        return ARM_ARITH(makediadicnode(right, left, ECOMMA));
     }
 
     if (CExpr_IsOne(right)) {
         right = nullnode();
         right->rtype = left->rtype;
-        return makediadicnode(left, right, ECOMMA);
+        return ARM_ARITH(makediadicnode(left, right, ECOMMA));
     }
 
-    return makediadicnode(left, right, EMODULO);
+    return ARM_ARITH(makediadicnode(left, right, EMODULO));
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -5 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3975 // b137 asserts
 #endif
 ENode* CExpr_New_EADD_Node(ENode* left, ENode* right) {
     Conversion conv;
@@ -6980,7 +7328,7 @@ ENode* CExpr_New_EADD_Node(ENode* left, ENode* right) {
         CError_ASSERT(5927, left = conv.left);
         CError_ASSERT(5928, right = conv.right);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(4226, left = conv.left);
         CError_ASSERT(4227, right = conv.right);
 #else
@@ -6992,14 +7340,26 @@ ENode* CExpr_New_EADD_Node(ENode* left, ENode* right) {
 
     return makeaddnode(left, right);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -5 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3975 // b137 asserts
 #endif
 ENode* CExpr_New_ESUB_Node(ENode* left, ENode* right) {
     Conversion conv;
@@ -7022,7 +7382,7 @@ ENode* CExpr_New_ESUB_Node(ENode* left, ENode* right) {
         CError_ASSERT(5952, left = conv.left);
         CError_ASSERT(5953, right = conv.right);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(4251, left = conv.left);
         CError_ASSERT(4252, right = conv.right);
 #else
@@ -7034,18 +7394,24 @@ ENode* CExpr_New_ESUB_Node(ENode* left, ENode* right) {
 
     return makesubnode(left, right);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
 #if MWCCPSP
 // 3.0.1 (inlined into the shift operators)
-static Boolean CExpr_IsIntOrEnumOperand(ENode* expr) {
+static Boolean CExpr_IsIntOrEnumOperand(const ENode* expr) {
     return expr->rtype->type == TYPEINT || expr->rtype->type == TYPEENUM;
 }
 #endif
@@ -7054,6 +7420,12 @@ static Boolean CExpr_IsIntOrEnumOperand(ENode* expr) {
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-446) // 2.3.3 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3975 // b137 asserts
+#endif
 ENode* CExpr_New_ESHL_Node(ENode* left, ENode* right) {
     Conversion conv;
 
@@ -7121,22 +7493,34 @@ ENode* CExpr_New_ESHL_Node(ENode* left, ENode* right) {
         return left;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     left = makediadicnode(left, right, ESHL);
     left = CodeGen_CheckExpr(left);
     return left;
 #else
-    return CodeGen_CheckExpr(makediadicnode(left, right, ESHL));
+    return CodeGen_CheckExpr(ARM_ARITH(makediadicnode(left, right, ESHL)));
 #endif
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-450) // 2.3.3 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3975 // b137 asserts
 #endif
 ENode* CExpr_New_ESHR_Node(ENode* left, ENode* right) {
     Conversion conv;
@@ -7205,23 +7589,29 @@ ENode* CExpr_New_ESHR_Node(ENode* left, ENode* right) {
         return left;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     left = makediadicnode(left, right, ESHR);
     left = CodeGen_CheckExpr(left);
     return left;
 #else
-    return CodeGen_CheckExpr(makediadicnode(left, right, ESHR));
+    return CodeGen_CheckExpr(ARM_ARITH(makediadicnode(left, right, ESHR)));
 #endif
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1276)
 #endif
@@ -7275,7 +7665,7 @@ static ENode* pointercompare(ENodeType nt, ENode* left, ENode* right) {
 #if MWCCPSP
             {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (!COPTS_X.objective_c || !CObjC_IsCompatibleType(left->rtype, right->rtype)) {
 #else
             if (!copts.objective_c || !CObjC_IsCompatibleType(left->rtype, right->rtype)) {
@@ -7300,7 +7690,7 @@ static ENode* pointercompare(ENodeType nt, ENode* left, ENode* right) {
             left->rtype = TYPE(&stunsignedint);
 #else
             CError_ASSERT(4854, IS_TYPE_POINTER_ONLY(rtype));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             left->rtype = TYPE(&stofsulong);
 #else
             left->rtype = TYPE(&stunsignedlong);
@@ -7315,7 +7705,7 @@ static ENode* pointercompare(ENodeType nt, ENode* left, ENode* right) {
             right->rtype = TYPE(&stunsignedint);
 #else
             CError_ASSERT(4862, IS_TYPE_POINTER_ONLY(ltype));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             right->rtype = TYPE(&stofsulong);
 #else
             right->rtype = TYPE(&stunsignedlong);
@@ -7338,11 +7728,11 @@ static ENode* pointercompare(ENodeType nt, ENode* left, ENode* right) {
 }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -7370,10 +7760,10 @@ static ENode* unsigncheck(ENode* expr, Boolean isLess, Boolean orEqual) {
     return logicalexpression(expr);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1276)
 #endif
@@ -7429,19 +7819,19 @@ ENode* CExpr_New_ELESS_Node(ENode* left, ENode* right) {
     left = CodeGen_CheckExpr(left);
     return left;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1276)
 #endif
@@ -7497,19 +7887,19 @@ ENode* CExpr_New_ELESSEQU_Node(ENode* left, ENode* right) {
     left = CodeGen_CheckExpr(left);
     return left;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1276)
 #endif
@@ -7563,19 +7953,19 @@ ENode* CExpr_New_EGREATER_Node(ENode* left, ENode* right) {
     left = CodeGen_CheckExpr(left);
     return left;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1276)
 #endif
@@ -7634,11 +8024,11 @@ ENode* CExpr_New_EGREATEREQU_Node(ENode* left, ENode* right) {
 }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -7669,11 +8059,11 @@ ENode* memberpointercompare(ENodeType nt, ENode* left, ENode* right) {
 
     if ((ENODE_IS(left, EINTCONST) || !IS_TYPE_FUNC(TYPE_MEMBER_POINTER(left->rtype)->ty1)) &&
         (ENODE_IS(right, EINTCONST) || !IS_TYPE_FUNC(TYPE_MEMBER_POINTER(right->rtype)->ty1))) {
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // b137: unsigned long, as the GameCube compilers
         left->rtype = TYPE(&stunsignedint);
         right->rtype = TYPE(&stunsignedint);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         left->rtype = TYPE(&stofsulong);
         right->rtype = TYPE(&stofsulong);
 #else
@@ -7701,14 +8091,16 @@ ENode* memberpointercompare(ENodeType nt, ENode* left, ENode* right) {
         arg->next->next = NULL;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
     left = CExpr_NewENode(EFUNCCALL);
 #else
     left = lalloc(sizeof(ENode));
     left->type = EFUNCCALL;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     left->rtype = TYPE(&stofsulong);
+#elif MWCCPSP
+    left->rtype = TYPE(&stunsignedint);
 #else
     left->rtype = TYPE(&stsignedlong);
 #endif
@@ -7716,7 +8108,11 @@ ENode* memberpointercompare(ENodeType nt, ENode* left, ENode* right) {
     left->data.funccall.funcref = create_objectrefnode(func);
     left->data.funccall.args = arg;
     left->data.funccall.functype = TYPE_FUNC(func->type);
+#if MWCC_ARM
+    ENode_SetQuals(left, TYPE_FUNC(func->type)->qual);
+#else
     left->flags = TYPE_FUNC(func->type)->qual & ENODE_FLAG_QUALS;
+#endif
 
     if (nt == EEQU) {
         left = makemonadicnode(left, ELOGNOT);
@@ -7725,10 +8121,10 @@ ENode* memberpointercompare(ENodeType nt, ENode* left, ENode* right) {
     return left;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1275)
 #endif
@@ -7800,19 +8196,19 @@ ENode* CExpr_New_EEQU_Node(ENode* left, ENode* right) {
     left = CodeGen_CheckExpr(left);
     return logicalexpression(left);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1275)
 #endif
@@ -7883,11 +8279,11 @@ ENode* CExpr_New_ENOTEQU_Node(ENode* left, ENode* right) {
 }
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -7917,20 +8313,20 @@ ENode* CExpr_New_EMIN_Node(ENode* left, ENode* right) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         result = CMach_CalcIntDiadic(left->rtype, left->data.intval, '<', right->data.intval);
         if (CInt64_IsOne(&result)) {
-            return left;
+            return ARM_ARITH(left);
         }
-        return right;
+        return ARM_ARITH(right);
     }
     if (ENODE_IS(left, EFLOATCONST) && ENODE_IS(right, EFLOATCONST)) {
         if (CMach_CalcFloatDiadicBool(
                 left->rtype, left->data.floatval, '<', right->data.floatval
             )) {
-            return left;
+            return ARM_ARITH(left);
         }
-        return right;
+        return ARM_ARITH(right);
     }
 
-    left = makediadicnode(left, right, EMIN);
+    left = ARM_ARITH_BIN(makediadicnode(left, right, EMIN));
     left = CodeGen_CheckExpr(left);
     return left;
 }
@@ -7958,20 +8354,20 @@ ENode* CExpr_New_EMAX_Node(ENode* left, ENode* right) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         result = CMach_CalcIntDiadic(left->rtype, left->data.intval, '>', right->data.intval);
         if (CInt64_IsOne(&result)) {
-            return left;
+            return ARM_ARITH(left);
         }
-        return right;
+        return ARM_ARITH(right);
     }
     if (ENODE_IS(left, EFLOATCONST) && ENODE_IS(right, EFLOATCONST)) {
         if (CMach_CalcFloatDiadicBool(
                 left->rtype, left->data.floatval, '>', right->data.floatval
             )) {
-            return left;
+            return ARM_ARITH(left);
         }
-        return right;
+        return ARM_ARITH(right);
     }
 
-    left = makediadicnode(left, right, EMAX);
+    left = ARM_ARITH_BIN(makediadicnode(left, right, EMAX));
     left = CodeGen_CheckExpr(left);
     return left;
 }
@@ -7979,15 +8375,15 @@ ENode* CExpr_New_EMAX_Node(ENode* left, ENode* right) {
 #define CError_B119_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1361)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static ENode* CExpr_New_EMINMAX_Node(
     ENode* left, ENode* right, ENodeType nt, short token, char* opname
 ) {
@@ -8033,6 +8429,12 @@ static ENode* CExpr_New_EMINMAX_Node(
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-496) // 2.3.3 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4161 // b137 asserts
+#endif
 ENode* CExpr_New_EAND_Node(ENode* left, ENode* right) {
     Conversion conv;
 
@@ -8084,10 +8486,10 @@ ENode* CExpr_New_EAND_Node(ENode* left, ENode* right) {
 #if MWCCPSP
     // 3.0.1 keeps an operand with side effects
     if ((iszero(left) && !CInline_ExpressionHasSideEffect(right)) || CExpr_AllBitsSet(right)) {
-        return left;
+        return ARM_ARITH(left);
     }
     if ((iszero(right) && !CInline_ExpressionHasSideEffect(left)) || CExpr_AllBitsSet(left)) {
-        return right;
+        return ARM_ARITH(right);
     }
 #else
     if (iszero(left) || CExpr_AllBitsSet(right)) {
@@ -8101,10 +8503,10 @@ ENode* CExpr_New_EAND_Node(ENode* left, ENode* right) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '&', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
 
-    left = makediadicnode(left, right, EAND);
+    left = ARM_ARITH(makediadicnode(left, right, EAND));
     left = CodeGen_CheckExpr(left);
     optimizecomm(left);
     return left;
@@ -8112,22 +8514,34 @@ ENode* CExpr_New_EAND_Node(ENode* left, ENode* right) {
 
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1366)
 #endif
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-499) // 2.3.3 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4161 // b137 asserts
 #endif
 ENode* CExpr_New_EXOR_Node(ENode* left, ENode* right) {
     Conversion conv;
@@ -8181,40 +8595,48 @@ ENode* CExpr_New_EXOR_Node(ENode* left, ENode* right) {
 #endif
 
     if (iszero(right)) {
-        return left;
+        return ARM_ARITH(left);
     }
     if (iszero(left)) {
-        return right;
+        return ARM_ARITH(right);
     }
 
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '^', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
 
-    left = makediadicnode(left, right, EXOR);
+    left = ARM_ARITH(makediadicnode(left, right, EXOR));
     left = CodeGen_CheckExpr(left);
     optimizecomm(left);
     return left;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1371)
 #endif
 #endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-502) // 2.3.3 asserts
 ENode* CExpr_New_EOR_Node(ENode* left, ENode* right) {
     Conversion conv;
 
@@ -8258,10 +8680,10 @@ ENode* CExpr_New_EOR_Node(ENode* left, ENode* right) {
         if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
             left->data.intval =
                 CMach_CalcIntDiadic(left->rtype, left->data.intval, '|', right->data.intval);
-            return left;
+            return ARM_ARITH(left);
         }
 
-        left = makediadicnode(left, right, EOR);
+        left = ARM_ARITH(makediadicnode(left, right, EOR));
         left = CodeGen_CheckExpr(left);
         optimizecomm(left);
         return left;
@@ -8290,27 +8712,33 @@ ENode* CExpr_New_EOR_Node(ENode* left, ENode* right) {
     if (ENODE_IS(left, EINTCONST) && ENODE_IS(right, EINTCONST)) {
         left->data.intval =
             CMach_CalcIntDiadic(left->rtype, left->data.intval, '|', right->data.intval);
-        return left;
+        return ARM_ARITH(left);
     }
 
-    left = makediadicnode(left, right, EOR);
+    left = ARM_ARITH(makediadicnode(left, right, EOR));
     left = CodeGen_CheckExpr(left);
     optimizecomm(left);
     return left;
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4161 // b137 asserts
 #endif
 ENode* CExpr_New_ELAND_Node(ENode* left, ENode* right) {
     Conversion conv;
@@ -8420,7 +8848,7 @@ illegal:
         } else {
             left = makediadicnode(left, right, ELAND);
             left->rtype = CParser_GetBoolType();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             left = CodeGen_CheckExpr(left);
             return left;
 #else
@@ -8429,14 +8857,22 @@ illegal:
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4196 // b137 asserts
 #endif
 ENode* CExpr_New_ELOR_Node(ENode* left, ENode* right) {
     Conversion conv;
@@ -8545,7 +8981,7 @@ illegal:
         }
         left = makediadicnode(left, right, ELOR);
         left->rtype = CParser_GetBoolType();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         left = CodeGen_CheckExpr(left);
         return left;
 #else
@@ -8553,17 +8989,21 @@ illegal:
 #endif
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1372)
 #endif
@@ -8675,13 +9115,21 @@ ENode* func_005127B0(ENode* left, ENode* right, Boolean isPointer) {
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4203 // b137 asserts
+#endif
 ENode* CExpr_NewDyadicNode(ENode* left, ENodeType nt, ENode* right) {
     switch (nt) {
         default:
 #if MWCCPSP
             CError_FATAL(7035);
+        case EPOINTERSTAR:
+            return func_005127B0(left, right, TRUE);
+        case EDOTSTAR:
+            return func_005127B0(left, right, FALSE);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(5126);
 #else
             CError_FATAL(5649);
@@ -8699,7 +9147,7 @@ ENode* CExpr_NewDyadicNode(ENode* left, ENodeType nt, ENode* right) {
             return CExpr_New_EMODULO_Node(left, right, TRUE);
         case EAND:
             return CExpr_New_EAND_Node(left, right);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
             return CExpr_New_EMINMAX_Node(left, right, EMIN, TK_LESS_QUESTION, "<?");
         case EMAX:
@@ -8730,10 +9178,6 @@ ENode* CExpr_NewDyadicNode(ENode* left, ENodeType nt, ENode* right) {
             return CExpr_New_EMIN_Node(left, right);
         case EMAX:
             return CExpr_New_EMAX_Node(left, right);
-        case EPOINTERSTAR:
-            return func_005127B0(left, right, TRUE);
-        case EDOTSTAR:
-            return func_005127B0(left, right, FALSE);
 #endif
         case ELAND:
             return CExpr_New_ELAND_Node(left, right);
@@ -8741,13 +9185,17 @@ ENode* CExpr_NewDyadicNode(ENode* left, ENodeType nt, ENode* right) {
             return CExpr_New_ELOR_Node(left, right);
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -8757,7 +9205,7 @@ typedef struct DyadicInfo {
     UInt8 prec;
 } DyadicInfo;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1: .* and ->* are dyadic here, and GCC's <? and >? come below ==
 static Boolean CExpr_GetDyadicInfo(short token, DyadicInfo* info) {
     switch (token) {
@@ -8914,8 +9362,8 @@ static Boolean CExpr_GetDyadicInfo(short token, DyadicInfo* info) {
             info->t = ENOTEQU;
             info->prec = 16;
             return TRUE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
         // <? and >? bind between == and & (3.0.1); the rest one lower
         case TK_LESS_QUESTION:
             info->t = EMIN;
@@ -8932,7 +9380,7 @@ static Boolean CExpr_GetDyadicInfo(short token, DyadicInfo* info) {
 #endif
         case '&':
             info->t = EAND;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             info->prec = 15 - MINMAX_PREC_SHIFT;
 #else
             info->prec = 15;
@@ -8940,7 +9388,7 @@ static Boolean CExpr_GetDyadicInfo(short token, DyadicInfo* info) {
             return TRUE;
         case '^':
             info->t = EXOR;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             info->prec = 14 - MINMAX_PREC_SHIFT;
 #else
             info->prec = 14;
@@ -8948,7 +9396,7 @@ static Boolean CExpr_GetDyadicInfo(short token, DyadicInfo* info) {
             return TRUE;
         case '|':
             info->t = EOR;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             info->prec = 13 - MINMAX_PREC_SHIFT;
 #else
             info->prec = 13;
@@ -8956,7 +9404,7 @@ static Boolean CExpr_GetDyadicInfo(short token, DyadicInfo* info) {
             return TRUE;
         case TK_LOGICAL_AND:
             info->t = ELAND;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             info->prec = 12 - MINMAX_PREC_SHIFT;
 #else
             info->prec = 12;
@@ -8964,7 +9412,7 @@ static Boolean CExpr_GetDyadicInfo(short token, DyadicInfo* info) {
             return TRUE;
         case TK_LOGICAL_OR:
             info->t = ELOR;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             info->prec = 11 - MINMAX_PREC_SHIFT;
 #else
             info->prec = 11;
@@ -9069,16 +9517,19 @@ static Boolean CExpr_IsBlockMoveType(Type* type) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
 #if MWCCPSP
 extern Boolean func_00501850(Type* type, Type* exprtype); // 3.0.1: class conversion is possible
 extern ENode* func_005390C0(ENode* expr, Type* type, UInt32 qual, Boolean a, Boolean b, Boolean c);
-extern Boolean func_00536560(ENode* left, ENode* right, Conversion* conv); // ?: operand match
 
 // 3.0.1: convert a class operand of ?: to the other operand's class type
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4398 // b137 asserts
+#endif
 inline ENode* CExpr_CondClassConvert(ENode* expr, Type* type, UInt32 qual) {
     CError_ASSERT(7298, IS_TYPE_CLASS(expr->rtype));
     if (CParser_IsSameOrMoreCVQualified(qual, ENODE_QUALS(expr))) {
@@ -9092,6 +9543,10 @@ inline ENode* CExpr_CondClassConvert(ENode* expr, Type* type, UInt32 qual) {
     }
     return NULL;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
@@ -9217,7 +9672,7 @@ ENode* CExpr_New_ECOND_Node(ENode* cond, ENode* expr1, ENode* expr2) {
                 expr1 = CExpr_Convert(expr1, expr2->rtype, ENODE_QUALS(expr2), FALSE, TRUE);
             } else if (CExpr_CanImplicitlyConvert(expr2, expr1->rtype, ENODE_QUALS(expr1))) {
                 expr2 = CExpr_Convert(expr2, expr1->rtype, ENODE_QUALS(expr1), FALSE, TRUE);
-            } else if (func_00536560(expr1, expr2, &conv)) {
+            } else if (CExpr_CondOperatorMatch(expr1, expr2, &conv)) {
                 CError_ASSERT(7437, !conv.expression);
                 expr1 = conv.left;
                 expr2 = conv.right;
@@ -9429,7 +9884,7 @@ ENode* CExpr_New_ECOND_Node(ENode* cond, ENode* expr1, ENode* expr2) {
 
     if ((IS_TYPE_CLASS(expr1->rtype) || IS_TYPE_CLASS(expr2->rtype)) &&
         !is_typesame(expr1->rtype, expr2->rtype)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (!COPTS_T.old_argmatch) {
 #else
         if (!copts.old_argmatch) {
@@ -9487,7 +9942,7 @@ ENode* CExpr_New_ECOND_Node(ENode* cond, ENode* expr1, ENode* expr2) {
             break;
         case TYPEPOINTER:
             if (ENODE_IS(expr2, EINTCONST) && CInt64_IsZero(&expr2->data.intval)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 expr2->rtype = TYPE(&stofsulong);
 #else
                 expr2->rtype = TYPE(&stunsignedlong);
@@ -9540,7 +9995,7 @@ ENode* CExpr_New_ECOND_Node(ENode* cond, ENode* expr1, ENode* expr2) {
                 }
             }
             if (!is_typeequal(expr1->rtype, expr2->rtype)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (!COPTS_X.objective_c) {
 #else
                 if (!copts.objective_c) {
@@ -9602,7 +10057,7 @@ failed:
     }
     return CodeGen_CheckExpr(result);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -9611,11 +10066,11 @@ failed:
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
 static ENode* conditional_expression(void) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     ENode* cond;
 #endif
     ENode* expr1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ENode* cond;
 #endif
     ENode* expr2;
@@ -9681,7 +10136,7 @@ static ENode* conditional_expression(void) {
 #define CError_B119_SHIFT 0
 
 static ENode* CExpr_MakeOpAssNode(ENode* left, ENode* right, ENodeType nt) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 0x46F2A0: its callers convert the right operand themselves
     return CodeGen_CheckExpr(makediadicnode(left, right, nt));
 #endif
@@ -9780,6 +10235,48 @@ static inline char* CExpr_AssignString(ENodeType nt) {
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
+#if MWCC_ARM
+// b137 (0x4D1A60): x op= y; y is converted to x's type only when that does not narrow it (an
+// int y stays int for a short x), so x op y computes in the usual arithmetic conversions' type
+static ENode* makeopassnode137(ENode* left, ENode* right, ENodeType nt) {
+    ENode* result;
+
+    if (left->rtype != right->rtype) {
+        switch (right->rtype->type) {
+            case TYPEINT:
+            case TYPEFLOAT:
+                break;
+            case TYPEENUM:
+                right->rtype = TYPE_ENUM(right->rtype)->enumtype;
+                break;
+            default:
+                right = CExpr_AssignmentPromotion(right, left->rtype, 0, TRUE);
+                break;
+        }
+        switch (left->rtype->type) {
+            case TYPEFLOAT:
+                if (IS_TYPE_INT(right->rtype) ||
+                    (IS_TYPE_FLOAT(right->rtype) && left->rtype->size >= right->rtype->size)) {
+                    right = CExpr_AssignmentPromotion(right, left->rtype, 0, TRUE);
+                }
+                break;
+            case TYPEINT:
+                if (IS_TYPE_INT(right->rtype) &&
+                    (left->rtype->size > right->rtype->size ||
+                     (left->rtype->size == right->rtype->size &&
+                      is_unsigned(right->rtype) == is_unsigned(left->rtype)))) {
+                    right = CExpr_AssignmentPromotion(right, left->rtype, 0, TRUE);
+                }
+                break;
+        }
+    }
+    result = makediadicnode(left, right, nt);
+    ENode_SetFlags(result, 0);
+    ENode_SetQuals(result, ENODE_QUALS(left));
+    return result;
+}
+
+#endif
 static ENode* makeassignmentnode301(ENode* left, ENodeType nt, ENode* right) {
     ENode* result;
     ENodeList* args;
@@ -9817,6 +10314,25 @@ continue_anyway:
 
     left = CExpr_LValue(pointer_generation(left), TRUE, TRUE);
     if (nt != EASS) {
+#if MWCC_ARM
+        // b137 (0x4D1B50): y keeps its own type (see makeopassnode137)
+        right = CExpr_RewriteConst(right);
+        if (IS_TYPE_ENUM(right->rtype)) {
+            right = forceintegral(right);
+        } else if (!IS_TYPE_INT(right->rtype)) {
+            goto illegal;
+        }
+        if (!IS_TYPE_INT(left->rtype)) {
+            if (copts.cplusplus) {
+                goto illegal;
+            }
+            left = forceintegral(left);
+            if (!IS_TYPE_INT(left->rtype)) {
+                goto illegal;
+            }
+        }
+        return makeopassnode137(left, right, nt);
+#else
         if (left->rtype != TYPE(&stbool)) {
             right = CExpr_AssignmentPromotion(right, left->rtype, 0, TRUE);
         }
@@ -9833,6 +10349,7 @@ make:
                 return CodeGen_CheckExpr(result);
             }
         }
+#endif
 illegal:
         CError_Error(
             ERR_ILLEGAL_OPERANDS_TYPES,
@@ -9906,6 +10423,10 @@ illegal:
     return CodeGen_CheckExpr(result);
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -4400 // b137 asserts
+#endif
 static ENode* makepassignmentnode301(ENode* left, ENodeType nt, ENode* right) {
     ENode* result;
     Boolean is_array;
@@ -9981,6 +10502,10 @@ illegal:
         return left;
     }
 
+#if MWCC_ARM
+    // b137 (0x4D1EF0): y keeps its own type (see makeopassnode137)
+    return makeopassnode137(left, CExpr_RewriteConst(right), nt);
+#else
     if (!(IS_TYPE_INT(left->rtype) && IS_TYPE_FLOAT(right->rtype)) &&
         left->rtype != TYPE(&stbool)) {
         right = CExpr_AssignmentPromotion(right, left->rtype, 0, TRUE);
@@ -9988,7 +10513,12 @@ illegal:
     result = makediadicnode(left, right, nt);
     result->flags = left->flags & ENODE_FLAG_QUALS;
     return CodeGen_CheckExpr(result);
+#endif
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static ENode* makemulassignmentnode301(ENode* left, ENodeType nt, ENode* right) {
     ENode* result;
@@ -10028,6 +10558,17 @@ static ENode* makemulassignmentnode301(ENode* left, ENodeType nt, ENode* right) 
         right = forceintegral(right);
     }
 
+#if MWCC_ARM
+    // b137 (0x4D20D0): y keeps its own type (see makeopassnode137)
+    if (IS_TYPE_INT(left->rtype) && IS_TYPE_FLOAT(right->rtype)) {
+        if (nt == EMODASS) {
+            goto illegal;
+        }
+    } else {
+        right = CExpr_RewriteConst(right);
+    }
+    return makeopassnode137(left, right, nt);
+#else
     if (IS_TYPE_INT(left->rtype) && IS_TYPE_FLOAT(right->rtype)) {
         if (nt == EMODASS) {
             goto illegal;
@@ -10046,6 +10587,7 @@ static ENode* makemulassignmentnode301(ENode* left, ENodeType nt, ENode* right) 
     result = makediadicnode(left, right, nt);
     result->flags = left->flags & ENODE_FLAG_QUALS;
     return CodeGen_CheckExpr(result);
+#endif
 
 illegal:
     CError_Error(
@@ -10062,7 +10604,7 @@ illegal:
 #define CError_B119_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
@@ -10077,7 +10619,7 @@ static ENode* makeassignmentnode(ENode* left, ENodeType nt, short token) {
     tk = lex();
     right = assignment_expression();
     if (copts.cplusplus) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (COPTS_T.old_argmatch && !ENODE_IS(right, EMEMBER)) {
 #else
         if (copts.old_argmatch && !ENODE_IS(right, EMEMBER)) {
@@ -10110,7 +10652,7 @@ continue_anyway:
 
     left = CExpr_LValue(pointer_generation(left), TRUE, TRUE);
     if (nt != EASS) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (left->rtype != TYPE(&stbool)) {
             right = CExpr_AssignmentPromotion(right, left->rtype, 0, TRUE);
         }
@@ -10206,12 +10748,12 @@ continue_anyway:
     right->flags = left->flags;
     return CodeGen_CheckExpr(right);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
@@ -10226,7 +10768,7 @@ static ENode* makepassignmentnode(ENode* left, ENodeType nt, short token) {
         tk = lex();
         right = pointer_generation(assignment_expression());
         if (CExpr_CheckOperator(token, left, right, &conv)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(6132, conv.expression);
 #else
             CError_ASSERT(6676, conv.expression);
@@ -10287,7 +10829,7 @@ static ENode* makepassignmentnode(ENode* left, ENodeType nt, short token) {
         CError_Error(ERR_ILLEGAL_OPERAND);
         return left;
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69 0x46F7B4: an int target keeps a float right operand
         if (!(IS_TYPE_INT(left->rtype) && IS_TYPE_FLOAT(right->rtype)) &&
             left->rtype != TYPE(&stbool)) {
@@ -10297,12 +10839,12 @@ static ENode* makepassignmentnode(ENode* left, ENodeType nt, short token) {
         return CExpr_MakeOpAssNode(left, right, nt);
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
@@ -10352,7 +10894,7 @@ static ENode* makemulassignmentnode(ENode* left, ENodeType nt, short token) {
         return nullnode();
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 0x46F938: a char target multiplies at int width
     if (IS_TYPE_INT(left->rtype) && IS_TYPE_FLOAT(right->rtype)) {
     } else if (IS_TYPE_INT(left->rtype) && left->rtype->size == 1) {
@@ -10367,7 +10909,7 @@ static ENode* makemulassignmentnode(ENode* left, ENodeType nt, short token) {
 #endif
     return CExpr_MakeOpAssNode(left, right, nt);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -10528,6 +11070,12 @@ ENode* assignment_expression(void) {
         case '=':
             nt = EASS;
             break;
+        case TK_ADD_ASSIGN:
+            nt = EADDASS;
+            break;
+        case TK_SUB_ASSIGN:
+            nt = ESUBASS;
+            break;
         case TK_MULT_ASSIGN:
             nt = EMULASS;
             break;
@@ -10536,12 +11084,6 @@ ENode* assignment_expression(void) {
             break;
         case TK_MOD_ASSIGN:
             nt = EMODASS;
-            break;
-        case TK_ADD_ASSIGN:
-            nt = EADDASS;
-            break;
-        case TK_SUB_ASSIGN:
-            nt = ESUBASS;
             break;
         case TK_SHL_ASSIGN:
             nt = ESHLASS;
@@ -10653,11 +11195,182 @@ ENode* conv_assignment_expression(void) {
     return pointer_generation(assignment_expression());
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
-#if MWCCPS2
+#if MWCC_ARM
+// b137 0x4B41C0: whether an expression statement does anything
+static Boolean CExpr_HasSideEffect(ENode* expr) {
+    if (ENode_GetFlags(expr) & 0x80000) {
+        return TRUE;
+    }
+    switch (expr->type) {
+        case EMONMIN:
+        case EBINNOT:
+        case ELOGNOT:
+        case EMUL:
+        case EDIV:
+        case EMODULO:
+        case EADD:
+        case ESUB:
+        case ESHL:
+        case ESHR:
+        case ELESS:
+        case EGREATER:
+        case ELESSEQU:
+        case EGREATEREQU:
+        case EEQU:
+        case ENOTEQU:
+        case EAND:
+        case EXOR:
+        case EOR:
+        case ELAND:
+        case ELOR:
+        case EMIN:
+        case EMAX:
+        case EROTL:
+        case EROTR:
+        case EBITFIELD:
+        case EINTCONST:
+        case EFLOATCONST:
+        case ESTRINGCONST:
+        case EOBJREF:
+        case ETEMP:
+        case EOBJACCESS:
+        case E80:
+            return FALSE;
+        case ETYPCON:
+            return IS_TYPE_VOID(expr->rtype);
+        case EINDIRECT:
+            expr = expr->data.monadic;
+            switch (expr->type) {
+                case EFUNCCALL:
+                case EFUNCCALLP:
+                    return TRUE;
+                case ECOND:
+                    return CInline_ExpressionHasSideEffect(expr);
+                case ECOMMA:
+                    return CInline_ExpressionHasSideEffect(expr->data.diadic.right);
+            }
+            return FALSE;
+        case ECOMMA:
+            return CInline_ExpressionHasSideEffect(expr->data.diadic.right);
+        case ECOND:
+            return CInline_ExpressionHasSideEffect(expr->data.cond.expr1) ||
+                CInline_ExpressionHasSideEffect(expr->data.cond.expr2);
+        case EPOSTINC:
+        case EPOSTDEC:
+        case EPREINC:
+        case EPREDEC:
+        case EFORCELOAD:
+        case EASS:
+        case EMULASS:
+        case EDIVASS:
+        case EMODASS:
+        case EADDASS:
+        case ESUBASS:
+        case ESHLASS:
+        case ESHRASS:
+        case EANDASS:
+        case EXORASS:
+        case EORASS:
+        case EFUNCCALL:
+        case EFUNCCALLP:
+        case ENULLCHECK:
+        case EPRECOMP:
+        case ELABEL:
+        case EMFPOINTER:
+        case ENEWEXCEPTION:
+        case ENEWEXCEPTIONARRAY:
+        case EINITTRYCATCH:
+        case EINSTRUCTION:
+            return TRUE;
+        case ETEMPLDEP:
+            return TRUE;
+        case ESCOPEBEGIN:
+        case ESCOPEEND:
+        case EINFO:
+            return FALSE;
+        case ESTMT:
+            return TRUE;
+        default:
+            CError_Internal("CExpr.c", 4464);
+            return FALSE;
+    }
+}
+
+// b137 0x4B42A0
+void CExpr_CheckUnusedExpression(ENode* expr) {
+    ENode* scan;
+    ENode* funcref;
+    ENodeList* arg;
+    Boolean isvoidcast;
+
+    if (copts.warn_possunwant) {
+        isvoidcast = FALSE;
+        scan = expr;
+        while (ENODE_IS(scan, ETYPCON)) {
+            if (scan == expr && scan->rtype == &stvoid) {
+                isvoidcast = TRUE;
+            }
+            scan = scan->data.monadic;
+        }
+        if (ENODE_IS(scan, EEQU) && !isvoidcast) {
+            CError_Warning(ERR_POSSIBLE_UNWANTED_COMPARE);
+            return;
+        }
+    }
+
+    if (copts.warn_no_side_effect) {
+        if (!CExpr_HasSideEffect(expr)) {
+            CError_Warning(ERR_EXPRESSION_NO_SIDE_EFFECT);
+            return;
+        }
+    }
+
+    if (copts.warn_resultnotused) {
+        scan = expr;
+        if (!IS_TYPE_VOID(expr->rtype)) {
+            if (ENODE_IS(expr, EINDIRECT)) {
+                scan = expr->data.monadic;
+            }
+
+            switch (scan->type) {
+                case EFUNCCALL:
+                case EFUNCCALLP:
+                    funcref = scan->data.funccall.funcref;
+                    if (ENODE_IS(funcref, EOBJREF) &&
+                        (CClass_IsConstructor(funcref->data.objref) ||
+                         scan->data.funccall.funcref->data.objref->name == asop_name_node)) {
+                        break;
+                    }
+                    if (CMach_GetFunctionResultClass(scan->data.funccall.functype) == 1 &&
+                        (arg = scan->data.funccall.args)) {
+                        switch (CABI_GetStructResultArgumentIndex(scan->data.funccall.functype)) {
+                            case 0:
+                                break;
+                            case 1:
+                                if ((arg = arg->next)) {
+                                    break;
+                                }
+                                CError_Internal("CExpr.c", 4528);
+                            default:
+                                CError_Internal("CExpr.c", 4529);
+                        }
+
+                        if (!ENODE_IS(arg->node, ETEMP)) {
+                            break;
+                        }
+                    }
+                    CError_Warning(ERR_RESULT_FUNCTION_CALL_NOT_USED);
+                default:
+                    break;
+            }
+        }
+    }
+}
+#elif MWCC_PS2_SHARED
 // b210 (0x51BB00) has the 3.0.1 bodies: a cast to void silences the
 // compare warning, the side-effect test knows the 3.0.1 node kinds
 // (EMIN/EMAX, scopes, template-dependent nodes) and looks through an
@@ -10823,199 +11536,200 @@ void CExpr_CheckUnusedExpression(ENode* expr) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #else
-static Boolean CExpr_HasSideEffect(ENode* expr) {
-    switch (expr->type) {
-        case EMONMIN:
-        case EBINNOT:
-        case ELOGNOT:
-        case EMUL:
-        case EDIV:
-        case EMODULO:
-        case EADD:
-        case ESUB:
-        case ESHL:
-        case ESHR:
-        case ELESS:
-        case EGREATER:
-        case ELESSEQU:
-        case EGREATEREQU:
-        case EEQU:
-        case ENOTEQU:
-        case EAND:
-        case EXOR:
-        case EOR:
-        case ELAND:
-        case ELOR:
-#if MWCC_CORE == MWCC_CORE_B52
-        case EMIN:
-        case EMAX:
+    static Boolean CExpr_HasSideEffect(ENode* expr) {
+        switch (expr->type) {
+            case EMONMIN:
+            case EBINNOT:
+            case ELOGNOT:
+            case EMUL:
+            case EDIV:
+            case EMODULO:
+            case EADD:
+            case ESUB:
+            case ESHL:
+            case ESHR:
+            case ELESS:
+            case EGREATER:
+            case ELESSEQU:
+            case EGREATEREQU:
+            case EEQU:
+            case ENOTEQU:
+            case EAND:
+            case EXOR:
+            case EOR:
+            case ELAND:
+            case ELOR:
+#if MWCC_OLD_LATE
+            case EMIN:
+            case EMAX:
 #endif
-        case EROTL:
-        case EROTR:
-        case EBITFIELD:
-        case EINTCONST:
-        case EFLOATCONST:
-        case ESTRINGCONST:
-        case EOBJREF:
-        case ETEMP:
-        case EARGOBJ:
-        case ELOCOBJ:
+            case EROTL:
+            case EROTR:
+            case EBITFIELD:
+            case EINTCONST:
+            case EFLOATCONST:
+            case ESTRINGCONST:
+            case EOBJREF:
+            case ETEMP:
+            case EARGOBJ:
+            case ELOCOBJ:
 #if !MWCCPSP // not a 3.0.1 node kind
-        case EOBJLIST:
+            case EOBJLIST:
 #endif
-        case EMEMBER:
+            case EMEMBER:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-        case EVECTOR128CONST:
+#if !MWCC_OLD
+            case EVECTOR128CONST:
 #endif
 #endif
-            return FALSE;
-        case ETYPCON:
-            return IS_TYPE_VOID(expr->rtype);
-        case EINDIRECT:
-            switch (expr->data.monadic->type) {
-                case EFUNCCALL:
-                case EFUNCCALLP:
-                    return TRUE;
-                default:
-                    return FALSE;
-            }
-        case ECOMMA:
-            return CInline_ExpressionHasSideEffect(expr->data.diadic.right);
-        case ECOND:
-            return CInline_ExpressionHasSideEffect(expr->data.cond.expr1) ||
-                CInline_ExpressionHasSideEffect(expr->data.cond.expr2);
-        case EPOSTINC:
-        case EPOSTDEC:
-        case EPREINC:
-        case EPREDEC:
-        case EFORCELOAD:
-        case EASS:
-        case EMULASS:
-        case EDIVASS:
-        case EMODASS:
-        case EADDASS:
-        case ESUBASS:
-        case ESHLASS:
-        case ESHRASS:
-        case EANDASS:
-        case EXORASS:
-        case EORASS:
-        case EFUNCCALL:
-        case EFUNCCALLP:
-        case EMFPOINTER:
-        case ENULLCHECK:
-        case EPRECOMP:
-        case ELABEL:
-        case ENEWEXCEPTION:
-        case ENEWEXCEPTIONARRAY:
-        case EINITTRYCATCH:
-        case EINSTRUCTION:
-            return TRUE;
-        case EMULV:
-        case EADDV:
-        case ESUBV:
-        case EPMODULO:
-        case EBCLR:
-        case EBTST:
-        case EBSET:
-        case ESETCONST:
-        case ETEMPLDEP:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-        case EDEFINE:
-        case EREUSE:
-        case EASSBLK:
+                return FALSE;
+            case ETYPCON:
+                return IS_TYPE_VOID(expr->rtype);
+            case EINDIRECT:
+                switch (expr->data.monadic->type) {
+                    case EFUNCCALL:
+                    case EFUNCCALLP:
+                        return TRUE;
+                    default:
+                        return FALSE;
+                }
+            case ECOMMA:
+                return CInline_ExpressionHasSideEffect(expr->data.diadic.right);
+            case ECOND:
+                return CInline_ExpressionHasSideEffect(expr->data.cond.expr1) ||
+                    CInline_ExpressionHasSideEffect(expr->data.cond.expr2);
+            case EPOSTINC:
+            case EPOSTDEC:
+            case EPREINC:
+            case EPREDEC:
+            case EFORCELOAD:
+            case EASS:
+            case EMULASS:
+            case EDIVASS:
+            case EMODASS:
+            case EADDASS:
+            case ESUBASS:
+            case ESHLASS:
+            case ESHRASS:
+            case EANDASS:
+            case EXORASS:
+            case EORASS:
+            case EFUNCCALL:
+            case EFUNCCALLP:
+            case EMFPOINTER:
+            case ENULLCHECK:
+            case EPRECOMP:
+            case ELABEL:
+            case ENEWEXCEPTION:
+            case ENEWEXCEPTIONARRAY:
+            case EINITTRYCATCH:
+            case EINSTRUCTION:
+                return TRUE;
+            case EMULV:
+            case EADDV:
+            case ESUBV:
+            case EPMODULO:
+            case EBCLR:
+            case EBTST:
+            case EBSET:
+            case ESETCONST:
+            case ETEMPLDEP:
+#if !MWCC_OLD
+            case EDEFINE:
+            case EREUSE:
+            case EASSBLK:
 #endif
-        default:
-            CError_FATAL(7063);
-            return FALSE;
+            default:
+                CError_FATAL(7063);
+                return FALSE;
+        }
     }
-}
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1267)
 #endif
 #endif
-void CExpr_CheckUnusedExpression(ENode* expr) {
-    ENode* scan;
-    ENodeList* arg;
+    void CExpr_CheckUnusedExpression(ENode* expr) {
+        ENode* scan;
+        ENodeList* arg;
 
-    if (copts.warn_possunwant) {
-        scan = expr;
-        while (ENODE_IS(scan, ETYPCON)) {
-            scan = scan->data.monadic;
-        }
-        if (ENODE_IS(scan, EEQU)) {
-            CError_Warning(ERR_POSSIBLE_UNWANTED_COMPARE);
-            return;
-        }
-    }
-
-    if (copts.warn_no_side_effect) {
-        if (!CExpr_HasSideEffect(expr)) {
-            CError_Warning(ERR_EXPRESSION_NO_SIDE_EFFECT);
-            return;
-        }
-    }
-
-    if (copts.warn_resultnotused) {
-        scan = expr;
-        if (!IS_TYPE_VOID(expr->rtype)) {
-            if (ENODE_IS(expr, EINDIRECT)) {
-                scan = expr->data.monadic;
+        if (copts.warn_possunwant) {
+            scan = expr;
+            while (ENODE_IS(scan, ETYPCON)) {
+                scan = scan->data.monadic;
             }
+            if (ENODE_IS(scan, EEQU)) {
+                CError_Warning(ERR_POSSIBLE_UNWANTED_COMPARE);
+                return;
+            }
+        }
 
-            switch (scan->type) {
-                case EFUNCCALL:
-                case EFUNCCALLP:
-                    if (ENODE_IS(scan->data.funccall.funcref, EOBJREF) &&
-                        scan->data.funccall.funcref->data.objref->name == asop_name_node) {
-                        break;
-                    }
-                    if (CMach_GetFunctionResultClass(scan->data.funccall.functype) == 1 &&
-                        (arg = scan->data.funccall.args)) {
-                        switch (CABI_GetStructResultArgumentIndex(scan->data.funccall.functype)) {
-                            case 0:
-                                break;
-                            case 1:
-                                if ((arg = arg->next)) {
-                                    break;
-                                }
-                                CError_FATAL(7117);
-                            default:
-                                CError_FATAL(7118);
-                        }
+        if (copts.warn_no_side_effect) {
+            if (!CExpr_HasSideEffect(expr)) {
+                CError_Warning(ERR_EXPRESSION_NO_SIDE_EFFECT);
+                return;
+            }
+        }
 
-                        if (!ENODE_IS(arg->node, ETEMP)) {
+        if (copts.warn_resultnotused) {
+            scan = expr;
+            if (!IS_TYPE_VOID(expr->rtype)) {
+                if (ENODE_IS(expr, EINDIRECT)) {
+                    scan = expr->data.monadic;
+                }
+
+                switch (scan->type) {
+                    case EFUNCCALL:
+                    case EFUNCCALLP:
+                        if (ENODE_IS(scan->data.funccall.funcref, EOBJREF) &&
+                            scan->data.funccall.funcref->data.objref->name == asop_name_node) {
                             break;
                         }
-                    }
-                    CError_Warning(ERR_RESULT_FUNCTION_CALL_NOT_USED);
-                default:
-                    break;
+                        if (CMach_GetFunctionResultClass(scan->data.funccall.functype) == 1 &&
+                            (arg = scan->data.funccall.args)) {
+                            switch (
+                                CABI_GetStructResultArgumentIndex(scan->data.funccall.functype)) {
+                                case 0:
+                                    break;
+                                case 1:
+                                    if ((arg = arg->next)) {
+                                        break;
+                                    }
+                                    CError_FATAL(7117);
+                                default:
+                                    CError_FATAL(7118);
+                            }
+
+                            if (!ENODE_IS(arg->node, ETEMP)) {
+                                break;
+                            }
+                        }
+                        CError_Warning(ERR_RESULT_FUNCTION_CALL_NOT_USED);
+                    default:
+                        break;
+                }
             }
         }
     }
-}
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
@@ -11098,7 +11812,7 @@ ENode* s_expression(void) {
         right = pointer_generation(assignment_expression());
 
         if (copts.cplusplus && CExpr_CheckOperator(',', left, right, &conv)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(6581, left = conv.expression);
 #else
             CError_ASSERT(7150, left = conv.expression);
@@ -11112,7 +11826,7 @@ ENode* s_expression(void) {
 
     return left;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -11149,16 +11863,22 @@ CInt64 CExpr_IntegralConstExprType(Type** tint) {
     return cint64_zero;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1290)
 #endif
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -5 // b119 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -3846 // b137 asserts
+#endif
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -1 // b87 asserts
 ENode* CExpr_IntegralConstOrDepExpr(void) {
     ENode* expr;
 
@@ -11174,7 +11894,7 @@ ENode* CExpr_IntegralConstOrDepExpr(void) {
 #if MWCCPSP
                 CError_FATAL(8521);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_FATAL(6647);
 #else
                 CError_FATAL(7216);
@@ -11192,13 +11912,19 @@ ENode* CExpr_IntegralConstOrDepExpr(void) {
     expr->rtype = TYPE(&stchar);
     return expr;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -11208,6 +11934,21 @@ CInt64 CExpr_IntegralConstExpr(void) {
     return CExpr_IntegralConstExprType(&throwaway);
 }
 
+#if MWCC_ARM
+// b137 0x4B45D0: an assignment not in parentheses (flag 8, set with -gccext), or an object's
+// address, as a condition
+void CExpr_CheckUnwantedAssignment(ENode* expr) {
+    if (copts.warn_possunwant) {
+        if (ENODE_IS(expr, EASS) && !(ENode_GetFlags(expr) & 8)) {
+            CError_Warning(ERR_POSSIBLE_UNWANTED_ASSIGNMENT);
+            return;
+        }
+        if (ENODE_IS(expr, EOBJREF)) {
+            CError_Warning(0x1BE);
+        }
+    }
+}
+#else
 void CExpr_CheckUnwantedAssignment(ENode* expr) {
     if (copts.warn_possunwant) {
         if (ENODE_IS(expr, EASS) && !(expr->flags & ENODE_FLAG_PARENS)) {
@@ -11215,10 +11956,11 @@ void CExpr_CheckUnwantedAssignment(ENode* expr) {
         }
     }
 }
+#endif
 #if MWCCPSP
 
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 0x51B360 (b219 0x50CCC0): 3.0.1's version also takes an address plus
 // or minus an integer constant
 Boolean func_0050CCC0(Object** objptr, CInt64* valptr) {

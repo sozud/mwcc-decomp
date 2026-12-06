@@ -3,6 +3,7 @@
 #include "compiler/IroMalloc.h"
 #endif
 #include "compiler/IroLoop.h"
+#include "compiler/IroLoopVector.h"
 #include "compiler/IroCSE.h"
 #include "compiler/IroDump.h"
 #if MWCCPSP
@@ -14,7 +15,9 @@
 #include "compiler/IrOptimizer.h"
 #endif
 #include "compiler/IroPropagate.h"
+#include "compiler/IroRangePropagation.h"
 #include "compiler/IroSubable.h"
+#include "compiler/IroTransform.h"
 #include "compiler/IroUtil.h"
 #include "compiler/IroVars.h"
 #include "compiler/BitVector.h"
@@ -68,7 +71,7 @@ static BitVector* AllKills;
 static Boolean KnownBounds;
 static SInt32 Times;
 static IROLinear* PredInt;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static IROElmList* FirstAddendLinear;
 static IROElmList* LastAddendLinear;
 static int NoSubableSubs;
@@ -210,7 +213,7 @@ static int IsSafeTypcon(IROLinear* nd) {
     }
 
     srcSize = srcType->size;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     destSize = destType->size;
     srcUnsigned = is_unsigned(srcType);
     destUnsigned = is_unsigned(destType);
@@ -266,12 +269,12 @@ static Boolean TreeContains(IROLinear* tree, IROLinear* target) {
 #endif
 #endif
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -26
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-6)
 #endif
@@ -547,7 +550,7 @@ static int Reducable(
         return FALSE;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (copts.ANSIstrict || copts.strengthreductionstrict) {
         Type* type = (*resultVar)->object->type;
         if (is_unsigned(type) && type->size < stunsignedlong.size) {
@@ -564,7 +567,7 @@ static int Reducable(
 #else
     if (copts.ANSIstrict || copts.strengthreductionstrict) {
         Type* type = (*resultVar)->object->type;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (is_unsigned(type) && type->size < stunsignedint.size) {
 #else
         if (is_unsigned(type) && type->size < stunsignedlong.size) {
@@ -582,7 +585,7 @@ static int Reducable(
     CError_ASSERT(873, ind != NULL);
 #endif
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 
     if (nd->type == IROLinearOp2Arg && (nd->nodetype == ESHR || nd->nodetype == EDIV)) {
 #else
@@ -604,7 +607,7 @@ static int Reducable(
             SInt32 addConst = ind->addConst;
             if (addConst < (val = CInt64_GetULong(&divisor))) {
                 return FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             }
             if ((div = addConst / val) <= 0) {
                 return FALSE;
@@ -627,7 +630,7 @@ static int Reducable(
             *resultNd1 = IRO_NewLinear(IROLinearOperand);
             enode = IRO_NewENode(EINTCONST);
             CInt64_SetULong(&enode->data.intval, div);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             enode->rtype = nd->u.diadic.left->rtype;
             (*resultNd1)->rtype = nd->u.diadic.left->rtype;
             (*resultNd1)->u.node = enode;
@@ -665,8 +668,8 @@ static int Reducable(
 
     return TRUE;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -825,7 +828,7 @@ static IROExpr* CreateRIS(
                 );
                 fifthnode->u.diadic.right->u.node = enode;
                 IRO_AddToList(fifthnode->u.diadic.right, &list2);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             }
         } else {
             fifthnode->u.diadic.right = IRO_TempReference(stepTempObj, &list2);
@@ -873,12 +876,12 @@ static IROExpr* CreateRIS(
     return expr;
 }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -53
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-6)
 #endif
@@ -974,15 +977,15 @@ static IRONode* CreatePreHeader(IRONode* fnode1, IRONode* fnode2) {
     IRO_ComputeDom();
     return newfnode;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-6)
 #endif
@@ -1101,8 +1104,8 @@ static IRONode* CreateNewLoopExitSuccessor(IRONode* fnode1) {
     IRO_ComputeDom();
     return newfnode;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1134,26 +1137,26 @@ static void RemoveNoopsFromExprList(void) {
             } else {
                 IRO_FirstExpr = expr->next;
             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             expr = expr->next;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             expr = expr->next;
 #endif
         } else {
             prev = expr;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
         }
 #endif
 #endif
         expr = expr->next;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
@@ -1178,7 +1181,7 @@ extern void IRO_MarkCounterLoops(IRONaturalLoop* loops);
         (bv) = NULL; \
     }
 
-#if MWCCPS2 // b210 has one copy (0x5A07E0), IRO_FindLoopHeaders301 itself
+#if MWCC_PS2_SHARED // b210 has one copy (0x5A07E0), IRO_FindLoopHeaders301 itself
 #define FindLoopHeaders IRO_FindLoopHeaders301
 IRONaturalLoop* FindLoopHeaders(void) {
 #else
@@ -1196,7 +1199,7 @@ static IRONaturalLoop* FindLoopHeaders(void) {
         for (i = 0; i < fnode->numpred; i++) {
             if (Bv_IsBitSet(fnode->index, IRO_NodeTable[fnode->pred[i]]->dom)) {
                 isHeader = TRUE;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 break;
 #endif
             }
@@ -1205,17 +1208,17 @@ static IRONaturalLoop* FindLoopHeaders(void) {
             loop = IRO_malloc(sizeof(IRONaturalLoop));
             memset(loop, 0, sizeof(IRONaturalLoop));
             loop->next = list;
+            list = loop;
             loop->header = fnode;
             loop->x10 = fnode;
-            list = loop;
         }
     }
     return list;
 }
 
 void IRO_AddLoopPreds(IRONode* fnode, BitVector* bv) {
-    UInt16 i;
     IRONode* pred;
+    UInt16 i;
 
     for (i = 0; i < fnode->numpred; i++) {
         pred = IRO_NodeTable[fnode->pred[i]];
@@ -1226,7 +1229,7 @@ void IRO_AddLoopPreds(IRONode* fnode, BitVector* bv) {
     }
 }
 
-static void ComputeLoopBody(IRONaturalLoop* loop) {
+void ComputeLoopBody(IRONaturalLoop* loop) {
     IRONode* header;
     IRONode* pred;
     BitVector* bv;
@@ -1270,12 +1273,15 @@ void func_005894E0(IRONaturalLoop* loop) {
         if (!Bv_IsBitSet(fnode->index, loop->nodes)) {
             continue;
         }
-        for (nd = fnode->first; nd; nd = nd->next) {
-            Bv_Clear(IRO_VarKills);
-            IRO_GetKills(nd);
-            Bv_Or(IRO_VarKills, loop->xC);
-            if (nd == fnode->last) {
-                break;
+        if ((nd = fnode->first)) {
+            while (1) {
+                Bv_Clear(IRO_VarKills);
+                IRO_GetKills(nd);
+                Bv_Or(IRO_VarKills, loop->xC);
+                if (nd == fnode->last) {
+                    break;
+                }
+                nd = nd->next;
             }
         }
     }
@@ -1302,7 +1308,7 @@ void func_00591FB0(IRONaturalLoop* loop) {
         for (;;) {
             if ((nd->flags & IROLF_Reffed) && nd->type != IROLinearNop) {
                 func_0056AB70(nd, FALSE, FALSE, TRUE);
-                if (!IRO_IsVolatile && !Bv_BitsInCommon(loop->xC, IRO_Depends)) {
+                if (!IRO_IsVolatile && !Bv_BitsInCommon(IRO_Depends, loop->xC)) {
                     nd->flags |= IROLF_LoopInvariant;
                 }
                 if (IRO_CouldError) {
@@ -1349,7 +1355,7 @@ void func_0058B050(IRONaturalLoop* loop) {
             }
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     IRO_Dump(
         "IRO_FindLoopTailsAndExits:For header %d, Loop exits and loop tails are  \n",
         loop->header->index
@@ -1387,7 +1393,7 @@ void func_0058B250(IRONaturalLoop* loop) {
             if (Bv_IsBitSet(scan->index, loop->x58) && !Bv_IsBitSet(fnode->index, scan->dom)) {
                 fnode->mustreach1 = FALSE;
             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (Bv_IsBitSet(scan->index, loop->x54) &&
                 scan != loop->header &&
 #else
@@ -1410,8 +1416,6 @@ void func_0058B3D0(IRONaturalLoop* loop) {
     IRONode* fnode;
     IRONode* pred;
     IRONode* scan;
-    UInt16* list;
-    UInt16 count;
     UInt16 i;
 
     for (fnode = IRO_FirstNode; fnode; fnode = fnode->nextnode) {
@@ -1422,10 +1426,8 @@ void func_0058B3D0(IRONaturalLoop* loop) {
         }
         fnode->mustreach = TRUE;
         fnode->unk3F = TRUE;
-        count = loop->header->numpred;
-        list = loop->header->pred;
-        for (i = 0; i < count; i++) {
-            pred = IRO_NodeTable[list[i]];
+        for (i = 0; i < loop->header->numpred; i++) {
+            pred = IRO_NodeTable[loop->header->pred[i]];
             if (Bv_IsBitSet(pred->index, loop->nodes) && !Bv_IsBitSet(fnode->index, pred->dom)) {
                 fnode->mustreach = FALSE;
                 fnode->unk3F = FALSE;
@@ -1436,10 +1438,9 @@ void func_0058B3D0(IRONaturalLoop* loop) {
             if (!Bv_IsBitSet(scan->index, loop->nodes)) {
                 continue;
             }
-            count = scan->numsucc;
-            list = scan->succ;
-            for (i = 0; i < count; i++) {
-                if (!Bv_IsBitSet(list[i], loop->nodes) && !Bv_IsBitSet(fnode->index, scan->dom)) {
+            for (i = 0; i < scan->numsucc; i++) {
+                if (!Bv_IsBitSet(scan->succ[i], loop->nodes) &&
+                    !Bv_IsBitSet(fnode->index, scan->dom)) {
                     fnode->mustreach = FALSE;
                     fnode->unk3F = FALSE;
                     break;
@@ -1453,7 +1454,7 @@ void func_0058B3D0(IRONaturalLoop* loop) {
 }
 
 static inline Boolean IsIntOrPointer(Type* type) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return (type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < IT_17) ||
         type->type == TYPEPOINTER;
 #else
@@ -1490,13 +1491,13 @@ void func_00588CC0(IRONaturalLoop* loop) {
             continue;
         }
         for (;;) {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
             // b145 takes each linear's kills on their own (below)
             Bv_Clear(IRO_VarKills);
             IRO_GetKills(nd);
 #endif
             isUpdate = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (nd->type == IROLinearOp2Arg &&
                 (nd->nodetype == EADDASS || nd->nodetype == ESUBASS) &&
                 (obj = IRO_IsVariable(nd->u.diadic.left)) &&
@@ -1513,7 +1514,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
 #endif
                 !IRO_IsConstantZero(nd->u.diadic.right)) {
                 isUpdate = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             } else if (nd->type == IROLinearOp1Arg &&
                        nd->nodetype <= EPREDEC &&
                        (obj = IRO_IsVariable(nd->u.monadic)) &&
@@ -1526,7 +1527,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
 #endif
                        obj->type->size == nd->rtype->size) {
                 isUpdate = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             } else if (nd->type == IROLinearOp2Arg &&
                        nd->nodetype == EASS &&
                        (obj = IRO_IsVariable(nd->u.diadic.left)) &&
@@ -1542,7 +1543,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                        (right = nd->u.diadic.right)->type == IROLinearOp2Arg &&
 #endif
                        (right->nodetype == EADD || right->nodetype == ESUB)) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (right->nodetype == EADD) {
                     left =
                         IRO_IsVariable(right->u.diadic.left); // b210 looks both up in each branch
@@ -1552,7 +1553,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                 other = IRO_IsVariable(right->u.diadic.right);
                 if (right->nodetype == EADD) {
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (left == obj &&
                         other != obj &&
                         IsStep(right->u.diadic.right) &&
@@ -1564,7 +1565,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                         !IRO_IsConstantZero(right->u.diadic.right)) {
                         isUpdate = TRUE;
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (other == obj &&
                         left != obj &&
                         IsStep(right->u.diadic.left) &&
@@ -1579,7 +1580,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                         right->u.diadic.left = right->u.diadic.right;
                         nd->u.diadic.right->u.diadic.right = swap;
                     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 } else {
                     left = IRO_IsVariable(right->u.diadic.left);
                     other = IRO_IsVariable(nd->u.diadic.right->u.diadic.right);
@@ -1591,7 +1592,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                     }
                 }
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 } else if (left == obj &&
                            other != obj &&
                            IsStep(right->u.diadic.right) &&
@@ -1614,7 +1615,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                     }
                 }
             } else {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
                 for (var = IRO_FirstVar; var; var = var->next) {
                     if (Bv_IsBitSet(var->index, IRO_VarKills)) {
                         var->inductionState = 0;
@@ -1630,7 +1631,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
             nd = nd->next;
         }
     }
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 dropped the killed variables as it went
+#if !MWCCPS2 || PS2_SINCE(198) // b145 dropped the killed variables as it went
     for (var = IRO_FirstVar; var; var = var->next) {
         if (Bv_IsBitSet(var->index, IRO_VarKills)) {
             var->inductionState = 0;
@@ -1647,7 +1648,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
             if (((nd->type == IROLinearOp2Arg &&
                   (nd->nodetype == EADDASS || nd->nodetype == ESUBASS || nd->nodetype == EASS)) ||
                  (nd->type == IROLinearOp1Arg && nd->nodetype <= EPREDEC)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 (var = IRO_FindAssigned301(nd, NULL)) &&
                 var->inductionState == 2) {
 #else
@@ -1676,7 +1677,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                                 nd->nodetype = ESUBASS;
                                 right->u.node->data.intval = CInt64_Neg(value);
                             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             IRO_TruncateValueToType(
                                 &nd->u.diadic.right->u.node->data.intval, nd->u.diadic.right->rtype
                             );
@@ -1701,7 +1702,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                                 right->nodetype = ESUB;
                                 right->u.diadic.right->u.node->data.intval = CInt64_Neg(value);
                             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             IRO_TruncateValueToType(
                                 &right->u.diadic.right->u.node->data.intval,
                                 right->u.diadic.right->rtype
@@ -1734,7 +1735,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                     }
                 }
                 loop->inductions = ind;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (nd->type == IROLinearOp2Arg &&
                     (nd->nodetype == EADDASS || nd->nodetype == ESUBASS)) {
 #else
@@ -1742,7 +1743,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                     (nd->nodetype == EADDASS || nd->nodetype == ESUBASS)) {
 #endif
                     if (nd->u.diadic.right->flags & IROLF_LoopInvariant) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         IRO_Dump(
                             "Found induction variable the new way: %s\n", var->object->name->name
                         );
@@ -1752,7 +1753,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
                         );
 #endif
                     } else {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         IRO_Dump(
                             "Found induction variable the old way: %s\n", var->object->name->name
                         );
@@ -1763,7 +1764,7 @@ void func_00588CC0(IRONaturalLoop* loop) {
 #endif
                     }
                 } else if (nd->type == IROLinearOp2Arg &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                            (nd->u.diadic.right->nodetype == EADD ||
                             nd->u.diadic.right->nodetype == ESUB)) {
 #else
@@ -1781,138 +1782,6 @@ void func_00588CC0(IRONaturalLoop* loop) {
             nd = nd->next;
         }
     }
-}
-
-#if MWCCPS2
-// b210 (IrObitvect.c): bits counted a byte at a time through a table built on
-// first use, whole words through func_0059B360
-static Boolean ps2_bitcounts_ready; // 0x620530
-static SInt8 ps2_bitcounts[256]; // 0x620531
-
-// the table is built by its first user
-static void ps2_InitBitCounts(void) {
-    int i;
-    int mask;
-    int count;
-
-    for (i = 0; i < 256; i++) {
-        for (mask = 1, count = 0; mask < 256; mask += mask) {
-            count += (i & mask) != 0;
-        }
-        ps2_bitcounts[i] = count;
-    }
-    ps2_bitcounts_ready = TRUE;
-}
-
-#define PS2_INIT_BITCOUNTS() \
-    do { \
-        if (!ps2_bitcounts_ready) { \
-            ps2_InitBitCounts(); \
-        } \
-    } while (0)
-
-// b219 0x59B360 / b210 0x5B3690: the set bits of words [from, to)
-UInt32 func_0059B360(BitVector* bv, UInt32 from, UInt32 to) {
-    UInt32 count = 0;
-    UInt32 i;
-    UInt32 w;
-    UInt8* b;
-
-    if (from > to || to > bv->size) {
-        CError_Internal("IrObitvect.c", CError_B145_LINE(0x101));
-    }
-    for (i = from; i < to; i++) {
-        w = bv->data[i];
-        if (w == 0) {
-            continue;
-        }
-        if (w == 0xFFFFFFFF) {
-            count += 32;
-        } else {
-            b = (UInt8*)&bv->data[i];
-            count += ps2_bitcounts[b[0]] + ps2_bitcounts[b[1]] + ps2_bitcounts[b[2]] +
-                ps2_bitcounts[b[3]];
-        }
-    }
-    return count;
-}
-
-// IrObitvect.c's own bit test: a function, so its result is a Boolean first
-static Boolean ps2_Bv_IsBitSet(UInt32 bit, BitVector* bv) {
-    return ((UInt32)(bit >> 5) < bv->size) && (bv->data[bit >> 5] & (1 << (bit & 31)));
-}
-
-// 0x59B190: the set bits of bv in [first, last)
-UInt32 func_0059B190(BitVector* bv, UInt32 first, UInt32 last) {
-    UInt32 i;
-    UInt32 count;
-    UInt32 t;
-    UInt32 n;
-    UInt32 j;
-
-    count = 0;
-    PS2_INIT_BITCOUNTS();
-    if (first > last || last > bv->size * 32) {
-        CError_Internal("IrObitvect.c", CError_B145_LINE(0x15B));
-    }
-    for (i = first; i < last && (i & 7) != 0; i++) {
-        if (ps2_Bv_IsBitSet(i, bv)) {
-            count++;
-        }
-    }
-    if (i + 8 < last) {
-        t = 0;
-        n = last >> 3;
-        i >>= 3;
-        if (i > n || n > bv->size * 4) {
-            CError_Internal("IrObitvect.c", CError_B145_LINE(0x138));
-        }
-        j = i;
-        while (j < n) {
-            if ((j & 3) == 0 && (j >> 2) != (n >> 2)) {
-                t += func_0059B360(bv, j >> 2, n >> 2);
-                j = n & ~3;
-            } else {
-                t += ps2_bitcounts[((UInt8*)bv->data)[j]];
-                j++;
-            }
-        }
-        count += t;
-        i = last & ~7;
-    }
-    for (; i < last; i++) {
-        if (ps2_Bv_IsBitSet(i, bv)) {
-            count++;
-        }
-    }
-    return count;
-}
-#else
-// 0x59B190: the set bits of bv in [from, to)
-UInt32 func_0059B190(BitVector* bv, UInt32 from, UInt32 to) {
-    UInt32 count = 0;
-
-    if (from > to || to > bv->size * 32) {
-        CError_FATAL(347);
-    }
-    for (; from < to; from++) {
-        if (Bv_IsBitSet(from, bv)) {
-            count++;
-        }
-    }
-    return count;
-}
-#endif
-
-// 0x59B130: the set bits of bv
-#if MWCCPS2
-__declspec(noinline) // b210 calls it
-#endif
-UInt32 func_0059B130(BitVector* bv) {
-#if MWCCPS2 // b210 builds the table here too
-    PS2_INIT_BITCOUNTS();
-#endif
-    return func_0059B190(bv, 0, bv->size * 32);
 }
 
 // 0x588AE0: the assignment that gives an induction variable its value before
@@ -1976,7 +1845,7 @@ void func_00588AE0(IRONaturalLoop* loop, IROLoopInd301* ind) {
 #define LOOP_DOWN 0x2000
 
 // a step's direction, when it is not +1 or -1
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static inline void StepDirection(
     IRONaturalLoop* loop, CInt64 step, Type* type, UInt32 positive, UInt32 negative
 ) {
@@ -2030,7 +1899,7 @@ void func_00588260(IRONaturalLoop* loop) {
                 break;
             case EASS:
                 right = nd->u.diadic.right;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (right->type != IROLinearOp2Arg ||
                     !IRO_IsIntConstant(constant = right->u.diadic.right)) {
 #else
@@ -2097,7 +1966,7 @@ Type* func_0055A660(void) {
 }
 
 extern Boolean func_004CF1B0(Object* func, Object* obj, struct PointsToFunction* ptf);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void func_004CE930(
     Object* func, Object* obj, struct PointsToFunction* ptf, IROListNode** list
 );
@@ -2118,7 +1987,7 @@ IROLinear* func_00588A10(IRONaturalLoop* loop, IROLoopInd301* ind) {
 
     if (ind->init) {
         result = ind->init->u.diadic.right;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     } else if (loop->preheader &&
                (last = loop->preheader->last) &&
                copts.opt_pointer_analysis &&
@@ -2260,7 +2129,7 @@ typedef Boolean (*CInt64CompareFunc)(CInt64 a, CInt64 b);
 
 // 0x5868D0: a op b: TRUE or FALSE for two constants, else (with a list) the
 // comparison is appended to the list, joined to what is there with &&
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 extern Type* func_0055C960(void);
 #endif
 Boolean func_005868D0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list) {
@@ -2271,6 +2140,7 @@ Boolean func_005868D0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list) {
     IROList tmp;
     IROLinear* nd;
     IROLinear* land;
+    Boolean result;
 
     if (IRO_IsIntConstant(a) && IRO_IsIntConstant(b)) {
         va = a->u.node->data.intval;
@@ -2298,47 +2168,48 @@ Boolean func_005868D0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list) {
         }
     }
     if (cmp) {
-        return cmp(va, vb);
-    }
-    if (!list) {
-        return FALSE;
-    }
-    IRO_InitList(&tmp);
-    nd = IRO_NewLinear(IROLinearOp2Arg);
-    nd->index = ++IRO_NumLinear;
-    nd->nodetype = op;
-    IRO_DuplicateExpr(a, &tmp);
-    nd->u.diadic.left = tmp.tail;
-    IRO_DuplicateExpr(b, &tmp);
-    nd->u.diadic.right = tmp.tail;
-#if MWCCPS2
-    nd->rtype = func_0055C960(); // 3.0.1 IroType.c twin of CParser_GetBoolType
+        result = cmp(va, vb);
+    } else if (list) {
+        IRO_InitList(&tmp);
+        nd = IRO_NewLinear(IROLinearOp2Arg);
+        nd->index = ++IRO_NumLinear;
+        nd->nodetype = op;
+        IRO_DuplicateExpr(a, &tmp);
+        nd->u.diadic.left = tmp.tail;
+        IRO_DuplicateExpr(b, &tmp);
+        nd->u.diadic.right = tmp.tail;
+#if MWCC_PS2_SHARED
+        nd->rtype = func_0055C960(); // 3.0.1 IroType.c twin of CParser_GetBoolType
 #else
-    nd->rtype = CParser_GetBoolType();
+        nd->rtype = CParser_GetBoolType();
 #endif
-    if (list && nd) {
-        if (!list->head) {
-            IRO_DuplicateExpr(nd, list);
-        } else {
-            land = IRO_NewLinear(IROLinearOp2Arg);
-            land->index = ++IRO_NumLinear;
-            land->nodetype = ELAND;
-            land->u.diadic.left = list->tail;
-            land->rtype = IRO_UnqualifiedType(list->tail->rtype);
-            IRO_DuplicateExpr(nd, list);
-            land->u.diadic.right = list->tail;
-            IRO_AddToList(land, list);
+        if (list && nd) {
+            if (!list->head) {
+                IRO_DuplicateExpr(nd, list);
+            } else {
+                land = IRO_NewLinear(IROLinearOp2Arg);
+                land->index = ++IRO_NumLinear;
+                land->nodetype = ELAND;
+                land->u.diadic.left = list->tail;
+                land->rtype = IRO_UnqualifiedType(list->tail->rtype);
+                IRO_DuplicateExpr(nd, list);
+                land->u.diadic.right = list->tail;
+                IRO_AddToList(land, list);
+            }
         }
+        result = TRUE;
+    } else {
+        result = FALSE;
     }
-    return TRUE;
+    return result;
 }
 
 extern Boolean data_00608C98; // set when a value the loop analysis builds may overflow
-extern Type* func_0055A650(Type* type);
+#if MWCC_OLD_LATE
 extern Type* func_0055CA90(Type* type);
-extern CInt64 func_0055A710(Type* type);
+#define IRO_UnsignedType func_0055CA90
+#endif
 extern CInt64 func_0055A670(Type* type);
-extern void func_0058C530(IROLinear* nd);
 IROLinear* func_00585DC0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list);
 extern ENodeType ComplementaryOpLogical[IRO_MAXEXPR]; // IroTransform.c
 
@@ -2402,7 +2273,7 @@ static inline void CastTail(IROList* list, Type* type, int line) {
 // the condition that a op b (+ or -, signed) does not overflow, given
 // r = a op b and nb the second operand as added: sign(a) != sign(nb) ||
 // sign(a) == sign(r)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static inline Boolean NoSignedOverflow(
     IROLinear* a, IROLinear* nb, IROLinear* r, IROLinear* min, IROList* list
 ) {
@@ -2444,7 +2315,7 @@ IROLinear* func_00585DC0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list
     IROLinear* nb;
     IROLinear* nd;
 
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
     // b119 (0x598590) builds no overflow conditions: its callers add and
     // subtract with EADD/ESUB, and it folds only * / % + - (no comparisons)
     if (op == EADDV) {
@@ -2475,7 +2346,7 @@ IROLinear* func_00585DC0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list
     } else {
         type = IRO_UnqualifiedType(a->rtype->size >= b->rtype->size ? a->rtype : b->rtype);
         if ((is_unsigned(a->rtype) || is_unsigned(b->rtype)) && !is_unsigned(type)) {
-            type = func_0055CA90(type);
+            type = IRO_UnsignedType(type);
         }
     }
     uns = is_unsigned(type);
@@ -2547,13 +2418,13 @@ IROLinear* func_00585DC0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list
         op = (op == EADDV) ? EADD : ESUB;
         r = func_00585DC0(a, op, b, list);
         if (op == EADD) {
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 checks overflow of zero operands too
+#if PS2_BEFORE(198) // b145 checks overflow of zero operands too
             {
 #else
             if (!IRO_IsConstantZero(a) && !IRO_IsConstantZero(b)) {
 #endif
                 if (uns) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (!func_005868D0(r, EGREATEREQU, a, list) ||
                         !func_005868D0(r, EGREATEREQU, b, list)) {
 #else
@@ -2569,7 +2440,7 @@ IROLinear* func_00585DC0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list
                     }
                 }
             }
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
         } else {
 #else
         } else if (!IRO_IsConstantZero(b)) {
@@ -2635,11 +2506,11 @@ IROLinear* func_00585DC0(IROLinear* a, ENodeType op, IROLinear* b, IROList* list
 // 0x585D30: the condition that the loop, whose test is cond and whose
 // counter moves by step, runs at all when the counter starts at a and the
 // bound is b
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (0x59C310) from func_00584E20
 #endif
 Boolean func_00585D30(IROLinear* cond, CInt64 step, IROLinear* a, IROLinear* b, IROList* list) {
-#if MWCCPS2 // b210: one result, the case blocks in this order
+#if MWCC_PS2_SHARED // b210: one result, the case blocks in this order
     Boolean result = FALSE;
 
     switch (cond->nodetype) {
@@ -2731,7 +2602,7 @@ Boolean func_00586F30(IRONaturalLoop* loop, IROLinear* nd) {
     node = ind->initNode;
     killed = KillsDepends(ind->init->next, node, IRO_Depends);
     while (node && !killed) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (node->numsucc == 1 &&
             !Bv_IsBitSet(node->succ[0], loop->nodes) &&
 #else
@@ -2809,7 +2680,7 @@ static inline CInt64 SumInts301(IROElmList* list) {
 
 // 0x586AB0: a and b are sums that differ by a constant: *diff = b - a, unless
 // reject(b, a)
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 writes the term comparisons and the sums out in place
 Boolean func_00586AB0(IROLinear* a, IROLinear* b, CInt64CompareFunc reject, CInt64* diff) {
     IROAddrRecord301* ra = IRO_Alloc(sizeof(IROAddrRecord301));
@@ -2910,7 +2781,7 @@ static inline Boolean StepFits(IROLinear* nd, CInt64 step, IROList* list) {
 }
 
 // a constant count from two sums that differ by a constant d (b - a)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static inline IROLinear* ConstCount(
     IRONaturalLoop* loop,
     IROLinear* a,
@@ -2945,7 +2816,7 @@ static inline IROLinear* ConstCount(
 // step' is |step| (less one when the test is strict), with the conditions
 // it needs added to list; NULL when it cannot be had. a is the counter's
 // start, b and x the bounds the test uses
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 IROLinear* func_00584E20(
     IRONaturalLoop* loop,
     IROLinear* a,
@@ -2981,6 +2852,12 @@ IROLinear* func_00584E20(
     IROLinear* result;
     IROLinear* zero;
     IROLinear* one;
+#if PS2_BEFORE(119)
+    IROLinear* negone;
+#define B95_STEP_LESS_ONE(nd) func_00585DC0((nd), EADD, negone, list)
+#else
+#define B95_STEP_LESS_ONE(nd) func_00585DC0((nd), ESUB, one, list)
+#endif
     IROLinear* stepNd;
     IROLinear* maxNd;
     IROLinear* minNd;
@@ -3007,8 +2884,11 @@ IROLinear* func_00584E20(
     bothConst = IRO_IsIntConstant(b) && IRO_IsIntConstant(a);
     zero = IRO_NewIntConst(cint64_zero, type);
     one = IRO_NewIntConst(cint64_one, type);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     IRO_NewIntConst(cint64_negone, type); // b52 (0x508847) makes a -1 here too
+#elif PS2_BEFORE(119)
+    // b95 (0x58A07B) makes the -1 too and steps down with it: step' + -1, not step' - 1
+    negone = IRO_NewIntConst(cint64_negone, type);
 #endif
     stepNd = IRO_NewIntConst(absstep, type);
 
@@ -3021,9 +2901,9 @@ IROLinear* func_00584E20(
                 if (!incl || func_005868D0(a, EGREATER, minNd, list)) {
                     if (notNE) {
                         if (!incl) {
-                            stepNd = func_00585DC0(stepNd, ESUB, one, list);
+                            stepNd = B95_STEP_LESS_ONE(stepNd);
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         result =
                             func_00585DC0(stepNd, EADDV, func_00585DC0(b, ESUB, a, list), list);
 #else
@@ -3040,7 +2920,7 @@ IROLinear* func_00584E20(
                     result = func_00585DC0(func_00585DC0(maxNd, ESUB, a, list), EADDV, t, list);
                 } else if (runs || !func_005868D0(b, incl ? ELESSEQU : ELESS, a, list)) {
                     result = zero;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 } else if (func_005868D0(
                                func_00585DC0(maxNd, EADD, stepNd, list), EGREATER, a, list
                            )) {
@@ -3062,9 +2942,9 @@ IROLinear* func_00584E20(
                 if (!incl || func_005868D0(a, ELESS, maxNd, list)) {
                     if (notNE) {
                         if (!incl) {
-                            stepNd = func_00585DC0(stepNd, ESUB, one, list);
+                            stepNd = B95_STEP_LESS_ONE(stepNd);
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         result =
                             func_00585DC0(stepNd, EADDV, func_00585DC0(a, ESUB, b, list), list);
 #else
@@ -3082,7 +2962,7 @@ IROLinear* func_00584E20(
                 } else if (runs || !func_005868D0(b, incl ? EGREATEREQU : EGREATER, a, list)) {
                     result = zero;
                 } else if (func_005868D0(stepNd, ELESSEQU, a, list)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     result =
                         func_00585DC0(func_00585DC0(maxNd, ESUB, b, list), EADDV, stepNd, list);
 #else
@@ -3096,7 +2976,7 @@ IROLinear* func_00584E20(
         }
     } else {
         runs = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (func_00585D30(loop->cond, step, a, x, list) &&
             (flag || func_00585D30(loop->cond, step, a, b, list))) {
 #else
@@ -3107,7 +2987,7 @@ IROLinear* func_00584E20(
         }
         if (neg) {
             if (runs && func_005868D0(b, EGREATEREQU, a, list)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (StepFits(a, step, list) &&
                     StepFits(x, step, list) &&
                     (flag || StepFits(b, step, list))) {
@@ -3118,9 +2998,9 @@ IROLinear* func_00584E20(
 #endif
                     if (notNE) {
                         if (!incl) {
-                            stepNd = func_00585DC0(stepNd, ESUB, one, list);
+                            stepNd = B95_STEP_LESS_ONE(stepNd);
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         result =
                             func_00585DC0(stepNd, EADDV, func_00585DC0(b, ESUBV, a, list), list);
 #else
@@ -3146,7 +3026,7 @@ IROLinear* func_00584E20(
             }
         } else {
             if (runs && func_005868D0(b, ELESSEQU, a, list)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (StepFits(a, step, list) &&
                     StepFits(x, step, list) &&
                     (flag || StepFits(b, step, list))) {
@@ -3157,9 +3037,9 @@ IROLinear* func_00584E20(
 #endif
                     if (notNE) {
                         if (!incl) {
-                            stepNd = func_00585DC0(stepNd, ESUB, one, list);
+                            stepNd = B95_STEP_LESS_ONE(stepNd);
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         result =
                             func_00585DC0(stepNd, EADDV, func_00585DC0(a, ESUBV, b, list), list);
 #else
@@ -3179,7 +3059,7 @@ IROLinear* func_00584E20(
                     if (!func_00586F30(loop, b)) {
                         result = ConstCount(loop, a, b, &d, FALSE, incl, type);
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 } else if (func_00586AB0(b, a, CInt64_GreaterEqual, &d) &&
                            !func_00586F30(loop, b)) {
 #else
@@ -3278,7 +3158,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
         tailTest = !headerTest;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if ((tailTest || headerTest) &&
         (ind = loop->induction) &&
         ind->fnode->mustreach1 &&
@@ -3290,7 +3170,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
         (cond = loop->cond)) {
 #endif
         ok = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (cond &&
             (cond->type == IROLinearOp1Arg || cond->type == IROLinearOp2Arg) &&
             (cond->nodetype <= EINDIRECT ||
@@ -3315,7 +3195,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
             }
             if (bound &&
                 (IRO_IsVariable(bound) ||
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                  (bound->type == IROLinearOp1Arg &&
                   bound->nodetype == ETYPCON &&
                   func_0055A3F0(bound) &&
@@ -3325,7 +3205,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
                   func_0055A3F0(bound) &&
 #endif
                   IRO_IsVariable(bound->u.monadic))) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 !IRO_HasSideEffect(bound) &&
                 (limit = func_00588900(loop)) &&
                 (IRO_IsIntConstant(limit) || (limit->flags & IROLF_LoopInvariant)) &&
@@ -3352,7 +3232,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
                     }
                     if (tailTest) {
                         init = AddConst584670(init, d, countType);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     } else if (headerTest &&
                                loop->cond->type == IROLinearOp1Arg &&
                                loop->cond->nodetype <= EPREDEC) {
@@ -3363,9 +3243,9 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
 #endif
                         limit = AddConst584670(limit, CInt64_Neg(d), limitType);
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if PS2_BEFORE(119) || MWCC_OLD
                     // b52 (0x5095F5 -> 0x509625) counts with the limit as it is:
-                    // no range check or conversion to the counter's type
+                    // no range check or conversion to the counter's type; b95 (0x5897D0) too
                     if (1) {
                         if (0) {
 #else
@@ -3389,7 +3269,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
                             limit = IRO_MakeTypeConversion(list.tail, init->rtype, &list);
                             func_0058C530(limit);
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         count = func_00584E20(
                             loop, limit, init, start, d, headerTest, conds, countType
                         );
@@ -3404,7 +3284,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
                             ok = TRUE;
                             if (op <= EINDIRECT || op == ENOTEQU) {
                                 zeroNd = IRO_NewIntConst(cint64_zero, countType);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 ok = func_005868D0(
                                     func_00585DC0(count, EMODULO, stepNd, conds),
                                     EEQU,
@@ -3423,7 +3303,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
                             if (ok) {
                                 if (tailTest) {
                                     oneNd = IRO_NewIntConst(cint64_one, countType);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                     count = func_00585DC0(
                                         func_00585DC0(count, EDIV, stepNd, conds),
                                         EADDV,
@@ -3461,7 +3341,7 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
         func_00587120(&loop->countExpr);
         func_00587120(conds);
     }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (loop->hasCount && CInt64_Greater(loop->count, cint64_zero) && !loop->countConds.tail) {
         for (node = IRO_FirstNode; node; node = node->nextnode) {
             if (Bv_IsBitSet(node->index, loop->nodes) && node->mustreach1) {
@@ -3475,13 +3355,12 @@ Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds) {
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
-extern ENodeType ComplementaryOp[IRO_MAXEXPR]; // IroTransform.c
 extern IROLinear* func_00552E90(IROLinear* nd); // IroSimplifyIfThenElse.c
 extern Boolean IsSubableOp[IRO_MAXEXPR]; // IroSubable.c
 Boolean func_0058A4F0(IRONaturalLoop* loop);
 extern IROLinear* func_00554640(IROLinear* nd, Boolean toBool);
 extern void func_005530D0(IROLinear* linear, IROWalkTreeArgFunc func, void* arg);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 extern Type* func_0055C960(void); // IroType.c: the type of a comparison
 #endif
 
@@ -3517,7 +3396,7 @@ static inline void FreeElms(IROElmList** list) {
 
 // 0x588850: walker callback, the linears of the loop test
 void func_00588850(IROLinear* nd, Boolean isFirst, void* arg) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     IRONaturalLoop* loop;
 
     if (!isFirst) {
@@ -3533,7 +3412,7 @@ void func_00588850(IROLinear* nd, Boolean isFirst, void* arg) {
 
 // 0x588880: walker callback, the linears of the induction updates
 void func_00588880(IROLinear* nd, Boolean isFirst, void* arg) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     IRONaturalLoop* loop;
 
     if (!isFirst) {
@@ -3553,7 +3432,7 @@ static inline Boolean InLoop301(IRONaturalLoop* loop, IRONode* node) {
 
 // the If ending node, whose fall-through leaves the loop
 static inline Boolean IsExitTest(IRONaturalLoop* loop, IRONode* node) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return (node->last->type == IROLinearIf || node->last->type == IROLinearIfNot) &&
         node->nextnode &&
 #else
@@ -3639,7 +3518,7 @@ void func_00587540(IRONaturalLoop* loop) {
     cond = (testNode->last->type == IROLinearIf) ? testNode->last->u.label.cond : NULL;
 
     // while (*p) becomes while (*p != 0)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (cond &&
         cond->type == IROLinearOp1Arg &&
         cond->nodetype == EINDIRECT &&
@@ -3655,7 +3534,7 @@ void func_00587540(IRONaturalLoop* loop) {
         nd->flags = cond->flags;
         nd->index = ++IRO_NumLinear;
         nd->nodetype = ENOTEQU;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         nd->rtype = func_0055C960(); // b210 calls IroType.c's copy
 #else
         nd->rtype = CParser_GetBoolType();
@@ -3675,7 +3554,7 @@ void func_00587540(IRONaturalLoop* loop) {
         left = cond->u.diadic.left;
         right = cond->u.diadic.right;
         if ((left = VarOperand301(left)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             (var = IRO_FindVar(left->u.monadic->u.node->data.objref, FALSE, TRUE)) &&
             (ind = FindInd301(loop, var))) {
 #else
@@ -3686,7 +3565,7 @@ void func_00587540(IRONaturalLoop* loop) {
             loop->induction = ind;
         }
         if ((right = VarOperand301(right)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             (var = IRO_FindVar(right->u.monadic->u.node->data.objref, FALSE, TRUE)) &&
             (ind = FindInd301(loop, var))) {
 #else
@@ -3697,7 +3576,7 @@ void func_00587540(IRONaturalLoop* loop) {
             loop->induction = ind;
         }
         // the counter on the left
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (loop->induction &&
             !(loop->flags & 1) &&
             ComplementaryOpLogical[cond->nodetype] != IRO_MAXEXPR) {
@@ -3734,7 +3613,7 @@ void func_00587540(IRONaturalLoop* loop) {
                 }
             }
             if (!(cond->type == IROLinearOp2Arg &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                   (cond->nodetype == ELESS ||
                    cond->nodetype == ELESSEQU ||
                    cond->nodetype == EGREATER ||
@@ -3744,7 +3623,7 @@ void func_00587540(IRONaturalLoop* loop) {
                    cond->nodetype == EGREATER ||
 #endif
                    cond->nodetype == EGREATEREQU) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                   cond->u.diadic.left &&
                   cond->u.diadic.left->rtype &&
                   IsIntOrPointer(cond->u.diadic.left->rtype) &&
@@ -3761,7 +3640,7 @@ void func_00587540(IRONaturalLoop* loop) {
                 loop->flags |= 0x20;
             }
             if (CInt64_IsZero(&((IROLoopInd301*)loop->induction)->step) ||
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 (!is_unsigned(indNd->rtype) &&
                  CInt64_IsNegative(&((IROLoopInd301*)loop->induction)->step))) {
 #else
@@ -3772,7 +3651,7 @@ void func_00587540(IRONaturalLoop* loop) {
             }
         }
     } else if (cond && cond->type == IROLinearOp1Arg && IsSmallInt(cond->rtype)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (cond->nodetype <= EPREDEC &&
             IRO_IsVariable(cond->u.monadic) &&
 #else
@@ -3813,7 +3692,7 @@ void func_00587540(IRONaturalLoop* loop) {
         loop->flags |= 0x100;
         nd = (loop->flags & 0x8000) ? testNode->first : indNd->next;
         for (; nd && nd != loop->cond; nd = nd->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (!InElmList(loop->x30, nd) &&
                 !InElmList(loop->x28, nd) &&
                 nd->type != IROLinearLabel &&
@@ -3845,7 +3724,7 @@ void func_00587540(IRONaturalLoop* loop) {
                     hasCtrl = TRUE;
                 }
                 if (!InElmList(loop->x28, nd)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (nd->type == IROLinearIf ||
                         nd->type == IROLinearIfNot ||
                         nd->type == IROLinearSwitch ||
@@ -3857,7 +3736,7 @@ void func_00587540(IRONaturalLoop* loop) {
                         nd->type == IROLinearReturn) {
                         hasCtrl = TRUE;
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (!(nd->flags & IROLF_Reffed) &&
                         nd->type != IROLinearNop &&
                         nd->type != IROLinearLabel) {
@@ -3870,7 +3749,7 @@ void func_00587540(IRONaturalLoop* loop) {
                             loop->flags |= 8;
                         } else if (!InElmList(loop->x30, nd)) {
                             numAssigns++;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             if (IRO_Hook10 &&
                                 ((Boolean (*)(IROLinear*))IRO_Hook10)(nd) &&
                                 numAssigns == 1) {
@@ -3890,7 +3769,7 @@ void func_00587540(IRONaturalLoop* loop) {
                 if (nd->type == IROLinearAsm) {
                     loop->flags |= 0x4000;
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (!InElmList(loop->x30, nd) &&
                     !InElmList(loop->x28, nd) &&
                     nd->type == IROLinearOperand &&
@@ -3902,7 +3781,7 @@ void func_00587540(IRONaturalLoop* loop) {
                     nd->u.node->type == EOBJREF) {
                     flags = nd->flags;
                     obj = nd->u.node->data.objref;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if ((flags & IROLF_Ind) &&
                         obj &&
                         loop->induction &&
@@ -3919,7 +3798,7 @@ void func_00587540(IRONaturalLoop* loop) {
                 }
                 if (!InElmList(loop->x30, nd)) {
                     // x >> c and x & c of a counter
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (nd->type == IROLinearOp2Arg &&
                         nd->nodetype == ESHR &&
                         (obj = IRO_IsVariable(nd->u.diadic.left)) &&
@@ -3937,7 +3816,7 @@ void func_00587540(IRONaturalLoop* loop) {
                             }
                         }
                     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (nd->type == IROLinearOp2Arg &&
                         nd->nodetype == EAND &&
                         (obj = IRO_IsVariable(nd->u.diadic.left)) &&
@@ -3995,7 +3874,7 @@ static inline Boolean JumpIsFixed(IROLinear* last) {
     IROAsmEffects effects;
 
     switch (last->type) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case IROLinearGoto: // b210 lists it (its table starts at Goto)
             return FALSE;
 #endif
@@ -4096,7 +3975,7 @@ IRONode* func_0058AB50(IRONaturalLoop* loop, IRONode* header, IRONode* pred) {
             IRO_LastLinear = label->next;
         }
     } else {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         // b52 (0x504788): 2.4.7's placement, at the end of the function,
         // jumping to the header's label
         if (header->first->type != IROLinearLabel) {
@@ -4135,7 +4014,7 @@ IRONode* func_0058AB50(IRONaturalLoop* loop, IRONode* header, IRONode* pred) {
             IRO_FirstNode = newnode;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 placed:
 #endif
     newnode->last = label->next;
@@ -4184,7 +4063,7 @@ IRONode* func_0058A5D0(IRONaturalLoop* loop) {
             }
             exitNode = node;
             if (!placeAfterExit) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (!node->last ||
                     !succ->first ||
                     succ->first->type != IROLinearLabel ||
@@ -4216,7 +4095,7 @@ IRONode* func_0058A5D0(IRONaturalLoop* loop) {
         newnode->nextnode = succ;
     } else {
         if (succ->first->type != IROLinearLabel) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             CError_FATAL(549);
         }
         label->next = IRO_NewLinear(IROLinearGoto);
@@ -4281,7 +4160,7 @@ IRONode* func_0058A5D0(IRONaturalLoop* loop) {
 #define CError_B119_SHIFT -6 // b119 asserts
 // 0x58A430: the loop's preheader (made when *made is not set) and its last
 // linear in *at
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 void func_0058A430(
     IRONaturalLoop* loop, IRONode* header, IRONode* pred, IROLinear** at, Boolean* made
 ) {
@@ -4302,7 +4181,7 @@ void func_0058A430(
     }
     if (loop->preheader) {
         *at = loop->preheader->last;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if ((*at)->type == IROLinearGoto &&
             (*at)->u.label.label != loop->x10->first->u.label.label) {
 #else
@@ -4325,15 +4204,12 @@ void func_0058A430(
 // 0x589F20: the loop's one exit successor (made when it has other
 // predecessors) and its first linear after the labels
 void func_00589F20(IRONaturalLoop* loop, IRONode** exitNode, IROLinear** at) {
-    IRONode* succ;
     UInt16 i;
-    UInt16 n;
 
-    if (loop->numExits == 1 && (succ = loop->exitSuccessor)) {
-        *exitNode = succ;
-        n = succ->numpred;
-        for (i = 0; i < n; i++) {
-            if (!Bv_IsBitSet(IRO_NodeTable[succ->pred[i]]->index, loop->nodes)) {
+    if (loop->numExits == 1 && loop->exitSuccessor) {
+        *exitNode = loop->exitSuccessor;
+        for (i = 0; i < loop->exitSuccessor->numpred; i++) {
+            if (!Bv_IsBitSet(IRO_NodeTable[loop->exitSuccessor->pred[i]]->index, loop->nodes)) {
                 *exitNode = func_0058A5D0(loop);
                 break;
             }
@@ -4342,7 +4218,7 @@ void func_00589F20(IRONaturalLoop* loop, IRONode** exitNode, IROLinear** at) {
             loop->exitSuccessor = *exitNode;
             *at = (*exitNode)->first;
             if ((*exitNode)->last) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 while (*at &&
                        (*at)->type == IROLinearLabel &&
                        (*at)->next != (*exitNode)->last->next) {
@@ -4367,7 +4243,7 @@ void func_00589F20(IRONaturalLoop* loop, IRONode** exitNode, IROLinear** at) {
 #define CError_B119_SHIFT -6 // b119 asserts
 // 0x58A240: the loop's test can be copied before it: nothing from the header
 // to the test's successor in the loop has a side effect
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-96)
 #endif
@@ -4411,7 +4287,7 @@ Boolean func_0058A240(IRONaturalLoop* loop) {
             CError_FATAL(840);
         }
         for (nd = node->first; nd && nd != node->last->next; nd = nd->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (!(nd->flags & IROLF_Reffed) &&
                 (root = func_00552E90(nd)) &&
                 IRO_HasSideEffect(root)) {
@@ -4426,14 +4302,14 @@ Boolean func_0058A240(IRONaturalLoop* loop) {
     }
     return TRUE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 // 0x58A030: copy the loop test before the loop (into a fresh preheader),
 // inverted to jump to the exit node
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 Boolean func_0058A030(
     IRONaturalLoop* loop, IROLinear** pre, IRONode* exitNode, IRONode** newPre, void* unused
 ) {
@@ -4550,9 +4426,9 @@ CInt64 func_00583FD0(IROLoopInd301* ind, Type* type) {
 }
 
 // 0x583D30: dump loop flags by name
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 tests each flag in turn (no name table)
-#if !MWCC_CORE
+#if !MWCC_OLD
 // mwccps2 (b198 IRO_DumpLoopFlags, b210): an else for the flags, high bits in hex (the PS2
 // b198 decompilation's)
 void func_00583D30(UInt32 flags) {
@@ -4710,7 +4586,7 @@ void func_00583D30(UInt32 flags) {
 #else
 void func_00583D30(UInt32 flags) {
     static const char* names[22] = {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         "LP_INDUCTION_AT_LEFT ",
         "LP_HAS_CALLS ",
         "LP_HAS_CNTRLFLOW ",
@@ -4777,12 +4653,15 @@ void func_00583D30(UInt32 flags) {
 
 // 0x587270: the test node's one successor in the loop (loop->x20)
 void func_00587270(IRONaturalLoop* loop) {
-    IRONode* node = loop->x10;
+    IRONode* node;
     IRONode* succ;
-    IRONode* found = NULL;
+    IRONode* found;
     UInt16 i;
-    int n = 0;
+    int n;
 
+    found = NULL;
+    n = 0;
+    node = loop->x10;
     for (i = 0; i < node->numsucc; i++) {
         succ = IRO_NodeTable[node->succ[i]];
         if (Bv_IsBitSet(succ->index, loop->nodes)) {
@@ -4856,7 +4735,7 @@ void func_005887B0(IRONaturalLoop* loop) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -6 // b119 asserts
 // 0x58A4F0: the loop's predecessors outside it; TRUE if there is one
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-95)
 #endif
@@ -4888,7 +4767,7 @@ Boolean func_0058A4F0(IRONaturalLoop* loop) {
     }
     return found;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -4940,77 +4819,48 @@ void IRO_SetLoopDepth(void) {
 
 // 0x589A80: free the loop records
 // FindLoopHeaders for IroAggregateAssignment.c (0x57CD60)
-#if !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD
 IRONaturalLoop* IRO_FindLoopHeaders301(void) {
     return FindLoopHeaders();
 }
 #endif
 
 void func_00589A80(IRONaturalLoop* loops) {
+    IRONaturalLoop* loop;
     IRONaturalLoop* next;
 
-    while (loops) {
-        next = loops->next;
-        if (loops->nodes) {
-            FREE_BV(loops->nodes);
+    for (loop = loops; loop; loop = next) {
+        next = loop->next;
+        if (loop->nodes) {
+            FREE_BV(loop->nodes);
         }
-        if (loops->xC) {
-            FREE_BV(loops->xC);
+        if (loop->xC) {
+            FREE_BV(loop->xC);
         }
-        if (loops->x54) {
-            FREE_BV(loops->x54);
+        if (loop->x54) {
+            FREE_BV(loop->x54);
         }
-        if (loops->x58) {
-            FREE_BV(loops->x58);
+        if (loop->x58) {
+            FREE_BV(loop->x58);
         }
-        IRO_free(loops);
-        loops = next;
+        IRO_free(loop);
     }
 }
 
 // 0x589B10: empty in 3.0.1 (the loops are left in the order found)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 void func_00589B10(IRONaturalLoop** loops) {}
 #else
 void func_00589B10(IRONaturalLoop** loops) {}
 #endif
 
-extern Boolean func_005922C0(IRONaturalLoop* loop); // IroLoopInvariants.c
-
-// 0x593F60: hoist the invariant assignments of every loop
-Boolean IRO_PullOutInvariantAssignments(void) {
-    IRONaturalLoop* loops;
-    IRONaturalLoop* loop;
-    Boolean changed;
-
-    loops = FindLoopHeaders();
-    func_00589B10(&loops);
-    changed = FALSE;
-    for (loop = loops; loop; loop = loop->next) {
-        ComputeLoopBody(loop);
-#if MWCC_CORE == MWCC_CORE_B52
-        IRO_Dump(
-            "IRO_PullOutInvariantAssignments:transforming loop with header %d\n",
-            loop->header->index
-        );
-#else
-        IRO_Dump(
-            "IRO_PullOutInvariantAssignments:transforming loop with header %d\n",
-            loop->header->index
-        );
-#endif
-        IRO_DumpBits("Loop includes: ", loop->nodes);
-        changed |= func_005922C0(loop);
-        IRO_UpdateFlagsOnInts(IRO_FirstLinear);
-    }
-    func_00589A80(loops);
-    IRO_CheckForUserBreak();
-    return changed;
-}
 Boolean data_00625FD5; // the lifetimes (VarRecord +8) are computed (IroEmptyLoop301.c)
 // --- 3.0.1 address expression regrouping ---------------------------------------
 
+#if MWCC_OLD_LATE
 extern Type* func_0055C980(Type* type);
+#define IRO_SignedType func_0055C980
+#endif
 extern Type* func_0055A620(Type* type);
 
 // an integer added to a pointer, as a ptrdiff-sized integer
@@ -5029,8 +4879,8 @@ void func_005916C0(Type** pa, Type** pb) {
     Type* a = *pa;
     Type* b = *pb;
     Type* pd = func_0055A660();
-    Type* upd = func_0055CA90(pd);
-    Type* spd = func_0055C980(pd);
+    Type* upd = IRO_UnsignedType(pd);
+    Type* spd = IRO_SignedType(pd);
 
     if (b->type == TYPEPOINTER) {
         a = PtrAddendType(a, pd, upd, spd);
@@ -5038,9 +4888,9 @@ void func_005916C0(Type** pa, Type** pb) {
         b = PtrAddendType(b, pd, upd, spd);
     } else {
         if (is_unsigned(a)) {
-            b = func_0055CA90(b);
+            b = IRO_UnsignedType(b);
         } else if (is_unsigned(b)) {
-            a = func_0055CA90(a);
+            a = IRO_UnsignedType(a);
         }
         a = func_0055A620(a);
         b = func_0055A620(b);
@@ -5058,8 +4908,8 @@ void func_005916C0(Type** pa, Type** pb) {
 void func_00591C70(IROLinear* nd) {
     IROElmList* elm;
 
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 does not look through casts
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCCPS2 || PS2_SINCE(198) // b145 does not look through casts
+#if !MWCC_OLD_LATE
     while (nd->type == IROLinearOp1Arg && nd->nodetype == ETYPCON && func_0055A3F0(nd)) {
         nd = nd->u.monadic;
     }
@@ -5081,7 +4931,7 @@ void func_00591C70(IROLinear* nd) {
     }
 }
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
 // b145: result + a copy of addend, typed as the pointer side or the addend
 // (no balancing of the two types)
 static inline IROLinear* AddAddend301(
@@ -5108,7 +4958,7 @@ static inline IROLinear* AddAddend301(
 }
 #else
 // result + a copy of addend, in the types the two have in common
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static inline IROLinear* AddAddend301(
     IROLinear* result, IROLinear* addend, Boolean invariant, IROList* list
 ) {
@@ -5127,7 +4977,7 @@ static inline IROLinear* AddAddend301(
     }
     rtype = result->rtype;
     func_005916C0(&type, &rtype);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x530B6E) numbers the sum before copying the addend
     if (IRO_TypesEqual(result->rtype, rtype) && IRO_TypesEqual(addend->rtype, type)) {
         sum = IRO_NewLinear(IROLinearOp2Arg);
@@ -5222,32 +5072,33 @@ IROLinear* func_00591860(IROLinear* nd, IROList* list) {
     return result;
 }
 
-// the loop's *(a + b) linears
-#define FOR_LOOP_ADDRESS_SUMS(loop, node, nd) \
-    for (node = IRO_FirstNode; node; node = node->nextnode) \
-        if (Bv_IsBitSet(node->index, (loop)->nodes)) \
-            for (nd = node->first; nd; nd = (nd == node->last) ? NULL : nd->next) \
-                if (nd->type == IROLinearOp1Arg && \
-                    nd->nodetype == EINDIRECT && \
-                    nd->u.monadic->type == IROLinearOp2Arg && \
-                    nd->u.monadic->nodetype == EADD)
-
 // 0x591CF0: the invariant addends of the loop's address sums first (2.4.7's
 // MoveInvarianceInAddressExpr)
 void func_00591CF0(IRONaturalLoop* loop) {
-    IRONode* node;
     IROLinear* nd;
+    IRONode* node;
     IROLinear* start;
     IROList list;
 
-    IRO_LastExpr = NULL;
-    IRO_FirstExpr = IRO_LastExpr;
+    IRO_FirstExpr = IRO_LastExpr = NULL;
     IRO_NumExprs = 0;
-    FOR_LOOP_ADDRESS_SUMS(loop, node, nd) {
-        func_00591860(nd->u.monadic, &list);
-        start = IRO_FindStart(nd->u.monadic);
-        IRO_LocateFather_Cut_And_Paste(nd->u.monadic, list.tail);
-        IRO_Paste(list.head, list.tail, start);
+    for (node = IRO_FirstNode; node; node = node->nextnode) {
+        if (Bv_IsBitSet(node->index, loop->nodes)) {
+            for (nd = node->first; nd; nd = nd->next) {
+                if (nd->type == IROLinearOp1Arg &&
+                    nd->nodetype == EINDIRECT &&
+                    nd->u.monadic->type == IROLinearOp2Arg &&
+                    nd->u.monadic->nodetype == EADD) {
+                    func_00591860(nd->u.monadic, &list);
+                    start = IRO_FindStart(nd->u.monadic);
+                    IRO_LocateFather_Cut_And_Paste(nd->u.monadic, list.tail);
+                    IRO_Paste(list.head, list.tail, start);
+                }
+                if (nd == node->last) {
+                    break;
+                }
+            }
+        }
     }
     IRO_UpdateFlagsOnInts(IRO_FirstLinear);
     func_00591FB0(loop);
@@ -5313,8 +5164,6 @@ void func_00591060(IROLinear* nd, IROLinear* inv, IROLinear* sum, IROLinear* add
     }
 }
 
-extern void func_00552150(IROLinear* nd, Object* obj, IROLinear* after);
-extern void func_00552BC0(IROExpr* expr, IROLinear* linear);
 extern IROLinear* func_00551ED0(Object* temp, IROLinear* value, IROList* list);
 
 // 0x591E00: the loop's invariant expressions computed into temporaries
@@ -5329,7 +5178,7 @@ void func_00591E00(IRONaturalLoop* loop, IROLinear* pre) {
 
     for (expr = IRO_FirstExpr; expr; expr = next) {
         next = expr->next;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (Bv_IsBitSet(expr->node->index, loop->nodes) &&
             !expr->notSubable &&
             (!expr->couldError || expr->node->unk3F) &&
@@ -5340,11 +5189,11 @@ void func_00591E00(IRONaturalLoop* loop, IROLinear* pre) {
             (!expr->couldError || expr->node->unk3F) &&
             (expr->linear->flags & IROLF_LoopInvariant)) {
 #endif
-            IRO_Dump("Found loop invariant: %d\n", expr->linear->index);
             found = FALSE;
+            IRO_Dump("Found loop invariant: %d\n", expr->linear->index);
             for (scan = moved; scan; scan = scan->next) {
                 if (IRO_ExprsSame(scan->linear, expr->linear)) {
-                    func_00552150(expr->linear, scan->temp, expr->linear);
+                    IRO_ReplaceReference(expr->linear, scan->temp, expr->linear);
                     IRO_NopOut(expr->linear);
                     IRO_Dump("Using already removed expr: %d\n", scan->linear->index);
                     IRO_RemoveExpr(expr);
@@ -5355,8 +5204,8 @@ void func_00591E00(IRONaturalLoop* loop, IROLinear* pre) {
             if (!found && !expr->temp) {
                 expr->temp = create_temp_object(IRO_UnqualifiedType(expr->linear->rtype));
                 IRO_FindVar(expr->temp, TRUE, TRUE);
-                func_00552150(expr->linear, expr->temp, expr->linear);
-                func_00552BC0(expr, pre);
+                IRO_ReplaceReference(expr->linear, expr->temp, expr->linear);
+                IRO_MoveExpression(expr, pre);
                 IRO_InitList(&list);
                 func_00551ED0(expr->temp, expr->linear, &list);
                 IRO_PasteAfter(list.head, list.tail, expr->linear);
@@ -5366,94 +5215,6 @@ void func_00591E00(IRONaturalLoop* loop, IROLinear* pre) {
             }
         }
     }
-}
-
-extern IROLinear* func_00554440(CLabel* label, IROLinear* start);
-
-// 0x59C350: rotate a loop tested at its header: the test is copied,
-// inverted, into the preheader (jumping past the loop) and the loop is
-// entered at the test's successor
-Boolean func_0059C350(IRONaturalLoop* loop) {
-#if MWCCPS2 && !MWCC_CORE
-    Boolean rotated;
-    IROLinear* target;
-    IRONode* pre;
-    IRONode* node;
-    CLabel* newlabel;
-    IROList list;
-    IROLinear* label;
-#else
-    Boolean rotated = FALSE;
-    IRONode* pre;
-    IRONode* node;
-    IROLinear* target;
-    IROLinear* label;
-    CLabel* newlabel;
-    IROList list;
-#endif
-
-    func_00587540(loop);
-#if MWCCPS2 && !MWCC_CORE // b210/b198: set after the call
-    rotated = FALSE;
-#endif
-#if MWCC_CORE == MWCC_CORE_B52
-    if (loop->x10 == loop->header &&
-        !(loop->flags & LP301_FORM_UNRECOGNIZABLE) &&
-#else
-    if (loop->x10 == loop->header &&
-        !(loop->flags & LP301_FORM_UNRECOGNIZABLE) &&
-#endif
-        (!copts.optimizesize || (loop->hasCount && CInt64_Greater(loop->count, cint64_zero)))) {
-        func_00587270(loop);
-        pre = loop->preheader;
-#if MWCC_CORE == MWCC_CORE_B52
-        if (pre &&
-            pre->last->type == IROLinearGoto &&
-            pre->nextnode == loop->x20 &&
-            loop->x20 != loop->x10) {
-#else
-        if (pre &&
-            pre->last->type == IROLinearGoto &&
-            pre->nextnode == loop->x20 &&
-            loop->x20 != loop->x10) {
-#endif
-            target = func_00554440(pre->last->u.label.label, pre->last);
-            IRO_InitList(&list);
-            func_00552B00(target->next, loop->cond, &list);
-            IRO_DuplicateExpr(loop->cond, &list);
-            IRO_Paste(list.head, list.tail, pre->last);
-            if (loop->x10->last->type == IROLinearIf) {
-                pre->last->type = IROLinearIfNot;
-            } else {
-                pre->last->type = IROLinearIf;
-            }
-            newlabel = IRO_NewLabel();
-            pre->last->u.label.label = newlabel;
-            pre->last->u.label.cond = list.tail;
-            node = IRO_NewFlowGraphNode();
-            label = IRO_NewLinear(IROLinearLabel);
-            label->index = IRO_NumLinear++;
-            label->next = NULL;
-            label->u.label.label = newlabel;
-            label->flags |= IROLF_StartsNode;
-            newlabel->stmt = (Statement*)node;
-            node->first = label;
-            node->last = label;
-            label->next = loop->x10->last->next;
-            loop->x10->last->next = label;
-            node->nextnode = loop->x10->nextnode;
-            loop->x10->nextnode = node;
-            loop->preheader = func_0058AB50(loop, pre->nextnode, pre);
-            if (loop->preheader) {
-                rotated = TRUE;
-            }
-            loop->x10 = loop->x20;
-        }
-    }
-    if (rotated) {
-        IRO_RebuildNodeTable();
-    }
-    return rotated;
 }
 
 // 0x591250: (sum) * inv and (sum) << inv: distribute over the sum's addends
@@ -5480,7 +5241,7 @@ void func_00591250(IROLinear* nd) {
             inv = left;
             var = right;
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     } else if (nd->nodetype == ESHL &&
                (right->flags & IROLF_LoopInvariant) &&
                !(left->flags & IROLF_LoopInvariant)) {
@@ -5492,7 +5253,7 @@ void func_00591250(IROLinear* nd) {
         inv = right;
         var = left;
     }
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 does not look through casts
+#if !MWCCPS2 || PS2_SINCE(151) // b145 does not look through casts
     while (var && var->type == IROLinearOp1Arg && var->nodetype == ETYPCON && func_0055A3F0(var)) {
         var = var->u.monadic;
     }
@@ -5515,16 +5276,27 @@ void func_00591310(IROLinear* nd) {
 
 // 0x5915E0: distribute invariant factors over the loop's address sums
 void func_005915E0(IRONaturalLoop* loop) {
-    IRONode* node;
     IROLinear* nd;
+    IRONode* node;
 
-    IRO_LastExpr = NULL;
-    IRO_FirstExpr = IRO_LastExpr;
+    IRO_FirstExpr = IRO_LastExpr = NULL;
     IRO_NumExprs = 0;
-    FOR_LOOP_ADDRESS_SUMS(loop, node, nd) {
-        if (!IRO_HasSideEffect(nd)) {
-            func_00591310(nd->u.monadic->u.diadic.left);
-            func_00591310(nd->u.monadic->u.diadic.right);
+    for (node = IRO_FirstNode; node; node = node->nextnode) {
+        if (Bv_IsBitSet(node->index, loop->nodes)) {
+            for (nd = node->first; nd; nd = nd->next) {
+                if (nd->type == IROLinearOp1Arg &&
+                    nd->nodetype == EINDIRECT &&
+                    nd->u.monadic->type == IROLinearOp2Arg &&
+                    nd->u.monadic->nodetype == EADD) {
+                    if (!IRO_HasSideEffect(nd)) {
+                        func_00591310(nd->u.monadic->u.diadic.left);
+                        func_00591310(nd->u.monadic->u.diadic.right);
+                    }
+                }
+                if (nd == node->last) {
+                    break;
+                }
+            }
         }
     }
     IRO_ConstantFolding();
@@ -5542,7 +5314,7 @@ void func_005920D0(IRONaturalLoop* loop) {
     IROLinear* next;
 
     for (expr = IRO_FirstExpr; expr; expr = expr->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (Bv_IsBitSet(expr->node->index, loop->nodes) &&
             !expr->notSubable &&
             (!expr->couldError || expr->node->unk3F) &&
@@ -5557,7 +5329,7 @@ void func_005920D0(IRONaturalLoop* loop) {
         }
     }
     for (expr = IRO_FirstExpr; expr; expr = expr->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (Bv_IsBitSet(expr->node->index, loop->nodes) &&
             !expr->notSubable &&
             (!expr->couldError || expr->node->unk3F)) {
@@ -5595,7 +5367,7 @@ void func_005920D0(IRONaturalLoop* loop) {
 extern Boolean func_0058DB90(IRONaturalLoop* loop); // IroEmptyLoop301.c
 extern Boolean func_0058D780(IRONaturalLoop* loop);
 extern void RemoveLoopBranch301(IRONode* testNode);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 inlines IroEmptyLoop301.c's RemoveLoopBranch301 here
 static inline void RemoveLoopBranch210(IRONode* testNode) {
     testNode->last->u.label.cond->flags &= ~IROLF_Reffed;
@@ -5621,7 +5393,7 @@ Boolean IRO_RemoveAllEmptyLoops(void) {
         ComputeLoopBody(loop);
         IRO_Dump("IRO_RemoveAllEmptyLoops:Found loop with header %d\n", loop->header->index);
         IRO_DumpBits("Loop includes: ", loop->nodes);
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
         // b145 refreshes the flags after every loop, changed or not
         if (func_0058DB90(loop)) {
             changed = TRUE;
@@ -5650,7 +5422,7 @@ Boolean IRO_RemoveAllEmptyLoops(void) {
 #else
         if (func_0058DB90(loop)) {
             changed = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         } else {
 #else
             IRO_UpdateFlagsOnInts(IRO_FirstLinear);
@@ -5665,18 +5437,18 @@ Boolean IRO_RemoveAllEmptyLoops(void) {
             }
             if (removed) {
                 changed = TRUE;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 IRO_UpdateFlagsOnInts(IRO_FirstLinear);
 #endif
             }
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         IRO_UpdateFlagsOnInts(IRO_FirstLinear);
     }
 #endif
     func_00589A80(loops);
     if (changed) {
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         if (copts.deadcode) {
             IRO_RemoveUnreachable();
         } else {
@@ -5684,7 +5456,7 @@ Boolean IRO_RemoveAllEmptyLoops(void) {
             IRO_ComputeSuccPred();
             IRO_ComputeDom();
         }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     } else {
         IRO_UpdateFlagsOnInts(IRO_FirstLinear);
     }
@@ -5716,7 +5488,7 @@ void IRO_DoCommonLoopTransformations(void) {
         changed = FALSE;
         header = loop->header;
         ComputeLoopBody(loop);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         IRO_Dump(
             "IRO_DoCommonLoopTransformations:transforming loop with header %d\n", header->index
         );
@@ -5727,7 +5499,7 @@ void IRO_DoCommonLoopTransformations(void) {
 #endif
         IRO_DumpBits("Loop includes: ", loop->nodes);
         func_00587540(loop);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         // b52 (0x50555D): the non-register accesses first, then the counter loop
         if (copts.opt_optimizenonregaccess || copts.opt_marknonregtemps) {
             func_0059CCD0(loop, &changed);
@@ -5748,7 +5520,7 @@ void IRO_DoCommonLoopTransformations(void) {
                 changed = TRUE;
             }
         }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         if (copts.opt_optimizenonregaccess || copts.opt_marknonregtemps) {
             func_0059CCD0(loop, &changed);
             IRO_DumpAfterPhase("IRO_OptimizeNonRegAccesses", FALSE);
@@ -5765,7 +5537,7 @@ void IRO_DoCommonLoopTransformations(void) {
             func_0058A430(loop, header, loop->x18, &pre, &changed);
             if (pre && (copts.loopinvariants || (copts.strengthreduction && !copts.optimizesize))) {
                 func_00591FB0(loop);
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 func_005915E0(loop);
                 IRO_DumpAfterPhase("IRO_DistributePartiallyInvariantMultiplies", FALSE);
 #endif
@@ -5851,8 +5623,8 @@ void IRO_DoCommonLoopTransformations(void) {
 #endif
 
 static void InsertBranchAroundLoopPreheaders(void) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     CLabel* label;
 #endif
 #endif
@@ -5860,10 +5632,10 @@ static void InsertBranchAroundLoopPreheaders(void) {
     IROLinear* labelnode;
     IRONode* iter;
     IROLinear* endnode;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     CLabel* label;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     CLabel* label;
 #endif
 
@@ -5937,7 +5709,7 @@ void IRO_FindLoops(void) {
             IncLoopDepth();
             IRO_Dump("IRO_FindLoops:Found loop with header %d\n", fnode->index);
             IRO_DumpBits("Loop includes: ", InLoop);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             // 2.3.3's IRO_FindLoops (0x4CCF24) has one loop handler, without
             // the memory motion (no "Loop Motion Candidate" in 2.3.3)
             MyHandleLoop_Vector(fnode);
@@ -5966,8 +5738,8 @@ void IRO_FindLoops(void) {
 }
 
 static void CheckSubableSub(IROLinear* linear, Boolean isFirst) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     if (isFirst && IRO_IsSubableExpression(linear)) {
 #else
     // b69 0x4DC457: an integer constant does not count
@@ -6014,8 +5786,8 @@ void ComputeLoopKills(void) {
 void ComputeLoopInvariance(void) {
     IRONode* fnode;
     IROLinear* nd;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     IRONode* b69_dead;
 #endif
 #endif
@@ -6023,8 +5795,8 @@ void ComputeLoopInvariance(void) {
     IRO_Depends = IRO_VarKills;
 
     for (fnode = IRO_FirstNode; fnode; fnode = fnode->nextnode) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
         if (Bv_IsBitSet(fnode->index, InLoop) && (nd = fnode->first)) {
 #else
         if (Bv_IsBitSet(fnode->index, InLoop)) {
@@ -6297,8 +6069,8 @@ static void MyHandleLoop_Vector(IRONode* fnode) {
     IROLinear* reduceNd1;
     VarRecord* var;
     IROLinear* reduceNd2;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     int rotated;
 #endif
 #endif
@@ -6341,8 +6113,8 @@ static void MyHandleLoop_Vector(IRONode* fnode) {
         return;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     if (!preheader || preheader->last->type != IROLinearGoto) {
 #else
     // b69 0x4DCE10..0x4DD13C (2.4.5): a loop entered by a goto to its
@@ -6990,10 +6762,10 @@ IROLoop* ExtractLoopInfo(IRONode* fnode) {
     loop->lo = -1;
     loop->hi = -1;
     loop->weight = 0;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     IRO_RenumberInts();
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     IRO_RenumberInts();
 #endif
 
@@ -7358,15 +7130,15 @@ static void MoveInvarianceInAddressExpr(void) {
 
 #if MWCCPSP
     IRO_UpdateFlagsOnInts(IRO_FirstLinear);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     ComputeLoopInvariance();
 #endif
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
         // 2.3.3 (0x4CE11B) stops after the last paste: flags not updated
 #else
                     IRO_UpdateFlagsOnInts();
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     ComputeLoopInvariance();
 #endif
 }
@@ -7478,76 +7250,70 @@ static IROLinear* RearrangeInvarianceInAddressExpr(IROLinear* nd, IROList* list)
     return result;
 }
 
-#if MWCCPS2 // b210 has one copy (0x4D0EB0), func_004C46C0 itself
+#if !MWCC_OLD
 #define FindAddendForReductionPattern func_004C46C0
-IROLinear* FindAddendForReductionPattern(
 #else
     static IROLinear* FindAddendForReductionPattern(
-#endif
-    IROLinear* target, IROLinear* sum, Boolean* inLeft
-) {
-    IROLinear* left;
-    IROLinear* right;
-    IROLinear* inner;
-    Boolean subInLeft;
+        IROLinear * target, IROLinear * sum, Boolean * inLeft
+    ) {
+        IROLinear* left;
+        IROLinear* right;
+        IROLinear* inner;
+        Boolean subInLeft;
 
-    left = sum->u.diadic.left;
-    right = sum->u.diadic.right;
-    if (sum->nodetype == EADD || sum->nodetype == ESUB) {
-        inner = left;
-        while (IS_LINEAR_MONADIC(inner, ETYPCON)) {
-            inner = inner->u.monadic;
-        }
+        left = sum->u.diadic.left;
+        right = sum->u.diadic.right;
+        if (sum->nodetype == EADD || sum->nodetype == ESUB) {
+            inner = left;
+            while (IS_LINEAR_MONADIC(inner, ETYPCON)) {
+                inner = inner->u.monadic;
+            }
 
-        if (IS_LINEAR_MONADIC(inner, EINDIRECT) &&
-            (inner->u.monadic->flags & IROLF_LoopInvariant) &&
-            IRO_ExprsSame(target, inner)) {
-            *inLeft = TRUE;
-            return left;
-        }
-
-        if (IS_LINEAR_DIADIC_2(inner, EADD, ESUB)) {
-            if ((inner = FindAddendForReductionPattern(target, inner, &subInLeft))) {
+            if (IS_LINEAR_MONADIC(inner, EINDIRECT) &&
+                (inner->u.monadic->flags & IROLF_LoopInvariant) &&
+                IRO_ExprsSame(target, inner)) {
                 *inLeft = TRUE;
-                return inner;
+                return left;
+            }
+
+            if (IS_LINEAR_DIADIC_2(inner, EADD, ESUB)) {
+                if ((inner = FindAddendForReductionPattern(target, inner, &subInLeft))) {
+                    *inLeft = TRUE;
+                    return inner;
+                }
             }
         }
-    }
 
-    *inLeft = FALSE;
-    if (sum->nodetype == EADD) {
-        inner = right;
-        while (IS_LINEAR_MONADIC(inner, ETYPCON)) {
-            inner = inner->u.monadic;
-        }
+        *inLeft = FALSE;
+        if (sum->nodetype == EADD) {
+            inner = right;
+            while (IS_LINEAR_MONADIC(inner, ETYPCON)) {
+                inner = inner->u.monadic;
+            }
 
-        if (IS_LINEAR_MONADIC(inner, EINDIRECT) &&
-            (inner->u.monadic->flags & IROLF_LoopInvariant) &&
-            IRO_ExprsSame(target, inner)) {
-            return right;
-        }
+            if (IS_LINEAR_MONADIC(inner, EINDIRECT) &&
+                (inner->u.monadic->flags & IROLF_LoopInvariant) &&
+                IRO_ExprsSame(target, inner)) {
+                return right;
+            }
 
-        if (IS_LINEAR_DIADIC_2(inner, EADD, ESUB)) {
-            if ((inner = FindAddendForReductionPattern(target, inner, &subInLeft))) {
-                return inner;
+            if (IS_LINEAR_DIADIC_2(inner, EADD, ESUB)) {
+                if ((inner = FindAddendForReductionPattern(target, inner, &subInLeft))) {
+                    return inner;
+                }
             }
         }
+
+        return NULL;
     }
+#endif
 
-    return NULL;
-}
-
-#if MWCCPSP
-// 0x4C46C0 (the back end's copy in 3.0.1, FEInterface.c's reduction hook)
-#if !MWCCPS2
+#if MWCC_OLD_LATE
 IROLinear* func_004C46C0(IROLinear* target, IROLinear* sum, Boolean* inLeft) {
     return FindAddendForReductionPattern(target, sum, inLeft);
 }
 #endif
-#endif
-#if MWCCPSP
 
-#endif
 static void ReorderOperandsForReductionPattern(IROLinear* target, IROLinear* sum) {
     IROLinear* left;
     IROLinear* right;
@@ -7560,7 +7326,7 @@ static void ReorderOperandsForReductionPattern(IROLinear* target, IROLinear* sum
 
     if (sum->nodetype == EADD &&
         (addend = FindAddendForReductionPattern(target, sum, &addendInLeft)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         addend != left) {
         if (addendInLeft && IS_LINEAR_DIADIC_2(left, EADD, ESUB) && addend->rtype == right->rtype) {
             swap = left;

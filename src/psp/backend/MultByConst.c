@@ -60,7 +60,7 @@ static inline MultEntry* FindMultEntry(SInt32 value) {
     int h;
     MultEntry* e;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 0x502B58 calls abs; CW Pro 6 expands abs inline here and then loses
     // |value| before the remainder (it subtracts q * 0x1FF from the low half of
     // the reciprocal product), which indexed MultHash out of bounds
@@ -84,7 +84,7 @@ static inline MultEntry* FindMultEntry(SInt32 value) {
 
 // what the multiply instruction (or the runtime call) costs
 #if MWCCPS2
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BE_NOINLINE // b210 MultiplyByConstant calls it
 #else
 __declspec(noinline) // b210 MultiplyByConstant calls it
@@ -111,7 +111,7 @@ __declspec(noinline) // b210 MultiplyByConstant calls it
 }
 
 #if MWCCPS2
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BE_NOINLINE // b210 MultiplyByConstant calls it
 #else
 __declspec(noinline) // b210 MultiplyByConstant calls it
@@ -120,8 +120,8 @@ __declspec(noinline) // b210 MultiplyByConstant calls it
     static void InitMultTable(VOperand* src) {
     MultEntry* one;
     MultEntry* neg;
-#if MWCCPS2
-    UInt32 i; // b210 compares unsigned (jb)
+#if MWCC_PS2_SHARED
+    unsigned int i; // b210 compares unsigned (jb)
 #else
     int i;
 #endif
@@ -141,7 +141,7 @@ __declspec(noinline) // b210 MultiplyByConstant calls it
 }
 
 #if MWCCPS2
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BE_NOINLINE // b210 MultiplyByConstant calls it
 #else
 __declspec(noinline) // b210 MultiplyByConstant calls it

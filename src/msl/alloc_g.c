@@ -1,3 +1,7 @@
+#if defined(__MWERKS__) && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD >= 151
+#include "ansi_prefix.Win32.h"
+#include <alloc.c>
+#else
 #include <stddef.h>
 #define Block_construct alloc_g_Block_construct
 #define Block_link alloc_g_Block_link
@@ -17,3 +21,4 @@
 #define unlink alloc_g_unlink
 #include "ansi_prefix.Win32.h"
 #include <alloc.c>
+#endif

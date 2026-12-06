@@ -7,6 +7,10 @@ on:
   push:
     tags:
       - 'mwccpsp-*'
+      - '!mwccpsp-b210-*' # 3.0.1 build 210: mwccpsp-b210-release.yml
+      - '!mwccpsp-b205-*' # 3.0.1 build 205: mwccpsp-b205-release.yml
+      - '!mwccpsp-b201-*' # 3.0.1 build 201: mwccpsp-b201-release.yml
+      - '!mwccpsp-b192-*' # 3.0.1 build 192: mwccpsp-b192-release.yml
   workflow_dispatch:
 
 jobs:

@@ -2,7 +2,7 @@
 // 2.3.3's opcode numbers and scheduler units for our opcode table
 #include "compiler/common.h"
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 
 const UInt16 op233_of[0x4af] = {
     0x0000, 0x0001, 0x0002, 0x0003, 0x0004, 0x0005, 0x0006, 0x0007, 0x0008, 0x0009, 0x000A, 0x000B,

@@ -316,8 +316,13 @@ L15b0:
     func_00478ED0(0xcc, "swc0", "E,o(s)", 0xe0000000, 4, "__I_swc0", 0x8000, 1);
     func_00478ED0(0xcf, "swc3", "E,o(s)", 0xec000000, 4, "__I_swc3", 0x8000, 1);
     func_00478ED0(0x9b, "ll", "=t,o(s)", 0xc0000000, 2, "__I_ll", 0x8000, 7);
+#if PSP_BEFORE(201) // b192 (0x46FC30): mfhi and mflo have flag 0x4000 too
+    func_00478ED0(0xa8, "mfhi", "=d;h", 0x10, 0x8004000, "__I_mfhi", 0x10000, 3);
+    func_00478ED0(0xa9, "mflo", "=d;h", 0x12, 0x8004000, "__I_mflo", 0x10000, 3);
+#else
     func_00478ED0(0xa8, "mfhi", "=d;h", 0x10, 0x8000000, "__I_mfhi", 0x10000, 3);
     func_00478ED0(0xa9, "mflo", "=d;h", 0x12, 0x8000000, "__I_mflo", 0x10000, 3);
+#endif
     func_00478ED0(0xb2, "mthi", "s;=h", 0x11, 0x88004000, "__I_mthi", 0x10000, 3);
     func_00478ED0(0xb3, "mtlo", "s;=h", 0x13, 0x88004000, "__I_mtlo", 0x10000, 3);
     func_00478ED0(0xe0, "tlbp", "", 0x42000008, 0x100, "__I_tlbp", 0, 1);

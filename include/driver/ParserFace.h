@@ -16,6 +16,9 @@ struct PrefDataPanel {
     char* name;
     void* ptr;
     SInt32 size;
+#if MWCC_ARM
+    SInt32 reservedARM; // mwccarm's entries are 16 bytes (Parser_FindPrefPanel); 0 in its table
+#endif
 };
 
 struct ParserTool {

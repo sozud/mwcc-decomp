@@ -2476,7 +2476,7 @@ void CMach_GetBackEndOptions(struct CInlineBackendOptions* options) {
     options->unrolling = copts.unrolling;
     options->vectorizeloops = copts.vectorizeloops;
     options->multiplepasses = copts.multiplepasses;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     options->opt_pointer_analysis = COPTS_T.opt_pointer_analysis;
     options->opt_pointer_analysis_mode = COPTS_T.opt_pointer_analysis_mode;
 #else
@@ -2538,7 +2538,7 @@ void CMach_SetBackEndOptions(struct CInlineBackendOptions* options) {
     copts.unrolling = options->unrolling;
     copts.vectorizeloops = options->vectorizeloops;
     copts.multiplepasses = options->multiplepasses;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.opt_pointer_analysis = options->opt_pointer_analysis;
     COPTS_T.opt_pointer_analysis_mode = options->opt_pointer_analysis_mode;
 #else

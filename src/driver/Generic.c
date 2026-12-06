@@ -1,4 +1,5 @@
 #include "driver/Generic.h"
+#include "compiler/mwcc_core.h"
 #include "compiler/win32.h"
 #include "driver/MsDos.h"
 #include "driver/oslib.h"
@@ -7,6 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 static OSSpec wildmatch;
 static OSOpenedDir wilddirref;
@@ -350,14 +354,15 @@ char* __stdcall OS_SpecToStringRelative(
         cwd++;
     }
 
-#if MWCCPSP
+#if MWCCPSP || MWCCPSP_NATIVE // the b69 line's natives too
 #if MWCCPSP_NATIVE
     // The original runs under wibo, where both paths start with a drive
     // ("Z:\"): the two drive characters count in the length test below, and
     // the root separator after them is a common directory, so a file outside
     // the cwd's tree still gets a "..\" path. Native paths start at the
-    // separator; DRIVE_LEN puts the drive back for both decisions.
-#define DRIVE_LEN 2
+    // separator; DRIVE_LEN puts the drive back for both decisions, unless
+    // the native gives its paths the drive itself (MWCC_DRIVE; b52 by default).
+#define DRIVE_LEN (fullbuf[1] == ':' ? 0 : 2)
 #else
 #define DRIVE_LEN 0
 #endif
@@ -379,7 +384,7 @@ char* __stdcall OS_SpecToStringRelative(
         }
     }
 
-#if MWCCPSP
+#if MWCCPSP || MWCCPSP_NATIVE
     if (cwd == cwdbuf && !(DRIVE_LEN && *cwd == OS_PATHSEP)) {
 #else
     if (cwd == cwdbuf) {
@@ -387,6 +392,22 @@ char* __stdcall OS_SpecToStringRelative(
         strncpy(path, full, size - 1);
         path[size - 1] = 0;
     } else {
+#if MWCCPSP
+        char ch = *(++cwd);
+        if (ch) {
+            pptr = path;
+            while (ch) {
+                if (ch == OS_PATHSEP) {
+                    pptr += sprintf(pptr, "..\\");
+                }
+                ch = *(++cwd);
+            }
+            strcpy(pptr, full + 1);
+        } else {
+            strncpy(path, full + 1, size - 1);
+            path[size - 1] = 0;
+        }
+#else
         if (*(++cwd)) {
             pptr = path;
             while (*cwd) {
@@ -400,6 +421,7 @@ char* __stdcall OS_SpecToStringRelative(
             strncpy(path, full + 1, size - 1);
             path[size - 1] = 0;
         }
+#endif
     }
 
     return path;

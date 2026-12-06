@@ -38,7 +38,7 @@ extern void bitvectorinitialize_range(
 );
 extern CompressedBitVector* bitvector_compress(UInt32* vec, int bitCount);
 extern CompressedBitVector* bitvector_empty_compressed(void);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void init_compressed_bitvectors(int bitCount);
 
 #define bitvectorgetbit(_bit, _vec) ((1 << ((_bit) & 31)) & (_vec)[(_bit) >> 5])

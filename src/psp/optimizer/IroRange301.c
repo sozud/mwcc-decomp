@@ -119,6 +119,11 @@ CInt64 func_0055A710(Type* type) {
 
 #if MWCCPS2
 #line 115 "IroRangePropagation.c" // b210 names this unit in its asserts
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroRangePropagation.c"
+#endif
 #endif
 // --- IroRangePropagation.c ------------------------------------------------
 
@@ -146,8 +151,10 @@ void func_00590C80(ERange* range, Type* type) {
             work = CInt64_Sub(CInt64_Shl(cint64_one, CInt64_Shl(typeSize, three)), cint64_one);
             if (CInt64_GreaterU(range->upper, work)) {
                 range->type = ERangeUnknown;
+#if V301_SINCE(95) // b87 (0x593920) keeps a range whose bounds cross
             } else if (CInt64_GreaterU(range->lower, range->upper)) {
                 range->type = ERangeUnknown;
+#endif
             }
         }
     } else {
@@ -161,8 +168,10 @@ void func_00590C80(ERange* range, Type* type) {
             work2 = CInt64_Shl(cint64_negone, CInt64_Sub(CInt64_Shl(typeSize, three), cint64_one));
             if (CInt64_Greater(range->upper, work) || CInt64_Less(range->lower, work2)) {
                 range->type = ERangeUnknown;
+#if V301_SINCE(95)
             } else if (CInt64_Greater(range->lower, range->upper)) {
                 range->type = ERangeUnknown;
+#endif
             }
         }
     }
@@ -630,6 +639,26 @@ static void FoldLinear(IROLinear* nd) {
                     break;
                 case EMODULO:
                 case EMODASS:
+#if PS2_BEFORE(119)
+                    // b95 (0x592A64): as its division, the bounds' remainders (upper by the
+                    // divisor's lower bound, lower by its upper): (0xFFFF * 176) % 65363 bounds a
+                    // remainder by 0x7640, so a later & 0xFFFF goes
+                    if (IsIntType(nd->rtype) &&
+                        Known(left->range) &&
+                        Known(right->range) &&
+                        !CInt64_IsZero(&right->range->lower) &&
+                        !CInt64_IsZero(&right->range->upper)) {
+                        range->type = ERangeComputed;
+                        if (is_unsigned(nd->rtype)) {
+                            range->upper = CInt64_ModU(left->range->upper, right->range->lower);
+                            range->lower = CInt64_ModU(left->range->lower, right->range->upper);
+                        } else {
+                            range->upper = CInt64_Mod(left->range->upper, right->range->lower);
+                            range->lower = CInt64_Mod(left->range->lower, right->range->upper);
+                        }
+                    }
+                    break;
+#endif
                     if (IsIntType(nd->rtype) && Known(left->range) && Known(right->range)) {
                         uns = is_unsigned(nd->rtype);
                         a = left->range;

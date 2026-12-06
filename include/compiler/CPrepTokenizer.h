@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 #pragma enumsalwaysint on // int constants, as in 3.0.1 (built with minimal enums)
 #endif
@@ -17,7 +17,7 @@ enum {
     CR = 13,
     LF = 10
 };
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 #pragma enumsalwaysint reset
 #endif
@@ -25,7 +25,7 @@ enum {
 
 extern short prepskipnextchar(void);
 extern short prepnextchar(void);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern short prepcurchar(void);
 #endif
@@ -43,7 +43,7 @@ extern short lex(void);
 extern short plex(void);
 extern short lexidentifier(void);
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern void skipcurchar(short c);
 #endif

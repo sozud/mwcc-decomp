@@ -6,7 +6,7 @@
 #include "compiler/types.h"
 #include "driver/oslib.h"
 #if MWCCPSP
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define ASSERT_FUNCNAME
 #else
 #define ASSERT_FUNCNAME 0,
@@ -43,7 +43,7 @@
 #undef IRO_ASSERT_T
 #undef IRO_ASSERT_MSG
 #if MWCCPSP
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define IRO_ASSERT(line, expr) \
     ((expr) ? (void)0 \
             : __assertion_failed( \
@@ -75,14 +75,16 @@
             : __assertion_failed(text, "IroPointerAnalysis.c", (line) + CError_LINE_SHIFT))
 #endif
 
-#if MWCCPS2 && !MWCC_CORE // mwccps2 (b198, b210): no assertions here either
+#if MWCC_PS2_SHARED && !MWCC_OLD // mwccps2 (b198, b210): no assertions here either
 #undef IRO_ASSERT
 #undef IRO_ASSERT_MSG
 #define IRO_ASSERT(line, expr) ((void)0)
 #define IRO_ASSERT_MSG(line, expr, text) ((void)0)
 #endif
 
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCC_ARM
 #pragma pack(push, 2)
+#endif
 typedef struct EvalExprAction3Params {
     LocationSetSet* set;
     Stack** stackPtr;
@@ -185,9 +187,13 @@ typedef struct GetPTFActionParams {
     PartialTransferFunction* contextPTF;
     PartialTransferFunction* match;
 } GetPTFActionParams;
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCC_ARM
 #pragma pack(pop)
+#endif
 
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCC_ARM
 #pragma pack(push, 2)
+#endif
 typedef struct LookupLinearExprActionParams {
     Object* proc;
     Type* indirectType;
@@ -207,13 +213,17 @@ typedef struct GetFunctionDepsOrKillsActionParams {
     ParamMappingFunction* map;
     ObjectList** list;
 } GetFunctionDepsOrKillsActionParams;
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCC_ARM
 #pragma pack(pop)
+#endif
 
 typedef enum CreateNewParamObjects {
     CREATE_NEW_PARAM_OBJECTS_FALSE,
     CREATE_NEW_PARAM_OBJECTS_TRUE
 } CreateNewParamObjects;
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCC_ARM
 #pragma pack(push, 2)
+#endif
 
 typedef struct EvalMeetActionParams {
     Object* proc;
@@ -244,7 +254,9 @@ typedef struct AssignEachInPointsToFunctionActionParams {
     PartialTransferFunction* ptf;
     Boolean result;
 } AssignEachInPointsToFunctionActionParams;
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCC_ARM
 #pragma pack(pop)
+#endif
 
 static void UpdatePTFDomain(void* home);
 static Object* GetLocalObject(PALocalVar* local, Object* proc, Boolean searchArgs);
@@ -412,7 +424,7 @@ static Boolean ObjectIsAnExtendedParamCandidate(Object* obj) {
     IRO_ASSERT(1042, obj != NULL);
 
     return Inline_IsObjectData(obj) ||
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
         obj->datatype == DABSOLUTE ||
 #endif
@@ -422,7 +434,7 @@ static Boolean ObjectIsAnExtendedParamCandidate(Object* obj) {
         obj->datatype == DINLINEFUNC;
 }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT 1
@@ -439,9 +451,9 @@ static Boolean LocationSetRepresentsSingleLocation(
 ) {
     Boolean result;
     PAMemoryBlock* mb;
-    PAMemoryBlockKind kind;
     ExtendedParam* ep;
     ObjectSet* objSet;
+    PAMemoryBlockKind kind;
 
     IRO_ASSERT(1072, ls != NULL);
     IRO_ASSERT(1073, proc == NULL || proc != NULL);
@@ -469,8 +481,6 @@ static Boolean LocationSetRepresentsSingleLocation(
                     if (!obj) {
                         LocationSetSet* lss;
                         LocationSet* first;
-                        ExtendedParam* ep;
-                        ObjectSet* objSet;
 
                         lss = LocationSetSet_New();
                         LocationSetSet_Init(lss);
@@ -666,14 +676,14 @@ static Boolean EvalExpr(
         LocationSetSet_Term(lss2);
         LocationSetSet_Delete(lss2);
     } else if (Int->type == IROLinearFunccall) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         IRO_ASSERT_MSG(1337, IRO_RETURNEDLOCS(Int) != NULL, "Int->u.Funccall.returnedLocs != NULL");
 #else
         IRO_ASSERT_MSG(
             1337, Int->u.funccall.returnedLocs != NULL, "Int->u.Funccall.returnedLocs != NULL"
         );
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         LocationSetSet_AddSet(lss, IRO_RETURNEDLOCS(Int));
 #else
         LocationSetSet_AddSet(lss, Int->u.funccall.returnedLocs);
@@ -895,6 +905,11 @@ static Boolean EvalExpr(
         } else if (Int->u.node->type == ESTRINGCONST) {
             kind = PAMEMORYBLOCKKIND_OTHER;
             thing = Int->u.node;
+#if MWCC_PS2_SHARED && !MWCC_OLD
+        } else if (Int->u.node->type == ELABEL) {
+            kind = PAMEMORYBLOCKKIND_LABEL;
+            thing = Int->u.node;
+#endif
         } else if (Int->u.node->type == EOBJREF) {
             obj = Int->u.node->data.objref;
             IRO_ASSERT(1596, obj != NULL);
@@ -1470,7 +1485,7 @@ static void StoreReturnedLocations(
     IRO_ASSERT(2309, map != NULL);
 
     retLoc = PartialTransferFunction_returnLocation(ptf);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (!(retLocs = IRO_RETURNEDLOCS(nd))) {
         retLocs = IRO_RETURNEDLOCS(nd) = LocationSetSet_New();
 #else
@@ -1669,7 +1684,11 @@ static void MatchPTFAction1(PointsToEntry* tgtPTE, void* refcon) {
             if (kind == PAMEMORYBLOCKKIND_LOCALVAR) {
                 MatchPTFHelper(loc, locs, params->proc, params->mapCopy, params->ptfCopy);
             } else if (kind != PAMEMORYBLOCKKIND_EXTENDEDPARAM) {
+#if MWCC_PS2_SHARED && !MWCC_OLD
+                CError_FATAL(2467);
+#else
                 CError_FATAL(2546);
+#endif
             }
         }
     }
@@ -1764,7 +1783,11 @@ static void FindCallTargetsAction2(Object* obj, void* refcon) {
 
     procList = refcon;
 
+#if MWCC_PS2_SHARED
+    if (obj == &stUnknown || IRO_IsFunctionObject(obj)) {
+#else
     if (obj == &stUnknown || ObjectIsAFunction(obj)) {
+#endif
         ObjectSet_Add(procList, obj);
     }
 }
@@ -2054,7 +2077,7 @@ static Boolean GetActualLocsOfExtendedParam(
                 if (savedStride) {
                     IROLinear* d;
                     right = IRO_NewLinear(IROLinearFunccall);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     IRO_RETURNEDLOCS(right) = LocationSetSet_New();
                     LocationSetSet_Init(IRO_RETURNEDLOCS(right));
                     LocationSetSet_AddUnknown(IRO_RETURNEDLOCS(right), NULL, NULL, NULL);
@@ -2543,7 +2566,7 @@ static ExtendedParam* CreateExtendedParam(
     return ep;
 }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -1
@@ -2666,7 +2689,7 @@ static void FindAliasingAction(LocationSet* loc, void* refcon) {
     }
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // b210/b198 (b198 0x4E5590): every location is killed (b198's kill-all for an asm
 // statement, whose caller is not placed yet)
 void KillAllLocationsAction(PointsToEntry* pte, void* refcon) {
@@ -3080,7 +3103,7 @@ static PartialTransferFunction* AllocatePTF(
     PartialTransferFunction* newPTF;
 
     IRO_ASSERT(4211, proc != NULL);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     IRO_ASSERT(4212, OBJ_PTFLIST(proc) != NULL);
 #else
     IRO_ASSERT(4212, proc->u.func.ptfList != NULL);
@@ -3090,7 +3113,7 @@ static PartialTransferFunction* AllocatePTF(
 
     newPTF = PartialTransferFunction_New();
     PartialTransferFunction_Init(newPTF, nd, ptf);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     PTFList_Add(OBJ_PTFLIST(proc), newPTF);
 #else
     PTFList_Add(proc->u.func.ptfList, newPTF);
@@ -3103,6 +3126,10 @@ static Object* FindMainEntryPoint(Object* function) {
 
     return function;
 }
+
+#if MWCC_PS2_SHARED && !MWCC_OLD
+#define IRO_malloc IRO_gmalloc
+#endif
 
 static ObjectList* FunctionArguments(Object* proc) {
     ObjectList* prev;
@@ -3122,7 +3149,7 @@ static ObjectList* FunctionArguments(Object* proc) {
         for (list = arguments; list; list = list->next) {
             if ((obj = list->object) && obj->name && (name = obj->name->name) && name[0]) {
                 prev = NULL;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 for (scan = OBJ_ARGLIST(proc); scan; scan = scan->next) {
 #else
                 for (scan = proc->u.func.argList; scan; scan = scan->next) {
@@ -3148,7 +3175,7 @@ static ObjectList* FunctionArguments(Object* proc) {
                     memset(search->u.var.info, 0, sizeof(VarInfo));
                     search->u.var.info->func = proc;
                 } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     ep = OBJ_EXTPARAM(search);
 #else
                     ep = search->extParam;
@@ -3157,7 +3184,7 @@ static ObjectList* FunctionArguments(Object* proc) {
 
                 vi = search->u.var.info;
                 memcpy(search, obj, sizeof(Object));
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 OBJ_EXTPARAM(search) = ep;
 #else
                 search->extParam = ep;
@@ -3170,7 +3197,7 @@ static ObjectList* FunctionArguments(Object* proc) {
                     scan->next = NULL;
                     scan->object = search;
                     if (!prev) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         OBJ_ARGLIST(proc) = scan;
 #else
                         proc->u.func.argList = scan;
@@ -3185,7 +3212,7 @@ static ObjectList* FunctionArguments(Object* proc) {
         for (args = TYPE_FUNC(proc->type)->args; args; args = args->next) {
             if (args->name && (name = args->name->name) && name[0]) {
                 prev = NULL;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 for (scan = OBJ_ARGLIST(proc); scan; scan = scan->next) {
 #else
                 for (scan = proc->u.func.argList; scan; scan = scan->next) {
@@ -3206,7 +3233,7 @@ static ObjectList* FunctionArguments(Object* proc) {
                     search = IRO_malloc(sizeof(Object));
                     memset(search, 0, sizeof(Object));
                     search->datatype = DLOCAL;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     OBJ_EXTPARAM(search) = NULL;
 #else
                     search->extParam = NULL;
@@ -3222,7 +3249,7 @@ static ObjectList* FunctionArguments(Object* proc) {
                     scan->next = NULL;
                     scan->object = search;
                     if (!prev) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         OBJ_ARGLIST(proc) = scan;
 #else
                         proc->u.func.argList = scan;
@@ -3235,12 +3262,16 @@ static ObjectList* FunctionArguments(Object* proc) {
         }
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     return OBJ_ARGLIST(proc);
 #else
     return proc->u.func.argList;
 #endif
 }
+
+#if MWCC_PS2_SHARED && !MWCC_OLD
+#undef IRO_malloc
+#endif
 
 static IRONode** FunctionNodeTable(Object* proc) {
     IRO_ASSERT(4384, proc != NULL);
@@ -3381,6 +3412,8 @@ static Boolean EvalCall(
     return params.result;
 }
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -70 // b95 asserts
 static void AdjustTypesForVolatilityAction(LocationSet* ls, void* refcon) {
     Type* type;
     Type* newtype;
@@ -3423,6 +3456,8 @@ static void AdjustTypesForVolatilityAction(LocationSet* ls, void* refcon) {
         LocationSet_SetRtype(ls, newtype);
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 static void AdjustTypesForVolatility(LocationSetSet* set, Object* proc, IROLinear* nd) {
     if (nd->rtype && CParser_IsVolatile(nd->rtype, nd->nodeflags & 3)) {
@@ -4092,7 +4127,7 @@ static PartialTransferFunction* GetPTF(
         params.contextPTF = NULL;
         params.match = NULL;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (!OBJ_PTFLIST(proc)) {
             OBJ_PTFLIST(proc) = PTFList_New();
             PTFList_Init(OBJ_PTFLIST(proc));
@@ -4103,7 +4138,7 @@ static PartialTransferFunction* GetPTF(
 #endif
         }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         PTFList_ForEach(OBJ_PTFLIST(proc), GetPTFAction, &params);
 #else
         PTFList_ForEach(proc->u.func.ptfList, GetPTFAction, &params);
@@ -4339,7 +4374,7 @@ static Boolean LinearNodeIsInFlowgraphNode(IROLinear* nd, IRONode* fnode) {
     IROLinear* scan;
 
     if (fnode && (first = fnode->first) && (last = fnode->last)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         for (scan = first; scan && scan != last->next; scan = scan->next) {
             if (scan == nd) {
                 return TRUE;
@@ -4486,7 +4521,7 @@ static void EvalProcAction(IROLinear* Int, Boolean isFirst) {
                    Int->u.node->type == EOBJREF &&
                    (obj = Int->u.node->data.objref) &&
                    obj->datatype == DLOCAL) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             ObjectSet_Add(fnode->addressed, obj);
         } else if (Int->type == IROLinearAsm) {
             longjmp(stAbortPointerAnalysis, 1);
@@ -4543,7 +4578,7 @@ static void EvalProcAction(IROLinear* Int, Boolean isFirst) {
     }
 }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION < VERSION_GC_2_5
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT 9
@@ -4727,7 +4762,7 @@ static void PointerAnalysis_TermAction2(Object* obj, void* refcon) {
             obj->u.var.info &&
             (proc = obj->u.var.info->func) &&
             ObjectIsAFunction(proc) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             OBJ_ARGLIST(proc)) {
             for (list = OBJ_ARGLIST(proc); list; list = list->next) {
 #else
@@ -4794,7 +4829,7 @@ static void PointerAnalysis_Term(void) {
     stCallingContextStack = NULL;
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2: out of the pointer analysis, so the first node comes from IRO_FunctionFirstNode
 // (IroRepositionCode.c) and there is no assert (the PS2 b198 decompilation's)
 extern IRONode* IRO_FunctionFirstNode(Object* proc);
@@ -4849,21 +4884,21 @@ static void InvalidatePointsToFunctions(Object* proc) {
 
 static void InitialSetup(void) {}
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1099)
 #endif
 static void PointerAnalysis_HeapErrorProc(void) {
     longjmp(stAbortPointerAnalysis, 2);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 #if MWCCPSP
 // 3.0.1 (0x4CF9A0): no allocator here; the unknown object is set up each time
-#if MWCC_CORE == MWCC_CORE_B52 || MWCCPS2
+#if !PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_ARM
 // that nothing else touches; &stUnknown (0x584E94, 17 references) stays in
 // this unit's block, its fields never set
 Object stUnknownSetup;
@@ -4878,7 +4913,7 @@ void PointerAnalysis_Setup(void) {
     stUnknown.type = TYPE(&stunsignedlong);
     stUnknown.datatype = DDATA;
 }
-#if MWCC_CORE == MWCC_CORE_B52 || MWCCPS2
+#if !PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_ARM
 #undef stUnknown
 #endif
 #else
@@ -5010,7 +5045,7 @@ Boolean PointerAnalysis_TwoLinearNodePointerExprsMightAlias(
         pointsTo2 = pointsTo1;
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (COPTS_T.opt_pointer_analysis_mode == 2 && !is_typeequal(nd1->rtype, nd2->rtype)) {
 #else
     if (copts.opt_pointer_analysis_mode == 2 && !is_typeequal(nd1->rtype, nd2->rtype)) {
@@ -5087,7 +5122,7 @@ Boolean PointerAnalysis_TwoENodePointerExprsMightAlias(Object* proc, ENode* nd1,
         pointsTo2 = pointsTo1;
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (COPTS_T.opt_pointer_analysis_mode == 2 && !is_typeequal(nd1->rtype, nd2->rtype)) {
 #else
     if (copts.opt_pointer_analysis_mode == 2 && !is_typeequal(nd1->rtype, nd2->rtype)) {
@@ -5370,7 +5405,11 @@ static void LookupLinearExprAction(LocationSet* loc, void* refcon) {
     IRO_ASSERT(6923, params->indirectType != NULL);
     IRO_ASSERT(6924, params->list != NULL);
 
+#if MWCC_PS2_SHARED && !MWCC_OLD
+    list = *params->list = IRO_gmalloc(sizeof(IROListNode));
+#else
     list = *params->list = IRO_malloc(sizeof(IROListNode));
+#endif
     IRO_InitList(&list->list);
     list->nextList = NULL;
 
@@ -5399,7 +5438,11 @@ void PointerAnalysis_LookupLinearNodePointerExpr(
 
     memset(&params, 0, sizeof(params));
     params.proc = proc;
+#if MWCC_PS2_SHARED && !MWCC_OLD
+    params.indirectType = IRO_UnqualifiedType(indirect->rtype);
+#else
     params.indirectType = indirect->rtype;
+#endif
     params.list = list;
 
     LocationSetSet_ForEach(set, LookupLinearExprAction, &params);
@@ -5597,7 +5640,11 @@ static void GetFunctionDepsOrKillsAction(LocationSet* ls, void* refcon) {
     IRO_ASSERT(7203, params->map == NULL || params->map != NULL);
     IRO_ASSERT(7204, params->list != NULL);
 
+#if MWCC_PS2_SHARED && !MWCC_OLD
+    list = *params->list = IRO_gmalloc(sizeof(ObjectList));
+#else
     list = *params->list = IRO_malloc(sizeof(ObjectList));
+#endif
     list->object = NULL;
     list->next = NULL;
 
@@ -5739,7 +5786,7 @@ static void DestroyFalseContext(
 
 static inline int NoPTF(Object* proc, PartialTransferFunction** ptf) {
     int fail = 1;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (OBJ_PTFLIST(proc) && (*ptf = PTFList_FindFirst(OBJ_PTFLIST(proc)))) {
 #else
     if (proc->u.func.ptfList && (*ptf = PTFList_FindFirst(proc->u.func.ptfList))) {
@@ -5749,11 +5796,10 @@ static inline int NoPTF(Object* proc, PartialTransferFunction** ptf) {
     return fail;
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // b210/b198 keep these two with the ADTs (their lists come from the global heap's pools)
 #define IRO_malloc IRO_gmalloc
 #endif
-extern Boolean IRO_IsFunctionObject(Object* obj);
 
 void PointerAnalysis_GetFunctionKills(Object* proc, IROLinear* funccall, ObjectList** list) {
     Boolean fail;
@@ -5765,7 +5811,7 @@ void PointerAnalysis_GetFunctionKills(Object* proc, IROLinear* funccall, ObjectL
     IRO_ASSERT(7390, funccall != NULL);
     IRO_ASSERT_MSG(7391, funccall->type == IROLinearFunccall, "funccall->lt == Lt_Funccall");
 
-#if MWCCPS2 // b210/b198: IroUtil.c's function test, called
+#if MWCC_PS2_SHARED // b210/b198: IroUtil.c's function test, called
     if (!IRO_IsFunctionObject(proc)) {
 #else
     if (!ObjectIsAFunction(proc)) {
@@ -5797,7 +5843,7 @@ void PointerAnalysis_GetFunctionKills(Object* proc, IROLinear* funccall, ObjectL
 
 static inline int NoPTFList(Object* proc) {
     int fail = 1;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (OBJ_PTFLIST(proc) && PTFList_FindFirst(OBJ_PTFLIST(proc))) {
 #else
     if (proc->u.func.ptfList && PTFList_FindFirst(proc->u.func.ptfList)) {
@@ -5818,7 +5864,7 @@ void PointerAnalysis_GetFunctionDependencies(Object* proc, IROLinear* funccall, 
     IRO_ASSERT(7438, funccall != NULL);
     IRO_ASSERT_MSG(7439, funccall->type == IROLinearFunccall, "funccall->lt == Lt_Funccall");
 
-#if MWCCPS2 // b210/b198: IroUtil.c's function test, called
+#if MWCC_PS2_SHARED // b210/b198: IroUtil.c's function test, called
     if (!IRO_IsFunctionObject(proc)) {
 #else
     if (!ObjectIsAFunction(proc)) {
@@ -5829,7 +5875,7 @@ void PointerAnalysis_GetFunctionDependencies(Object* proc, IROLinear* funccall, 
     fail = NoPTFList(proc);
     if (!fail) {
         CreateFalseContext(proc, funccall, &ptf, &map);
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         fail = TRUE;
         if (ptf && map && (finalPointsTo = PartialTransferFunction_finalPointsToFn(ptf))) {
             fail = FALSE;
@@ -5863,7 +5909,7 @@ void PointerAnalysis_GetFunctionDependencies(Object* proc, IROLinear* funccall, 
     }
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 #undef IRO_malloc
 #endif
 
@@ -5876,7 +5922,7 @@ void PointerAnalysis_PragmaMode(void) {
     if (notendofline()) {
         if (plex() == TK_IDENTIFIER) {
             if (!strcmp(tkidentifier->name, "addr")) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 COPTS_T.opt_pointer_analysis_mode = 0;
 #else
                 copts.opt_pointer_analysis_mode = 0;
@@ -5884,7 +5930,7 @@ void PointerAnalysis_PragmaMode(void) {
                 return;
             }
             if (!strcmp(tkidentifier->name, "ansi")) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 COPTS_T.opt_pointer_analysis_mode = 1;
 #else
                 copts.opt_pointer_analysis_mode = 1;
@@ -5892,7 +5938,7 @@ void PointerAnalysis_PragmaMode(void) {
                 return;
             }
             if (!strcmp(tkidentifier->name, "type")) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 COPTS_T.opt_pointer_analysis_mode = 2;
 #else
                 copts.opt_pointer_analysis_mode = 2;
@@ -5901,7 +5947,7 @@ void PointerAnalysis_PragmaMode(void) {
             }
         }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         CPrep_Warning(6); // mwccps2 (b198 0x4DAAB0, b210 0x4DAE20): PS2's warning numbers
 #else
         CPrep_Warning(105);
@@ -5911,7 +5957,7 @@ void PointerAnalysis_PragmaMode(void) {
     }
 
     if (copts.warn_illpragma) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         CPrep_Warning(0x57);
 #else
         CPrep_Warning(186);
@@ -5921,8 +5967,8 @@ void PointerAnalysis_PragmaMode(void) {
 }
 
 #pragma sym off
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -6044,7 +6090,7 @@ static void ParseLocationSet(
                             obj = IRO_malloc(sizeof(Object));
                             memset(obj, 0, sizeof(Object));
                             obj->datatype = DLOCAL;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                             OBJ_EXTPARAM(obj) = NULL;
 #else
                             obj->extParam = NULL;
@@ -6068,7 +6114,7 @@ static void ParseLocationSet(
                             failed = TRUE;
                         }
                     } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         ep = OBJ_EXTPARAM(obj);
 #else
                         ep = obj->extParam;
@@ -6217,8 +6263,8 @@ static void ParseLocationSet(
     *resultIsReturnValue = isReturnValue;
     *resultFailed = failed;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
@@ -6244,6 +6290,9 @@ static void ParseLocationSetSet(
     IRO_ASSERT(7889, proc != NULL);
     IRO_ASSERT(7890, proc == NULL || ObjectIsAFunction(proc));
 
+#if MWCC_PS2_SHARED && !MWCC_OLD
+    rtype = IRO_UnqualifiedType(rtype);
+#endif
     failed = FALSE;
 
     tk = lex();
@@ -6301,7 +6350,7 @@ static Object* GetFunctionObjectFromDeclInfo(DeclInfo* di) {
         Boolean isFirstDeclaration;
         proc = CDecl_GetFunctionObject(di, NULL, &isFirstDeclaration, TRUE);
         if (isFirstDeclaration) {
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             di->firstDeclaration = TRUE;
 #endif
         }
@@ -6377,7 +6426,7 @@ void PointerAnalysis_ParseEntryPointsToSpecifier(DeclInfo* di) {
                     PointsToFunction* pointsToFunc;
                     PointsToEntry* pte;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     if (!OBJ_PTFLIST(proc)) {
                         OBJ_PTFLIST(proc) = PTFList_New();
                         PTFList_Init(OBJ_PTFLIST(proc));
@@ -6387,7 +6436,7 @@ void PointerAnalysis_ParseEntryPointsToSpecifier(DeclInfo* di) {
                         PTFList_Init(proc->u.func.ptfList);
 #endif
                     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     ptf = PTFList_FindFirst(OBJ_PTFLIST(proc));
 #else
                     ptf = PTFList_FindFirst(proc->u.func.ptfList);
@@ -6477,7 +6526,7 @@ void PointerAnalysis_ParseExitPointsToSpecifier(DeclInfo* di) {
                     PointsToFunction* pointsToFunc;
                     PointsToEntry* pte;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     if (!OBJ_PTFLIST(proc)) {
                         OBJ_PTFLIST(proc) = PTFList_New();
                         PTFList_Init(OBJ_PTFLIST(proc));
@@ -6487,7 +6536,7 @@ void PointerAnalysis_ParseExitPointsToSpecifier(DeclInfo* di) {
                         PTFList_Init(proc->u.func.ptfList);
 #endif
                     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     ptf = PTFList_FindFirst(OBJ_PTFLIST(proc));
 #else
                     ptf = PTFList_FindFirst(proc->u.func.ptfList);
@@ -6541,7 +6590,7 @@ void PointerAnalysis_ParseFunctionModifiesSpecifier(DeclInfo* di) {
         LocationSetSet_Init(lss);
         ParseLocationSetSet(lss, NULL, proc, CREATE_NEW_PARAM_OBJECTS_FALSE, &failed);
         if (!failed) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (!OBJ_PTFLIST(proc)) {
                 OBJ_PTFLIST(proc) = PTFList_New();
                 PTFList_Init(OBJ_PTFLIST(proc));
@@ -6551,7 +6600,7 @@ void PointerAnalysis_ParseFunctionModifiesSpecifier(DeclInfo* di) {
                 PTFList_Init(proc->u.func.ptfList);
 #endif
             }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             ptf = PTFList_FindFirst(OBJ_PTFLIST(proc));
 #else
             ptf = PTFList_FindFirst(proc->u.func.ptfList);
@@ -6570,7 +6619,7 @@ void PointerAnalysis_ParseFunctionModifiesSpecifier(DeclInfo* di) {
 
 #pragma pack(2)
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3 has no pointer analysis and its Object no fields for it (0x30 bytes);
 // the pass is never enabled (no opt_pointer_analysis pragma), so reaching an
 // object's analysis fields is an internal error

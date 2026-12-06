@@ -51,7 +51,7 @@ static inline SInt32 ps2_reg(MOperand* a) {
 #endif
 
 // b210: an operand's 128-bit constant keeps its low word at +0x10
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // value at +2 (3.0.1 and b210 read the value's low half)
 #define ENC_REG(a) ((SInt16)(a)->value)
 
@@ -63,7 +63,7 @@ static inline SInt32 ps2_reg(MOperand* a) {
 #define ENC_IMM(a) ((a)->value2)
 #endif
 
-#if MWCCPS2 && MWCCPS2_BUILD >= 198 && MWCCPS2_BUILD < 210
+#if PS2_SINCE(198) && PS2_BEFORE(210)
 // b198 (0x4C2C40, the PS2 b198 decompilation's): its operand cases written as
 // b198 has them (its own locals, a for loop; no label word for 'A'/'U', no 'l')
 #define B198_FATAL(line) CError_Internal(__FILE__, line)
@@ -132,7 +132,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
             }
             case '@': {
                 int reg;
-                if (pc->op == 0x3EF) {
+                if (pc->op == OPC(0x3EF)) {
                     reg = pc->args[index].value + (((UInt32)pc->word >> 6) & 31);
                 } else {
                     reg = pc->args[index].value;
@@ -451,13 +451,13 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                 break;
         }
     }
-    if (pc->op >= 0x2EF && pc->op <= 0x32E) {
+    if (pc->op >= OPC(0x2EF) && pc->op <= OPC(0x32E)) {
         pc->word |= (((UInt32)pc->word & 0xF800) >> 11) << 21;
-    } else if (pc->op >= 0x32F && pc->op <= 0x337) {
+    } else if (pc->op >= OPC(0x32F) && pc->op <= OPC(0x337)) {
         pc->word |= (((UInt32)pc->word & 0x1F0000) >> 16) << 21;
-    } else if (pc->op >= 0x338 && pc->op <= 0x353) {
+    } else if (pc->op >= OPC(0x338) && pc->op <= OPC(0x353)) {
         pc->word |= (((UInt32)pc->word & 0xF800) >> 11) << 16;
-    } else if (pc->op >= 0x354 && pc->op <= 0x37D) {
+    } else if (pc->op >= OPC(0x354) && pc->op <= OPC(0x37D)) {
         pc->word |= (((UInt32)pc->word & 0x7C0) >> 6) << 11;
     }
 }
@@ -556,7 +556,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     argi++;
                     break;
                 case '@':
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     if (pc->op == OPC(0x3EF)) {
 #else
                     if (pc->op == PS2_OP(0x3EF)) {
@@ -685,7 +685,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     argi++;
                     break;
                 case 'd':
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     pc->word |= ENC_REG(arg) << 11;
 #else
                     pc->word |= (SInt16)arg->value << 11;
@@ -699,7 +699,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     } else
 #endif
                     {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         pc->word |= ENC_REG(arg) << 21;
 #else
                     pc->word |= (SInt16)arg->value << 21;
@@ -708,7 +708,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     argi++;
                     break;
                 case 'P':
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     pc->word |= ENC_REG(arg) * 2;
 #else
                     pc->word |= (SInt16)arg->value * 2;
@@ -731,7 +731,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     break;
                 case 'x':
                     if (wide) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         pc->word |= ENC_REG(arg) << 6;
 #else
                         pc->word |= (SInt16)arg->value << 6;
@@ -829,7 +829,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     argi++;
                     break;
                 case 't':
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     pc->word |= ENC_REG(arg) << 16;
 #else
                     pc->word |= (SInt16)arg->value << 16;
@@ -861,7 +861,7 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     break;
                 case 'A':
                 case 'U':
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 encodes no label word here
+#if PS2_SINCE(198) || PSP_SINCE(210) // b145 and PSP b205 encode no label word here
                     if (pass == 2 && arg->kind == 6) {
                         pc->word = LABEL_OFFSET(arg->ptr);
                     }
@@ -879,6 +879,8 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     break;
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -5 // b145 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -7 // b205 asserts
                 case 'F':
                     CError_FATAL(516);
                     break;
@@ -886,8 +888,8 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     CError_FATAL(524);
                     break;
                 case 'l':
-#if MWCCPS2 && MWCCPS2_BUILD < 198
-                    CError_FATAL(528); // b145: no 'l' operands
+#if !(PS2_SINCE(198) || PSP_SINCE(210))
+                    CError_FATAL(528); // b145 and PSP b205: no 'l' operands
 #else
                     if (pass == 2 && arg->kind == 6) {
                         pc->word = LABEL_OFFSET(arg->ptr);
@@ -896,6 +898,8 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     break;
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -11 // b145 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -13 // b205 asserts
                 case '(':
                 case ')':
                 case ',':
@@ -909,31 +913,33 @@ void BE_EncodeInstruction(MPCode* pc, SInt32 pass) {
                     break;
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
             }
             fmt++;
         } while (*fmt);
     }
 
     op = pc->op;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (op >= OPC(0x2EF) && op <= OPC(0x32E)) {
 #else
     if (op >= PS2_OP(0x2EF) && op <= PS2_OP(0x32E)) {
 #endif
         pc->word |= ((pc->word & 0xF800) >> 11) << 21;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (op >= OPC(0x32F) && op <= OPC(0x337)) {
 #else
     } else if (op >= PS2_OP(0x32F) && op <= PS2_OP(0x337)) {
 #endif
         pc->word |= ((pc->word & 0x1F0000) >> 16) << 21;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (op >= OPC(0x338) && op <= OPC(0x353)) {
 #else
     } else if (op >= PS2_OP(0x338) && op <= PS2_OP(0x353)) {
 #endif
         pc->word |= ((pc->word & 0xF800) >> 11) << 16;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (op >= OPC(0x354) && op <= OPC(0x37D)) {
 #else
     } else if (op >= PS2_OP(0x354) && op <= PS2_OP(0x37D)) {
@@ -953,7 +959,7 @@ void BE_EncodeFinal(MPCode* pc) {
     char* label;
 
     if (pc->flags & 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (pc->op == OPC(0x39)) {
 #else
         if (pc->op == 0x39) {
@@ -970,7 +976,7 @@ void BE_EncodeFinal(MPCode* pc) {
         BE_EncodeInstruction(pc, 2);
     } else if (pc->op == 3 && pc->args[2].kind == 6) {
         BE_EncodeInstruction(pc, 2);
-#if !MWCCPS2 || MWCCPS2_BUILD >= 210 // b145 and b198 have no second case
+#if V301_SINCE(210) // b145, b198 and PSP b205 have no second case
     } else if (pc->op == PS2_OP(0x2EE) && pc->args[0].kind == 6) {
         BE_EncodeInstruction(pc, 2);
 #endif
@@ -1021,10 +1027,12 @@ static void BE_CountInstruction(MPCode* pc) {
 
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -17 // b145 asserts
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-182)
 #endif
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -19 // b205 asserts
 void BE_LayoutAndEncode(struct Object* func) {
     MPCodeBlock* block;
     MPCode* pc;
@@ -1095,12 +1103,12 @@ void BE_LayoutAndEncode(struct Object* func) {
                         data_00624DF4 = align;
                     }
                     while (data_00603F70 & (align - 1)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         if (pc == block->first) {
                             block->codeoffset += 4;
                         }
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         nop = makepcode(OPC(0x2ED), fillvalue);
 #else
                         if (pc == block->first) {
@@ -1108,7 +1116,7 @@ void BE_LayoutAndEncode(struct Object* func) {
                         }
 #endif
 #if MWCCPS2
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                         nop = makepcode(PS2_OP(0x2ED), fillvalue);
 #endif
 #else
@@ -1169,7 +1177,9 @@ void BE_LayoutAndEncode(struct Object* func) {
     }
     *data_006241D8 = data_00625208;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1186,7 +1196,7 @@ extern MOperand* func_0048FAE0(MPCode* pc); // a branch's label operand
 extern void func_0054AD10(void (*func)(Loop301*));
 
 static inline Boolean ps2_isbranch(MPCode* pc) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return (pc->flags & 0x10000000) ||
         pc->op == OPC(0x39) ||
         pc->op == OPC(0x38A) ||
@@ -1199,7 +1209,7 @@ static inline Boolean ps2_isbranch(MPCode* pc) {
 #endif
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3 (0x4A8EC0): a branch (flags 0x10000000) back at most two blocks,
 // not forward to one of the next two; the blocks from its target to it are
 // counted, less one for each predecessor on the way whose last instruction
@@ -1254,7 +1264,7 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
         count++;
     }
 }
-#elif MWCC_CORE == MWCC_CORE_B011126
+#elif MWCC_OLD_011126_LINE
 // 011126 (0x4B0820): 2.3.3's search (a branch back at most two blocks, not
 // forward to one of the next two, one less for each predecessor ending in a
 // 0x100000 instruction) after b69's noreorder test, padded to eight; the
@@ -1333,7 +1343,7 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
     if (block->flags2E & 0x4000) {
         return;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!last ||
         (!(last->flags & 0x10000000) &&
          last->op != OPC(0x39) &&
@@ -1367,14 +1377,14 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
         b = block;
         while (target != b) {
             count += b->pcodecount;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             for (q = b->first; q; q = q->next) {
                 if (q->flags & 0x100000) {
                     count--;
                 }
             }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             for (q = b->first; q; q = q->next) {
                 if (q->flags & 0x100000) {
                     count--;
@@ -1385,8 +1395,8 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
             if (!b) {
                 break;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
             if (b->last && (b->last->flags & 0x100000)) {
                 count--;
             }
@@ -1398,22 +1408,22 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
         }
         if (b) {
             count += b->pcodecount;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             for (q = b->first; q; q = q->next) {
                 if (q->flags & 0x100000) {
                     count--;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     for (q = b->first; q; q = q->next) {
                         if (q->flags & 0x100000) {
                             count--;
 #endif
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     }
                 }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             }
         }
 #endif
@@ -1425,7 +1435,7 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
             q->flags &= ~0x40000000;
         }
         while (count < 7) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             insertpcodebefore(last, makepcode(OPC(0xBA)));
 #else
             insertpcodebefore(last, makepcode(0xBA));
@@ -1441,10 +1451,10 @@ void ps2_padloop_4C2960(MPCodeBlock* block) {
 
 // 0x4C2AA0
 static void ps2_padloop_cb(Loop301* loop) {
-    if (!loop->exits) {
+    if (!loop->exits.list) {
         return;
     }
-    ps2_padloop_4C2960(loop->exits->block);
+    ps2_padloop_4C2960(loop->exits.list->block);
 }
 
 // 0x4C2950
@@ -1474,7 +1484,7 @@ static void ps2_dividefix_block(MPCodeBlock* block) {
     likely = pc->flags & 1;
     lastmf = -1;
     for (pc = block->first, i = 1; pc; pc = pc->next, i++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (pc->op == OPC(0xF3) ||
             pc->op == OPC(0x366) ||
             pc->op == OPC(0x101) ||
@@ -1488,7 +1498,7 @@ static void ps2_dividefix_block(MPCodeBlock* block) {
             pc->op == PS2_OP(0x125)) {
 #endif
             if (lastmf == i - 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodebefore(pc, makepcode(OPC(0xBA)));
 #else
                 insertpcodebefore(pc, makepcode(0xBA));
@@ -1497,7 +1507,7 @@ static void ps2_dividefix_block(MPCodeBlock* block) {
             }
             if (likely && block->pcodecount - i <= 3) {
                 while (block->pcodecount - i <= 3) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     insertpcodeafter(pc, makepcode(OPC(0xBA)));
 #else
                     insertpcodeafter(pc, makepcode(0xBA));
@@ -1506,7 +1516,7 @@ static void ps2_dividefix_block(MPCodeBlock* block) {
             }
             if (follows && i < 3) {
                 while (i < 3) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     insertpcodebefore(pc, makepcode(OPC(0xBA)));
 #else
                     insertpcodebefore(pc, makepcode(0xBA));
@@ -1514,7 +1524,7 @@ static void ps2_dividefix_block(MPCodeBlock* block) {
                     i++;
                 }
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (pc->op == OPC(0xDF)) {
 #else
         } else if (pc->op == PS2_OP(0xDF)) {
@@ -1527,14 +1537,14 @@ static void ps2_dividefix_block(MPCodeBlock* block) {
 // 0x4C4910
 void ps2_dividefix_4C4910(Object* func) {
     MPCodeBlock* block;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     MPCodeBlock* b69_dead;
 #endif
 
     ps2_dividefix_prev = NULL;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (b69_dead = block = data_00624FD0; block; b69_dead = block = block->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (block->pcodecount && !(block->flags2E & 0x80) && !(block->flags2E & 0x4000)) {
 #else
         if (block->pcodecount && !(block->flags2E & 0x4000)) {

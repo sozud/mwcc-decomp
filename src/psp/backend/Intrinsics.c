@@ -17,11 +17,13 @@
 #include "compiler/CPrep.h"
 #include "compiler/CMangler.h"
 #include "psp/BE.h"
+#include "psp/PCodeInfo.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CInt64.h"
 
 extern Type* CABI_GetSizeTType(void);
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(push, 2)
 #endif
 typedef struct OpcodeDef {
@@ -30,7 +32,7 @@ typedef struct OpcodeDef {
     char* format;
     UInt8 nargs;
     UInt8 size;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     UInt8 pad0E[2];
 #endif
     UInt32 unk10;
@@ -42,15 +44,17 @@ typedef struct OpcodeDef {
     SInt32 unk28;
     UInt16 unk2C;
 } OpcodeDef;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(pop)
 #endif
 
 extern OpcodeDef data_006115F8[]; // OpcodeTable.c
 extern TypePointer char_ptr; // 0x5CCB34: char *
 
-// intrinsic ids: b119 has 0x497
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+// intrinsic ids: b119 has 0x497, b87 0x46F
+#if PS2_BEFORE(95)
+#define NUM_INTRINSICS 0x46F
+#elif PS2_BEFORE(120)
 #define NUM_INTRINSICS 0x497
 #else
 #define NUM_INTRINSICS 0x4AC
@@ -66,7 +70,7 @@ void func_0045B8C0(ENode* funccall, short id) {
 // register, so the result is an int)
 int func_0045B8E0(ENode* funccall) {
     ENode* funcref = funccall->data.funccall.funcref;
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x4663A0, b210): one expression (the PS2 b198 decompilation's)
     return ENODE_IS(funcref, EOBJREF) &&
         funcref->data.objref->datatype == DFUNC &&
@@ -95,7 +99,7 @@ static void Intrinsics_SetupOpcodeBuiltins(void) {
     SInt32 id;
     Type* args[6];
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (op = 0; op <= OPC(0x3E5); op++) {
 #else
     for (op = 0; op <= PS2_OP(0x3E5); op++) {
@@ -148,7 +152,7 @@ static void Intrinsics_SetupOpcodeBuiltins(void) {
             }
         }
         if (nargs == 0) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             intrinsics_objects[data_006115F8[op].intrinsicid] = CParser_NewRTFunc(
                 TYPE(&stunsignedlong), GetHashNameNodeExport(data_006115F8[op].intrinsic), 0, 0
             );
@@ -158,7 +162,7 @@ static void Intrinsics_SetupOpcodeBuiltins(void) {
             );
 #endif
         } else if (nargs == 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             intrinsics_objects[data_006115F8[op].intrinsicid] = CParser_NewRTFunc(
                 TYPE(&stunsignedlong),
                 GetHashNameNodeExport(data_006115F8[op].intrinsic),
@@ -177,7 +181,7 @@ static void Intrinsics_SetupOpcodeBuiltins(void) {
 #endif
         } else if (nargs == 2) {
             intrinsics_objects[data_006115F8[op].intrinsicid] = CParser_NewRTFunc(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 TYPE(&stunsignedlong),
                 GetHashNameNodeExport(data_006115F8[op].intrinsic),
                 0,
@@ -195,7 +199,7 @@ static void Intrinsics_SetupOpcodeBuiltins(void) {
             );
         } else if (nargs == 3) {
             intrinsics_objects[data_006115F8[op].intrinsicid] = CParser_NewRTFunc(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 TYPE(&stunsignedlong),
                 GetHashNameNodeExport(data_006115F8[op].intrinsic),
                 0,
@@ -215,7 +219,7 @@ static void Intrinsics_SetupOpcodeBuiltins(void) {
             );
         } else if (nargs == 4) {
             intrinsics_objects[data_006115F8[op].intrinsicid] = CParser_NewRTFunc(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 TYPE(&stunsignedlong),
                 GetHashNameNodeExport(data_006115F8[op].intrinsic),
                 0,
@@ -375,7 +379,7 @@ static void Intrinsics_SetupOpcodeBuiltins(void) {
 #if MWCCPS2
 // mwccps2's builtins (the R5900 MMI and VU0 intrinsics through helpers);
 // generated from the original (0x466400)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void Intrinsics_DefInt128_6(
     int id, char* name, Type* a1, Type* a2, Type* a3, Type* a4, Type* a5, Type* a6
 );
@@ -413,7 +417,7 @@ void func_0045B910(void) {
         intrinsics_objects[i] = NULL;
     }
     Intrinsics_SetupOpcodeBuiltins();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[1] =
         CParser_NewRTFunc(TYPE(&stvoid), GetHashNameNodeExport("__asm_start"), 0, 0);
 #else
@@ -423,7 +427,7 @@ void func_0045B910(void) {
     intrinsics_objects[1]->u.func.u.intrinsicid = 1;
     TYPE_FUNC(intrinsics_objects[1]->type)->flags |= FUNC_INTRINSIC;
     CScope_AddGlobalObject(intrinsics_objects[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[2] =
         CParser_NewRTFunc(TYPE(&stvoid), GetHashNameNodeExport("__asm_start_reord"), 0, 0);
 #else
@@ -433,7 +437,7 @@ void func_0045B910(void) {
     intrinsics_objects[2]->u.func.u.intrinsicid = 2;
     TYPE_FUNC(intrinsics_objects[2]->type)->flags |= FUNC_INTRINSIC;
     CScope_AddGlobalObject(intrinsics_objects[2]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[3] =
         CParser_NewRTFunc(TYPE(&stvoid), GetHashNameNodeExport("__asm_end"), 0, 0);
 #else
@@ -443,7 +447,7 @@ void func_0045B910(void) {
     intrinsics_objects[3]->u.func.u.intrinsicid = 3;
     TYPE_FUNC(intrinsics_objects[3]->type)->flags |= FUNC_INTRINSIC;
     CScope_AddGlobalObject(intrinsics_objects[3]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[4] = CParser_NewRTFunc(
         TYPE(&stvoid),
         GetHashNameNodeExport("__evaluate"),
@@ -466,7 +470,7 @@ void func_0045B910(void) {
     TYPE_FUNC(intrinsics_objects[4]->type)->flags |= FUNC_INTRINSIC;
     CScope_AddGlobalObject(intrinsics_objects[4]);
     if (copts.mips_long64) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         intrinsics_objects[5] = CParser_NewRTFunc(
             TYPE(&stvoid), GetHashNameNodeExport("__builtin_initialize"), 0, 1, TYPE(&void_ptr)
         );
@@ -480,7 +484,7 @@ void func_0045B910(void) {
         CScope_AddGlobalObject(intrinsics_objects[5]);
         Intrinsics_DefUnary(6, "__builtin_args_info", TYPE(&stsignedint));
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[0] = CParser_NewRTFunc(
         TYPE(&void_ptr), GetHashNameNodeExport("__alloca"), 0, 1, TYPE(&stunsignedlong)
     );
@@ -879,7 +883,7 @@ void func_0045B910(void) {
     Intrinsics_DefBinary(8, "__strcpy", TYPE(&stchar));
     Intrinsics_DefBinary(16, "__sqrt", TYPE(&stfloat));
     Intrinsics_DefBinary(17, "__rsqrt", TYPE(&stfloat));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[9] = CParser_NewRTFunc(
         CDecl_NewPointerType(TYPE(&stvoid)),
         GetHashNameNodeExport("__memcpy"),
@@ -903,7 +907,7 @@ void func_0045B910(void) {
     intrinsics_objects[9]->u.func.u.intrinsicid = 9;
     TYPE_FUNC(intrinsics_objects[9]->type)->flags |= FUNC_INTRINSIC;
     CScope_AddGlobalObject(intrinsics_objects[9]);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     intrinsics_objects[18] = CParser_NewRTFunc(
         TYPE(&void_ptr),
         GetHashNameNodeExport("__clear"),
@@ -916,7 +920,7 @@ void func_0045B910(void) {
     TYPE_FUNC(intrinsics_objects[18]->type)->flags |= FUNC_INTRINSIC;
     CScope_AddGlobalObject(intrinsics_objects[18]);
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     intrinsics_objects[18] = CParser_NewRTFunc(
         TYPE(&void_ptr),
         GetHashNameNodeExport("__clear"),
@@ -934,7 +938,7 @@ void func_0045B910(void) {
 }
 
 // 0x4679D0: an intrinsic returning stint128 with 6 arguments
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void Intrinsics_DefInt128_6(
     int id, char* name, Type* a1, Type* a2, Type* a3, Type* a4, Type* a5, Type* a6
 ) {
@@ -955,7 +959,7 @@ static void Intrinsics_DefInt128_6(
 }
 
 // 0x467A40: an intrinsic returning stint128 with 5 arguments
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void Intrinsics_DefInt128_5(
     int id, char* name, Type* a1, Type* a2, Type* a3, Type* a4, Type* a5
 ) {
@@ -974,7 +978,7 @@ static void Intrinsics_DefInt128_5(
 }
 
 // 0x467AB0: an intrinsic returning stfloat with 5 arguments
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void Intrinsics_DefFloat_5(
     int id, char* name, Type* a1, Type* a2, Type* a3, Type* a4, Type* a5
 ) {
@@ -994,7 +998,7 @@ static void Intrinsics_DefFloat_5(
 
 // 0x467B20: an intrinsic returning stint128 with 4 arguments
 static void Intrinsics_DefInt128_4(int id, char* name, Type* a1, Type* a2, Type* a3, Type* a4) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[id] =
         CParser_NewRTFunc(TYPE(&stint128), GetHashNameNodeExport(name), 0, 4, a1, a2, a3, a4);
 #else
@@ -1008,7 +1012,7 @@ static void Intrinsics_DefInt128_4(int id, char* name, Type* a1, Type* a2, Type*
 
 // 0x467B80: an intrinsic returning stfloat with 3 arguments
 static void Intrinsics_DefFloat_3(int id, char* name, Type* a1, Type* a2, Type* a3) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[id] =
         CParser_NewRTFunc(TYPE(&stfloat), GetHashNameNodeExport(name), 0, 3, a1, a2, a3);
 #else
@@ -1022,7 +1026,7 @@ static void Intrinsics_DefFloat_3(int id, char* name, Type* a1, Type* a2, Type* 
 
 // 0x467BE0: an intrinsic returning stint128 with 3 arguments
 static void Intrinsics_DefInt128_3(int id, char* name, Type* a1, Type* a2, Type* a3) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[id] =
         CParser_NewRTFunc(TYPE(&stint128), GetHashNameNodeExport(name), 0, 3, a1, a2, a3);
 #else
@@ -1036,7 +1040,7 @@ static void Intrinsics_DefInt128_3(int id, char* name, Type* a1, Type* a2, Type*
 
 // 0x467C40: void f(type, type)
 static void Intrinsics_DefVoid2(int id, char* name, Type* type) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     intrinsics_objects[id] =
         CParser_NewRTFunc(TYPE(&stvoid), GetHashNameNodeExport(name), 0, 2, type, type);
 #else
@@ -1417,19 +1421,19 @@ void func_0045B910(void) {
 // precompiled header is loaded (stops one short of the last opcode, as the
 // original does)
 Boolean func_00458560(Boolean is_precompiler) {
-    UInt16 op;
-#if MWCCPS2
+    Opcode op;
+#if MWCC_PS2_SHARED
     char* name;
 
     if (is_precompiler) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (op = 0; op < OPC(0x3E5); op++) {
 #else
         for (op = 0; op < PS2_OP(0x3E5); op++) {
 #endif
             name = data_006115F8[op].intrinsic;
             if (name != NULL) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 intrinsics_objects[data_006115F8[op].intrinsicid]->name =
                     GetHashNameNodeExport(name);
 #else
@@ -1468,7 +1472,6 @@ extern Object* rt_memcpy;
 extern Object* rt_strcpy;
 extern VOperand func_004C3BA0(SInt32 reg, UInt8 kind);
 extern MOperand func_004C3D50(CInt64 value);
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern void appendpcode(MPCodeBlock* block, MPCode* pc);
 extern void emitpcode(VarArgShort op, ...);
 extern CLabel* newlabel(void);
@@ -1486,6 +1489,13 @@ extern void func_0046FA90(MPCodeLabel* label);
 extern void func_0052DE30(VOperand* dst, VOperand* src, SInt32 size, SInt32 align);
 extern SInt16 func_00464E20(Object* obj);
 extern void func_004C5940(int code, ...); // MIPSError_Error
+// the b69 line numbers CError's messages from 100 (CError.h): 3.0.1's codes plus 99 (b69
+// 0x4BAC47: 0x10A for 0xA7)
+#if MWCC_OLD_EARLY
+#define INTR_ERR(n) ((n) + 99)
+#else
+#define INTR_ERR(n) (n)
+#endif
 extern void func_00438750(VOperand* v); // __builtin_initialize
 extern VOperand func_00438680(VOperand* v); // __builtin_args_info
 extern VOperand func_004385E0(VOperand* v);
@@ -1555,7 +1565,7 @@ static void Intrinsics_GenOpcode(SInt32 id, ENodeList* args, VOperand* out) {
                 INTR_EVAL(arg, v);
                 INTR_ZERO_IS_CONST(v);
                 if (v.kind != 3) {
-                    CError_Error(0xA7, def->intrinsic);
+                    CError_Error(INTR_ERR(0xA7), def->intrinsic);
                 }
                 ops[nops].kind = 2;
                 ops[nops].value = v.imm.lo;
@@ -1569,7 +1579,7 @@ static void Intrinsics_GenOpcode(SInt32 id, ENodeList* args, VOperand* out) {
                 INTR_EVAL(arg, v);
                 INTR_ZERO_IS_CONST(v);
                 if (v.kind != 3) {
-                    CError_Error(0xA7, def->intrinsic);
+                    CError_Error(INTR_ERR(0xA7), def->intrinsic);
                 }
                 ops[nops] = func_004C3D50(v.imm);
                 break;
@@ -1578,14 +1588,14 @@ static void Intrinsics_GenOpcode(SInt32 id, ENodeList* args, VOperand* out) {
                 INTR_EVAL(arg, v);
                 INTR_ZERO_IS_CONST(v);
                 if (v.kind != 3) {
-                    CError_Error(0xA7, def->intrinsic);
+                    CError_Error(INTR_ERR(0xA7), def->intrinsic);
                 }
                 ops[nops].kind = 0;
                 ops[nops].rclass = 0;
                 reg = v.imm.lo;
                 ops[nops].reg = INTR_REG_OF(reg);
                 if (*fmt == 't' && ops[nops].reg >= 32) {
-                    CError_Error(0x2D);
+                    CError_Error(INTR_ERR(0x2D));
                     ops[nops].reg = 0;
                 }
                 ops[nops].flags = mode;
@@ -1605,7 +1615,7 @@ static void Intrinsics_GenOpcode(SInt32 id, ENodeList* args, VOperand* out) {
                 INTR_EVAL(arg, v);
                 INTR_ZERO_IS_CONST(v);
                 if (v.kind != 3) {
-                    CError_Error(0xA7, def->intrinsic);
+                    CError_Error(INTR_ERR(0xA7), def->intrinsic);
                 }
                 ops[nops].kind = 0;
                 if (*fmt == 's') {
@@ -1623,13 +1633,13 @@ static void Intrinsics_GenOpcode(SInt32 id, ENodeList* args, VOperand* out) {
                 INTR_EVAL(arg, v);
                 INTR_ZERO_IS_CONST(v);
                 if (v.kind != 3) {
-                    CError_Error(0xA7, def->intrinsic);
+                    CError_Error(INTR_ERR(0xA7), def->intrinsic);
                 }
                 ops[nops].reg = v.imm.lo;
                 ops[nops].kind = 0;
                 ops[nops].rclass = 2;
                 if (ops[nops].reg < 0 || ops[nops].reg > 31) {
-                    CError_Error(0x37);
+                    CError_Error(INTR_ERR(0x37));
                 }
                 ops[nops].flags = mode;
                 break;
@@ -1637,7 +1647,7 @@ static void Intrinsics_GenOpcode(SInt32 id, ENodeList* args, VOperand* out) {
                 INTR_EVAL(arg, v);
                 INTR_ZERO_IS_CONST(v);
                 if (v.kind != 3) {
-                    CError_Error(0xA7, def->intrinsic);
+                    CError_Error(INTR_ERR(0xA7), def->intrinsic);
                 }
                 extraflags |= 0x20;
                 ops[nops].kind = 4;
@@ -1701,7 +1711,7 @@ static void Intrinsics_GenUnary(int op, ENodeList* args, VOperand* out, Type* ty
 // are generated by tools/mwccps2/tools/mwccpsp/gen_intrinsics_cg_ps2.py
 // (tools/mwccps2/notes/intrinsics_codegen.md).
 extern TypeIntegral ps2_int64_5E5EE8; // 0x5E5EE8: an 8-byte integral type (0x11), __sel's operand
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void ps2_vu0op_463B20(
     ENode* call, SInt32 op, VOperand* out
 ); // 0x463B20, a VU0 op (not decompiled)
@@ -1752,7 +1762,15 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
     extraflags = 0;
     *out = func_004C3BA0(0, 0);
 
+#if PS2_BEFORE(95)
+    // b87: 0xB2..0x46E (0x455975)
+    if (id >= 0xB2 && id <= 0x46E) {
+#elif PS2_BEFORE(120) || (MWCC_OLD && !MWCC_OLD_BE145)
+    // b95 and b119: the opcode intrinsics are 0xB2..0x496 (b95 0x455995, b119 0x459500)
+    if (id >= 0xB2 && id <= 0x496) {
+#else
     if (id >= 0xC6 && id <= 0x4AB) {
+#endif
         // an opcode intrinsic (inline on b210, sharing v)
         opcode = data_00610C90[id];
         for (fmt = data_006115F8[opcode].format; *fmt; fmt++) {
@@ -1784,7 +1802,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 2;
                     ops[nops].value = v.imm.lo;
@@ -1794,7 +1812,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops] = func_004C3D50(v.imm);
                     break;
@@ -1804,7 +1822,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 2;
                     ops[nops].value = v.imm.lo;
@@ -1813,14 +1831,14 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 0;
                     ops[nops].rclass = 0;
                     reg = v.imm.lo;
                     ops[nops].reg = INTR_REG_OF(reg);
                     if (ops[nops].reg >= 32) {
-                        CError_Error(0x2D);
+                        CError_Error(INTR_ERR(0x2D));
                         ops[nops].reg = 0;
                     }
                     ops[nops].flags = mode;
@@ -1833,7 +1851,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 0;
                     ops[nops].rclass = 0;
@@ -1852,7 +1870,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 0;
                     ops[nops].rclass = pair ? 5 : 1;
@@ -1864,7 +1882,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 0;
                     ops[nops].rclass = 0;
@@ -1876,7 +1894,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 0;
                     ops[nops].rclass = 1;
@@ -1889,7 +1907,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].kind = 0;
                     ops[nops].rclass = 1;
@@ -1901,13 +1919,13 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops].reg = v.imm.lo;
                     ops[nops].kind = 0;
                     ops[nops].rclass = 2;
                     if (ops[nops].reg < 0 || ops[nops].reg > 31) {
-                        CError_Error(0x37);
+                        CError_Error(INTR_ERR(0x37));
                     }
                     ops[nops].flags = mode;
                     break;
@@ -1916,7 +1934,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops] = func_004C3D50(v.imm);
                     break;
@@ -1924,7 +1942,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops] = func_004C3D50(v.imm);
                     break;
@@ -1932,7 +1950,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     extraflags |= 0x20;
                     ops[nops].kind = 4;
@@ -1943,7 +1961,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     INTR_EVAL(arg, v);
                     INTR_ZERO_IS_CONST(v);
                     if (v.kind != 3) {
-                        CError_Error(0xA7, data_006115F8[opcode].intrinsic);
+                        CError_Error(INTR_ERR(0xA7), data_006115F8[opcode].intrinsic);
                     }
                     ops[nops] = func_004C3D50(v.imm);
                     break;
@@ -1965,7 +1983,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
 
     // b210: the MMI (0x26..0x75) and VU0 (0x85..0xB1) intrinsics need
     // #pragma (copts+0x47) on
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!COPTS_X.mips_option43) {
 #else
     if (!copts.mips_option43) {
@@ -2017,14 +2035,14 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             INTR_EVAL(args->node, v);
             INTR_EVAL(args->next->node, v2);
             if (v.kind != 3) {
-                CError_Error(0xA7, "__evaluate");
+                CError_Error(INTR_ERR(0xA7), "__evaluate");
             }
             n = -v.imm.lo;
             if (n <= 0 || n > 4) {
-                CError_Error(0xA7, "__evaluate");
+                CError_Error(INTR_ERR(0xA7), "__evaluate");
             }
             if (++data_005E9AC8 > 4) {
-                CError_Error(0xA7, "__evaluate");
+                CError_Error(INTR_ERR(0xA7), "__evaluate");
             }
             if (v2.kind != 0) {
                 func_004A64C0(&v2, args->node->rtype, 0);
@@ -2042,7 +2060,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 break;
             }
             if (v.kind != 0) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004A64C0(
                     &v,
                     call->data.funccall.funcref->data.objref->u.func.u.intrinsicid == 0xA
@@ -2052,7 +2070,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     call->data.funccall.funcref->data.objref->u.func.u.intrinsicid == 0xA
 #endif
                         ? TYPE(&stsignedint)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         : TYPE(&stsignedlong),
                     1
                 );
@@ -2065,13 +2083,13 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             out->kind = 0;
             if (copts.conditional_move) {
                 t = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xD4), t, v.reg, 0);
 #else
                 emitpcode(PS2_OP(0xD4), t, v.reg, 0);
 #endif
                 out->reg = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xB8), out->reg, v.reg);
                 emitpcode(OPC(0x111), out->reg, v.reg, t);
 #else
@@ -2084,7 +2102,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 out->reg = data_00625A98[0]++;
                 emitpcode(data_00625E48, out->reg, v.reg);
                 func_00479540(0x1C, &v, label);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xB8), out->reg, v.reg);
 #else
                 emitpcode(0xB8, out->reg, v.reg);
@@ -2099,7 +2117,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             }
             if (copts.fp_library) {
                 out->reg = data_00625A98[1]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xEB), out->reg, v.reg);
 #else
                 emitpcode(PS2_OP(0xEB), out->reg, v.reg);
@@ -2107,13 +2125,13 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 out->kind = 1;
             } else {
                 sop = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xD2), sop, v.reg, 1);
 #else
                 emitpcode(PS2_OP(0xD2), sop, v.reg, 1);
 #endif
                 out->reg = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xDA), out->reg, sop, 1);
 #else
                 emitpcode(PS2_OP(0xDA), out->reg, sop, 1);
@@ -2128,7 +2146,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             }
             if (copts.fp_library & 2) {
                 out->reg = data_00625A98[1]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xEA), out->reg, v.reg);
 #else
                 emitpcode(PS2_OP(0xEA), out->reg, v.reg);
@@ -2137,13 +2155,13 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             } else {
                 // b210: the double is one 64-bit GPR; clear its sign bit
                 sop = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x84), sop, v.reg, 1);
 #else
                 emitpcode(0x84, sop, v.reg, 1);
 #endif
                 out->reg = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x8A), out->reg, sop, 1);
 #else
                 emitpcode(0x8A, out->reg, sop, 1);
@@ -2158,11 +2176,11 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             }
             INTR_EVAL(args->next->node, v2);
             if (v2.kind != 3) {
-                CError_Error(0xA7, "__sel");
+                CError_Error(INTR_ERR(0xA7), "__sel");
             }
             n = v2.imm.lo;
             if (n < 0 || n > 7) {
-                CError_Error(0xA7, "__sel");
+                CError_Error(INTR_ERR(0xA7), "__sel");
             }
             v.sel = n + 1;
             *out = v;
@@ -2170,7 +2188,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
         case 0x14: // __fixed__8x8_vector(x)
             INTR_EVAL(args->node, v);
             if (v.kind != 3) {
-                CError_Error(0xA7, "__fixed__8x8_vector");
+                CError_Error(INTR_ERR(0xA7), "__fixed__8x8_vector");
             }
             if (v.kind != 0) {
                 func_004A64C0(&v, TYPE(&ps2_int64_5E5EE8), 0);
@@ -2237,7 +2255,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (v2.kind != 0) {
                 func_004A64C0(&v2, TYPE(&stsignedlong), 1);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             op =
                 call->data.funccall.funcref->data.objref->u.func.u.intrinsicid == 0xE ? 0xB6 : 0xB7;
 #else
@@ -2246,7 +2264,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
 #endif
             emitpcode(op, v.reg, v2.reg);
             out->reg = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0xA8), out->reg);
 #else
             emitpcode(0xA8, out->reg);
@@ -2313,8 +2331,8 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
         case 0x12: // __clear(ptr, size): store zero bytes
             INTR_EVAL(args->node, v);
             INTR_EVAL(args->next->node, v2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
             // b52 (0x4D269E) tests the size's constant field whatever its kind;
             // for a size in a register that field is leftover stack, which in
             // every case seen was neither 0 nor 1, so a variable size gets the
@@ -2330,7 +2348,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 break;
             }
             zero = func_004C3BA0(0, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (CLEAR_SIZE_IS(v2, CInt64_IsOne)) {
 #else
             if (CInt64_IsOne(&v2.imm)) {
@@ -2369,7 +2387,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 break;
             }
             out->reg = data_00625A98[1]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x101), out->reg, v.reg);
 #else
             emitpcode(PS2_OP(0x101), out->reg, v.reg);
@@ -2390,7 +2408,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 break;
             }
             out->reg = data_00625A98[1]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x125), out->reg, v.reg, v2.reg);
 #else
             emitpcode(PS2_OP(0x125), out->reg, v.reg, v2.reg);
@@ -2403,7 +2421,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x206), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x206), r, mv.reg);
@@ -2416,7 +2434,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x207), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x207), r, mv.reg);
@@ -2433,7 +2451,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x208), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x208), r, mv.reg, mv2.reg);
@@ -2450,7 +2468,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x209), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x209), r, mv.reg, mv2.reg);
@@ -2467,7 +2485,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x20b), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x20B), r, mv.reg, mv2.reg);
@@ -2484,7 +2502,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x20c), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x20C), r, mv.reg, mv2.reg);
@@ -2501,7 +2519,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x20d), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x20D), r, mv.reg, mv2.reg);
@@ -2518,7 +2536,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x20e), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x20E), r, mv.reg, mv2.reg);
@@ -2535,7 +2553,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x20f), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x20F), r, mv.reg, mv2.reg);
@@ -2552,7 +2570,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x210), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x210), r, mv.reg, mv2.reg);
@@ -2569,7 +2587,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x20a), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x20A), r, mv.reg, mv2.reg);
@@ -2586,7 +2604,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x211), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x211), r, mv.reg, mv2.reg);
@@ -2603,7 +2621,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x212), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x212), r, mv.reg, mv2.reg);
@@ -2620,7 +2638,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x213), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x213), r, mv.reg, mv2.reg);
@@ -2637,7 +2655,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x214), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x214), r, mv.reg, mv2.reg);
@@ -2654,7 +2672,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x215), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x215), r, mv.reg, mv2.reg);
@@ -2671,7 +2689,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x216), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x216), r, mv.reg, mv2.reg);
@@ -2688,7 +2706,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x217), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x217), r, mv.reg, mv2.reg);
@@ -2705,7 +2723,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x218), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x218), r, mv.reg, mv2.reg);
@@ -2718,7 +2736,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x219), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x219), r, mv.reg);
@@ -2735,7 +2753,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x21a), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x21A), r, mv.reg, mv2.reg);
@@ -2752,7 +2770,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x21b), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x21B), r, mv.reg, mv2.reg);
@@ -2768,7 +2786,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv2.kind != 0) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x21c), mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x21C), mv.reg, mv2.reg);
@@ -2783,7 +2801,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv2.kind != 0) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x21d), mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x21D), mv.reg, mv2.reg);
@@ -2798,7 +2816,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv2.kind != 0) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x21e), mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x21E), mv.reg, mv2.reg);
@@ -2814,7 +2832,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x22c), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x22C), r, mv.reg, mv2.reg);
@@ -2831,7 +2849,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x22d), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x22D), r, mv.reg, mv2.reg);
@@ -2848,7 +2866,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x231), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x231), r, mv.reg, mv2.reg);
@@ -2865,7 +2883,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x232), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x232), r, mv.reg, mv2.reg);
@@ -2882,7 +2900,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x233), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x233), r, mv.reg, mv2.reg);
@@ -2899,7 +2917,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x23f), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x23F), r, mv.reg, mv2.reg);
@@ -2916,7 +2934,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x240), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x240), r, mv.reg, mv2.reg);
@@ -2933,7 +2951,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x244), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x244), r, mv.reg, mv2.reg);
@@ -2950,7 +2968,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x245), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x245), r, mv.reg, mv2.reg);
@@ -2967,7 +2985,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x246), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x246), r, mv.reg, mv2.reg);
@@ -2980,7 +2998,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x21f), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x21F), r, mv.reg);
@@ -2993,7 +3011,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x220), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x220), r, mv.reg);
@@ -3006,7 +3024,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x221), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x221), r, mv.reg);
@@ -3019,7 +3037,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x223), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x223), r, mv.reg);
@@ -3032,7 +3050,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x225), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x225), r, mv.reg);
@@ -3049,7 +3067,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x226), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x226), r, mv.reg, mv2.reg);
@@ -3066,7 +3084,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x227), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x227), r, mv.reg, mv2.reg);
@@ -3083,7 +3101,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x228), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x228), r, mv.reg, mv2.reg);
@@ -3100,7 +3118,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x229), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x229), r, mv.reg, mv2.reg);
@@ -3117,7 +3135,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x22a), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x22A), r, mv.reg, mv2.reg);
@@ -3134,7 +3152,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x22b), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x22B), r, mv.reg, mv2.reg);
@@ -3151,7 +3169,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x22e), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x22E), r, mv.reg, mv2.reg);
@@ -3168,7 +3186,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x22f), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x22F), r, mv.reg, mv2.reg);
@@ -3181,7 +3199,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x230), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x230), r, mv.reg);
@@ -3198,7 +3216,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x234), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x234), r, mv.reg, mv2.reg);
@@ -3215,7 +3233,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x235), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x235), r, mv.reg, mv2.reg);
@@ -3232,7 +3250,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x23d), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x23D), r, mv.reg, mv2.reg);
@@ -3249,7 +3267,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x23e), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x23E), r, mv.reg, mv2.reg);
@@ -3266,7 +3284,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x247), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x247), r, mv.reg, mv2.reg);
@@ -3283,7 +3301,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x248), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x248), r, mv.reg, mv2.reg);
@@ -3296,7 +3314,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x249), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x249), r, mv.reg);
@@ -3313,7 +3331,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x24a), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x24A), r, mv.reg, mv2.reg);
@@ -3330,7 +3348,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x24b), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x24B), r, mv.reg, mv2.reg);
@@ -3347,7 +3365,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x24c), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x24C), r, mv.reg, mv2.reg);
@@ -3360,7 +3378,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x24d), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x24D), r, mv.reg);
@@ -3373,7 +3391,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x24e), r, mv.reg);
 #else
             emitpcode(PS2_OP(0x24E), r, mv.reg);
@@ -3386,7 +3404,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x24f), r, mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x24F), r, mv.reg, args->next->node->data.intval.lo);
@@ -3403,7 +3421,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x250), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x250), r, mv.reg, mv2.reg);
@@ -3416,7 +3434,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x251), r, mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x251), r, mv.reg, args->next->node->data.intval.lo);
@@ -3429,7 +3447,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x252), r, mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x252), r, mv.reg, args->next->node->data.intval.lo);
@@ -3446,7 +3464,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x253), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x253), r, mv.reg, mv2.reg);
@@ -3459,7 +3477,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x254), r, mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x254), r, mv.reg, args->next->node->data.intval.lo);
@@ -3472,7 +3490,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x255), r, mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x255), r, mv.reg, args->next->node->data.intval.lo);
@@ -3489,7 +3507,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x256), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x256), r, mv.reg, mv2.reg);
@@ -3502,7 +3520,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x257), r, mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x257), r, mv.reg, args->next->node->data.intval.lo);
@@ -3519,7 +3537,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x258), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x258), r, mv.reg, mv2.reg);
@@ -3536,7 +3554,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x259), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x259), r, mv.reg, mv2.reg);
@@ -3553,7 +3571,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x25a), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x25A), r, mv.reg, mv2.reg);
@@ -3570,7 +3588,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x25b), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x25B), r, mv.reg, mv2.reg);
@@ -3587,7 +3605,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x25c), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x25C), r, mv.reg, mv2.reg);
@@ -3604,7 +3622,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x25d), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x25D), r, mv.reg, mv2.reg);
@@ -3621,7 +3639,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x25e), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x25E), r, mv.reg, mv2.reg);
@@ -3638,7 +3656,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x25f), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x25F), r, mv.reg, mv2.reg);
@@ -3655,7 +3673,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x260), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x260), r, mv.reg, mv2.reg);
@@ -3672,7 +3690,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x261), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x261), r, mv.reg, mv2.reg);
@@ -3684,7 +3702,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv.kind != 0) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x200), mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x200), mv.reg, args->next->node->data.intval.lo);
@@ -3695,7 +3713,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv.kind != 0) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x201), mv.reg, args->next->node->data.intval.lo);
 #else
             emitpcode(PS2_OP(0x201), mv.reg, args->next->node->data.intval.lo);
@@ -3706,7 +3724,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv.kind != 0) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x1ff), mv.reg);
 #else
             emitpcode(PS2_OP(0x1FF), mv.reg);
@@ -3714,7 +3732,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x79:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x1fc), r);
 #else
             emitpcode(PS2_OP(0x1FC), r);
@@ -3731,7 +3749,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 func_004A64C0(&mv2, TYPE(&stint128), 0);
             }
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x262), r, mv.reg, mv2.reg);
 #else
             emitpcode(PS2_OP(0x262), r, mv.reg, mv2.reg);
@@ -3740,7 +3758,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x7B:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x236), r);
 #else
             emitpcode(PS2_OP(0x236), r);
@@ -3749,7 +3767,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x7C:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x237), r);
 #else
             emitpcode(PS2_OP(0x237), r);
@@ -3758,7 +3776,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x7D:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x238), r);
 #else
             emitpcode(PS2_OP(0x238), r);
@@ -3767,7 +3785,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x7E:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x239), r);
 #else
             emitpcode(PS2_OP(0x239), r);
@@ -3776,7 +3794,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x7F:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x23a), r);
 #else
             emitpcode(PS2_OP(0x23A), r);
@@ -3785,7 +3803,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x80:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x23b), r);
 #else
             emitpcode(PS2_OP(0x23B), r);
@@ -3794,7 +3812,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             break;
         case 0x81:
             r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x23c), r);
 #else
             emitpcode(PS2_OP(0x23C), r);
@@ -3806,7 +3824,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv.kind != 0) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x241), mv.reg);
 #else
             emitpcode(PS2_OP(0x241), mv.reg);
@@ -3817,7 +3835,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv.kind != 0) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x242), mv.reg);
 #else
             emitpcode(PS2_OP(0x242), mv.reg);
@@ -3828,7 +3846,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             if (mv.kind != 0) {
                 func_004A64C0(&mv, TYPE(&stint128), 0);
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x243), mv.reg);
 #else
             emitpcode(PS2_OP(0x243), mv.reg);
@@ -3964,7 +3982,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             ps2_vu0op_463B20(call, PS2_OP(0x291), out);
             break;
         case 0xB0:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x2ce));
 #else
             emitpcode(PS2_OP(0x2CE));
@@ -3978,7 +3996,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             }
             if (v3.kind != 5 && v3.kind != 6) {
                 t = data_00625A98[5]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x266), v3.reg, t);
 #else
                 emitpcode(PS2_OP(0x266), v3.reg, t);
@@ -3988,13 +4006,13 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             }
             n = (UInt8)args->next->node->data.intval.lo;
             u = data_00625A98[5]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x2AF), n, u, t);
 #else
             emitpcode(PS2_OP(0x2AF), n, u, t);
 #endif
             k = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x264), k, u);
 #else
             emitpcode(PS2_OP(0x264), k, u);
@@ -4015,13 +4033,13 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 case 6:
                 case 7:
                     r2_ = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x220), r2_, k);
 #else
                     emitpcode(PS2_OP(0x220), r2_, k);
 #endif
                     r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x223), r, r2_);
 #else
                     emitpcode(PS2_OP(0x223), r, r2_);
@@ -4030,7 +4048,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                 case 2:
                 case 3:
                     r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x223), r, k);
 #else
                     emitpcode(PS2_OP(0x223), r, k);
@@ -4038,19 +4056,19 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     break;
                 case 1:
                     r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x21B), r, k, k);
 #else
                     emitpcode(PS2_OP(0x21B), r, k, k);
 #endif
                     r2_ = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x220), r2_, r);
 #else
                     emitpcode(PS2_OP(0x220), r2_, r);
 #endif
                     r = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x223), r, r2_);
 #else
                     emitpcode(PS2_OP(0x223), r, r2_);
@@ -4060,7 +4078,7 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
                     CError_FATAL(3900);
             }
             t = data_00625A98[1]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0xAD), r, t);
 #else
             emitpcode(0xAD, r, t);
@@ -4138,14 +4156,14 @@ void func_004585B0(ENode* call, SInt16 target, VOperand* out) {
             INTR_EVAL(args->node, v);
             INTR_EVAL(args->next->node, v2);
             if (v.kind != 3) {
-                CError_Error(0xA7, "__evaluate");
+                CError_Error(INTR_ERR(0xA7), "__evaluate");
             }
             n = -v.imm.lo;
             if (n <= 0 || n > 4) {
-                CError_Error(0xA7, "__evaluate");
+                CError_Error(INTR_ERR(0xA7), "__evaluate");
             }
             if (++data_005E9AC8 > 4) {
-                CError_Error(0xA7, "__evaluate");
+                CError_Error(INTR_ERR(0xA7), "__evaluate");
             }
             if (v2.kind != 0) {
                 func_004A64C0(&v2, args->node->rtype, 0);
@@ -4579,7 +4597,7 @@ void func_0045C780(void) {
     data_0062506C = data_005CBED8[0].object;
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 extern Boolean func_004B8980(Object* obj);
 extern VarInfo* Registers_GetVarInfo(Object* obj);
 

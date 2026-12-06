@@ -14,7 +14,7 @@ extern "C" {
 #endif
 
 #pragma pack(push, 2)
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 // 3.0.1: the plugin's target info with shell specs (0xE22 bytes; the
 // CWCompilerLinkerContext constructor, 0x41A8A0/0x41A9C0)
@@ -32,6 +32,11 @@ typedef struct PluginTargetInfo {
     Boolean debugHelperIsRegKey; // +0x61B
     char helpers[0x602]; // args/runHelperName/debugHelperName (not passed on)
     OSSpec linkAgainstFile; // +0xC1E
+#if MWCC_ARM
+    // +0xE22: mwccarm's is 0x103A bytes (CWCompilerLinkerContext::init); nothing in the driver
+    // reads the rest
+    char reservedARM[0x218];
+#endif
 } PluginTargetInfo;
 
 // The CWTargetInfo a plugin sees: specs in its API's format (API 1 FSSpec,
@@ -62,12 +67,17 @@ PLUGIN_TARGET_INFO(PluginTargetInfo2, 0x104)
 #endif
 struct CWPluginPrivateContext {
 #ifdef __cplusplus
+#if MWCCPSP
+    void init(SInt32 thePluginType, SInt32 totalSize);
+    void term();
+#else
     CWPluginPrivateContext(SInt32 thePluginType, SInt32 totalSize = 0);
     ~CWPluginPrivateContext();
 #endif
+#endif
 
     SInt32 request;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt32 apiVersion;
     void* shellContext;
     void* pluginStorage;
@@ -88,11 +98,11 @@ struct CWPluginPrivateContext {
 #endif
 #endif
     SInt32 shellSignature;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt32 pluginType;
     SInt32 numFiles;
     SInt32 numOverlayGroups;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     SInt32 callbackOSError; // b52, as 3.0.1: 32-bit (build_tool at +0x49C)
     SInt32 pluginOSError;
 #else
@@ -115,15 +125,27 @@ struct CWPluginPrivateContext {
     struct IDEAccessPathList* accessPathList;
     SInt32 dontEatEvents;
     CWFileSpec* targetDataDirectorySpec;
+#if MWCC_ARM
+    SInt32 reserved0;
+    Boolean ideLocal; // +0x444: under the IDE on this host (SetupPluginContext; b137_func_0041FA60)
+    UInt8 reserved445[3];
+    SInt32 reserved[15];
+#else
     SInt32 reserved[17];
+#endif
     struct CW_BasePluginCallbacks* callbacks;
 };
 
 #ifdef __cplusplus
 struct CWCompilerLinkerContext : CWPluginPrivateContext {
+#if MWCCPSP
+    void init();
+    void term();
+#else
     CWCompilerLinkerContext();
     ~CWCompilerLinkerContext();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#endif
+#if MWCC_OLD
 
     SInt32 whichfile;
     CWFileSpec sourcefile;
@@ -148,7 +170,7 @@ struct CWCompilerLinkerContext : CWPluginPrivateContext {
     Boolean recordbrowseinfo;
     void* reserved;
     SInt32 sequenceID;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     CWCompilerLinkerContext* parentPB;
     void* targetStorage;
     SInt32 reservedcompiler[7];
@@ -158,7 +180,16 @@ struct CWCompilerLinkerContext : CWPluginPrivateContext {
 #else
     CWCompilerLinkerContext* parentPB;
     void* targetStorage;
+#if MWCC_ARM
+    // +0x6C2: b137's flags (SendCompilerRequest; b137_func_00442D80, 00442D40, 00443670, 004436B0)
+    Boolean includeSearchInclude; // +0x6C2: -cwd include
+    Boolean noStage; // +0x6C3: no preprocess, compile or disassemble stage
+    Boolean stage10; // +0x6C4: optsCmdLine.stages & 0x10
+    Boolean flag6C5; // +0x6C5: b137_data_00630C3E
+    SInt32 reservedcompiler[6];
+#else
     SInt32 reservedcompiler[7];
+#endif
     CWMemHandle texthandle;
 #if MWCCPSP
     UInt8 targetinfo_V7[0x720]; // +0x6E2; its 3.0.1 layout is not known yet
@@ -177,12 +208,21 @@ struct CWCompilerLinkerContext : CWPluginPrivateContext {
     CWEnvVarInfo* environmentVariables;
     SInt32 workingDirectoryError;
     SInt32 reservedlinker[2];
+#if MWCC_ARM
+    // +0xE22: mwccarm's context is 8 bytes longer (callbacks at +0xE2A); init leaves these
+    SInt32 reservedARM[2];
+#endif
     CWCompilerLinkerCallbacks* callbacks;
 };
 
 struct CWParserContext : CWPluginPrivateContext {
+#if MWCCPSP
+    void init();
+    void term();
+#else
     CWParserContext();
     ~CWParserContext();
+#endif
 
     CWCommandLineArgs* args;
     CWDataType cpu;
@@ -196,6 +236,10 @@ struct CWParserContext : CWPluginPrivateContext {
     const char** panelNames;
     CWCommandLineArgs* plugin_args;
     CWCommandLineArgs* panel_args;
+#if MWCC_ARM
+    // +0x4B8: mwccarm's context is 12 bytes longer; init leaves these (names not known)
+    SInt32 reservedARM[3];
+#endif
     struct CWParserCallbacks* callbacks;
 };
 #endif
@@ -250,10 +294,28 @@ typedef struct CW_BasePluginCallbacks {
     CW_CALLBACK_PTR (*cbResolveRelativePath)(
         CWPluginContext, const CWRelativePath*, CWFileSpec*, Boolean
     );
+#if MWCCPSP
+    CW_CALLBACK_PTR (*cbFindLogicalDirectory)(CWPluginContext, SInt32, CWFileSpec*);
+    CW_CALLBACK_PTR (*cbOpenFileInEditor)(CWPluginContext, const CWFileSpec*);
+#endif
+#if MWCC_ARM
+    CW_CALLBACK_PTR (*cbRemoveProjectEntry)(CWPluginContext, const CWFileSpec*); // +0xB4
+    CW_CALLBACK_PTR (*cbGetNamedGlobalPreferences)(CWPluginContext, const char*, CWMemHandle*);
+    void* cbSetFileDirty; // +0xBC
+    // +0xC0: a file's text mapped into memory, and its release
+    CW_CALLBACK_PTR (*cbGetFileTextExtended)(
+        CWPluginContext, const CWFileSpec*, const char**, SInt32*, Boolean*, CWMemHandle*
+    );
+    CW_CALLBACK_PTR (*cbReleaseFileTextExtended)(CWPluginContext, CWMemHandle);
+    void* cbLaunchFindFileList; // +0xC8
+#endif
 } CW_BasePluginCallbacks;
 
 extern CW_CALLBACK CWGetPluginRequest(CWPluginContext context, SInt32* request);
 extern CW_CALLBACK CWGetAPIVersion(CWPluginContext context, SInt32* version);
+#if MWCCPSP
+extern CW_CALLBACK CWGetCallbackOSError(CWPluginContext context, SInt32* error);
+#endif
 extern CW_CALLBACK CWGetProjectFile(CWPluginContext context, CWFileSpec* projectSpec);
 extern CW_CALLBACK CWGetOutputFileDirectory(
     CWPluginContext context, CWFileSpec* outputFileDirectory
@@ -314,7 +376,7 @@ extern CW_CALLBACK CWAllocMemHandle(
     CWPluginContext context, SInt32 size, Boolean useTempMemory, CWMemHandle* handle
 );
 extern CW_CALLBACK CWFreeMemHandle(CWPluginContext context, CWMemHandle handle);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern CW_CALLBACK CWAllocateMemory(
     CWPluginContext context, SInt32 size, Boolean isPermanent, void** ptr

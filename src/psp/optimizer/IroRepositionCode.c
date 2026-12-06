@@ -31,27 +31,15 @@
 #include <string.h>
 
 // IroLoop.c (3.0.1)
-extern IRONaturalLoop* IRO_FindLoopHeaders301(void);
-extern void func_00589A80(IRONaturalLoop* loops); // free the loop records
 // IroUtil.c (3.0.1): the semantic expression compare
 extern Boolean func_00555190(IROLinear* a, IROLinear* b);
 
-// 3.0.1's BitVector.h tests a bit with an inline function (its out-of-line
-// copy is IroBitVect.c's Bv_IsBitSet301)
-HEADER_INLINE Boolean Bv_IsBitSet301(UInt32 bit, BitVector* bv) {
-    int result = 0;
-
-    if ((bit >> 5) < bv->size && (bv->data[bit >> 5] & (1 << (bit & 31)))) {
-        result = 1;
+static inline void FreeVector(BitVector** bv) {
+    if (*bv != NULL) {
+        IRO_free(*bv);
+        *bv = NULL;
     }
-    return result;
 }
-
-#define RC_FREE(p) \
-    if (p) { \
-        IRO_free(p); \
-        (p) = NULL; \
-    }
 
 // what the heuristics know about a node (0x10 bytes, by node index)
 typedef struct RCNodeInfo {
@@ -109,11 +97,13 @@ static void ComputePostDominators(RCTable* tbl);
 static void QueueInsert(RCQueue* queue, IRONode* node);
 
 // b210 0x58BD40 (mwccpsp 0x5760B0): is b a successor of a?
+//! @matching_workaround the index is read into a local before the loop for its register
 __declspec(noinline) Boolean IsSucc(IRONode* a, IRONode* b) {
     UInt16 i;
+    UInt16 index = b->index;
 
     for (i = 0; i < a->numsucc; i++) {
-        if (b->index == a->succ[i]) {
+        if (index == a->succ[i]) {
             return TRUE;
         }
     }
@@ -303,10 +293,10 @@ static void ComputeNodeOrder(IRONode** order) {
 
     for (size = 0; (UInt16)size < tbl.num; size++) {
         if (tbl.info[size].pdom) {
-            RC_FREE(tbl.info[size].pdom);
+            FreeVector(&tbl.info[size].pdom);
         }
         if (tbl.info[size].loops) {
-            RC_FREE(tbl.info[size].loops);
+            FreeVector(&tbl.info[size].loops);
         }
     }
     IRO_free(tbl.info);
@@ -357,7 +347,7 @@ static int OrderNodes(
         numsucc = node->numsucc;
         for (i = 0; i < numsucc; i++) {
             succ = IRO_NodeTable[node->succ[i]];
-            if (!succ->marked && Bv_IsBitSet301(node->index, succ->dom)) {
+            if (!succ->marked && Bv_IsBitSet(node->index, succ->dom)) {
                 only = succ;
                 numDominated++;
             }
@@ -715,7 +705,7 @@ static IRONode* StoreHeuristic(IRONode* node, RCTable* tbl, IRONode** other) {
     succ0 = IRO_NodeTable[node->succ[0]];
     succ1 = IRO_NodeTable[node->succ[1]];
     pdom = RC_INFO(tbl, node).pdom;
-    pdom0 = Bv_IsBitSet301(succ0->index, pdom);
+    pdom0 = Bv_IsBitSet(succ0->index, pdom);
     pdom1 = Bv_IsBitSet(succ1->index, pdom);
     store0 = NodeStores(succ0);
     store1 = NodeStores(succ1);
@@ -784,8 +774,8 @@ static IRONode* GuardHeuristic(IRONode* node, RCTable* tbl, IRONode** other) {
     succ0 = IRO_NodeTable[node->succ[0]];
     succ1 = IRO_NodeTable[node->succ[1]];
     pdom = RC_INFO(tbl, node).pdom;
-    pdom0 = Bv_IsBitSet301(succ0->index, pdom);
-    pdom1 = Bv_IsBitSet301(succ1->index, pdom);
+    pdom0 = Bv_IsBitSet(succ0->index, pdom);
+    pdom1 = Bv_IsBitSet(succ1->index, pdom);
 
     Bv_AllocVector(&used, IRO_NumVars + 1);
     saveKills = IRO_VarKills;
@@ -800,9 +790,9 @@ static IRONode* GuardHeuristic(IRONode* node, RCTable* tbl, IRONode** other) {
     Bv_Clear(IRO_VarKills);
     uses1 = NodeUsesBeforeDef(succ1, used);
 
-    RC_FREE(IRO_VarKills);
+    FreeVector(&IRO_VarKills);
     IRO_VarKills = saveKills;
-    RC_FREE(used);
+    FreeVector(&used);
 
     if (!pdom0 && uses0) {
         if (pdom1 || !uses1) {
@@ -819,12 +809,13 @@ static IRONode* GuardHeuristic(IRONode* node, RCTable* tbl, IRONode** other) {
 // b210 0x598970: collect the variables an expression uses
 static void GuardCollectVars(IROLinear* linear, Boolean isEntry, BitVector* used) {
     Object* obj;
+    VarRecord* var;
 
     if (isEntry &&
         (obj = IRO_IsVariable(linear)) &&
         (!(linear->flags & IROLF_Assigned) || (linear->flags & IROLF_Used)) &&
-        obj->varptr) {
-        Bv_SetBit(obj->varptr->index, used);
+        (var = obj->varptr)) {
+        Bv_SetBit(var->index, used);
     }
 }
 
@@ -839,7 +830,7 @@ static void GuardCollectVars(IROLinear* linear, Boolean isEntry, BitVector* used
             Boolean _found = FALSE; \
             if ((node)->numsucc == 1 && \
                 (_succ = IRO_NodeTable[(node)->succ[0]]) && \
-                Bv_IsBitSet301((node)->index, _succ->dom)) { \
+                Bv_IsBitSet((node)->index, _succ->dom)) { \
                 _dom = TRUE; \
             } \
             if (_dom && RC_INFO(tbl, _succ).flag) { \
@@ -900,8 +891,8 @@ static IRONode* LoopHeuristic(IRONode* node, RCTable* tbl, IRONode** other) {
     succ0 = IRO_NodeTable[node->succ[0]];
     succ1 = IRO_NodeTable[node->succ[1]];
     pdom = RC_INFO(tbl, node).pdom;
-    pdom0 = Bv_IsBitSet301(succ0->index, pdom);
-    pdom1 = Bv_IsBitSet301(succ1->index, pdom);
+    pdom0 = Bv_IsBitSet(succ0->index, pdom);
+    pdom1 = Bv_IsBitSet(succ1->index, pdom);
     RC_LEADS_TO(tbl, succ0, isLoopHeader, head0);
     RC_LEADS_TO(tbl, succ1, isLoopHeader, head1);
 
@@ -1015,35 +1006,32 @@ static IRONode* LoopBranchHeuristic(IRONode* node, RCTable* tbl, IRONode** other
     Boolean exits0;
     Boolean exits1;
 
-    if (node->numsucc != 2) {
-        return NULL;
+    if (node->numsucc == 2) {
+        loops = RC_INFO(tbl, node).loops;
+        if (loops && !Bv_IsEmpty(loops)) {
+            succ0 = IRO_NodeTable[node->succ[0]];
+            succ1 = IRO_NodeTable[node->succ[1]];
+            loops0 = RC_INFO(tbl, succ0).loops;
+            loops1 = RC_INFO(tbl, succ1).loops;
+            Bv_AllocVector(&bv, tbl->numloops);
+            Bv_Copy(loops, bv);
+            Bv_Minus(loops0, bv);
+            exits0 = !Bv_IsEmpty(bv);
+            Bv_Copy(loops, bv);
+            Bv_Minus(loops1, bv);
+            exits1 = !Bv_IsEmpty(bv);
+            FreeVector(&bv);
+            if (exits0 != exits1) {
+                if (exits0) {
+                    *other = succ0;
+                    return succ1;
+                }
+                *other = succ1;
+                return succ0;
+            }
+        }
     }
-    loops = RC_INFO(tbl, node).loops;
-    if (!loops || Bv_IsEmpty(loops)) {
-        return NULL;
-    }
-    succ0 = IRO_NodeTable[node->succ[0]];
-    succ1 = IRO_NodeTable[node->succ[1]];
-    loops0 = RC_INFO(tbl, succ0).loops;
-    loops1 = RC_INFO(tbl, succ1).loops;
-    Bv_AllocVector(&bv, tbl->numloops);
-    Bv_Copy(loops, bv);
-    Bv_Minus(loops0, bv);
-    exits0 = !Bv_IsEmpty(bv);
-    Bv_Copy(loops, bv);
-    Bv_Minus(loops1, bv);
-    exits1 = !Bv_IsEmpty(bv);
-    RC_FREE(bv);
-
-    if (exits0 == exits1) {
-        return NULL;
-    }
-    if (exits0) {
-        *other = succ0;
-        return succ1;
-    }
-    *other = succ1;
-    return succ0;
+    return NULL;
 }
 
 // b210 0x599180
@@ -1106,7 +1094,7 @@ static void MarkLoopBody(IRONaturalLoop* loop, RCTable* tbl, UInt16 loopnum) {
     UInt16 i;
 
     if (loop->nodes) {
-        RC_FREE(loop->nodes);
+        FreeVector(&loop->nodes);
     }
     header = loop->header;
     Bv_AllocVector(&body, IRO_NumNodes + 1);
@@ -1115,7 +1103,7 @@ static void MarkLoopBody(IRONaturalLoop* loop, RCTable* tbl, UInt16 loopnum) {
     Bv_SetBit(loopnum, RC_INFO(tbl, header).loops);
     for (i = 0; i < header->numpred; i++) {
         pred = IRO_NodeTable[header->pred[i]];
-        if (Bv_IsBitSet301(header->index, pred->dom)) {
+        if (Bv_IsBitSet(header->index, pred->dom)) {
             Bv_SetBit(pred->index, body);
             Bv_SetBit(loopnum, RC_INFO(tbl, pred).loops);
             if (pred != header) {
@@ -1133,7 +1121,7 @@ static void MarkLoopBodyPreds(IRONode* node, BitVector* body, RCTable* tbl, UInt
 
     for (i = 0; i < node->numpred; i++) {
         pred = IRO_NodeTable[node->pred[i]];
-        if (!Bv_IsBitSet301(pred->index, body)) {
+        if (!Bv_IsBitSet(pred->index, body)) {
             Bv_SetBit(pred->index, body);
             Bv_SetBit(loopnum, RC_INFO(tbl, pred).loops);
             MarkLoopBodyPreds(pred, body, tbl, loopnum);
@@ -1150,7 +1138,7 @@ static void ComputePostDominators(RCTable* tbl) {
 
     for (i = 0; i < tbl->num; i++) {
         if (tbl->info[i].pdom) {
-            RC_FREE(tbl->info[i].pdom);
+            FreeVector(&tbl->info[i].pdom);
         }
     }
 
@@ -1242,7 +1230,7 @@ static void QueueInsert(RCQueue* queue, IRONode* node) {
     }
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 // mwccps2 (b198 0x58BAB0, b210 0x58BE20): the first flow-graph node, out of line (the PS2
 // b198 decompilation's IRO_FunctionFirstNode); the pointer analysis's invalidation calls it
 IRONode* IRO_FunctionFirstNode(Object* proc) {

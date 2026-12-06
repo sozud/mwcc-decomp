@@ -19,6 +19,9 @@ typedef enum AliasType {
 
 struct Alias {
     Alias* next;
+#if MWCC_ARM
+    Alias* nextSet; // +0x04: mwccarm b137: the next alias set (create_alias)
+#endif
     Alias* hashNext;
     AliasMember* children;
     AliasMember* parents;
@@ -27,14 +30,17 @@ struct Alias {
     SInt32 size;
     int valuenumber;
     PCode* valuepcode;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     UInt32* membervec;
     int index;
     AliasType type;
 #else
     UInt32* membervec;
     int index;
-#if MWCCPSP
+#if MWCC_ARM
+    UInt8 type; // +0x30
+    UInt8 pad31; // mwccarm b137: sizeof(Alias) is 0x32 (create_alias)
+#elif MWCCPSP
     UInt8 type; // 3.0.1: one byte (add_aliased_locals_to_worst_case)
     UInt8 pad2D[3]; // 3.0.1: sizeof(Alias) is 0x30 (create_alias)
 #else
@@ -48,6 +54,10 @@ struct AliasMember {
     AliasMember* nextChild;
     Alias* parent;
     Alias* child;
+#if MWCC_ARM
+    AliasMember* hashNext; // +0x10: mwccarm b137 finds a member in a hash table on (parent, child)
+    UInt16 hash; // +0x14
+#endif
 };
 #pragma pack(pop)
 

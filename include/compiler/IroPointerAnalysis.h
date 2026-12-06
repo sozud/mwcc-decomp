@@ -3,7 +3,7 @@
 #define COMPILER_IROPOINTERANALYSIS_H
 
 #include "compiler/common.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(push, 2)
 #endif
 
@@ -14,6 +14,9 @@ extern "C" {
 extern void PointerAnalysis_Setup(void);
 extern void PointerAnalysis_Cleanup(void);
 extern void IRO_AnalyzePointers(Object* function);
+extern Boolean PointerAnalysis_TwoLinearNodePointerExprsMightAlias(
+    Object* proc, IROLinear* nd1, IROLinear* nd2
+);
 extern Boolean PointerAnalysis_IsLinearNodePointerExprDefinite(Object* proc, IROLinear* nd);
 extern void PointerAnalysis_LookupLinearNodePointerExpr(
     Object* proc, IROLinear* indirect, IROListNode** list
@@ -31,7 +34,7 @@ extern void PointerAnalysis_ParseFunctionModifiesSpecifier(DeclInfo* di);
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

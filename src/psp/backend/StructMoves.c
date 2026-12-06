@@ -12,6 +12,7 @@
 #include "compiler/CMachine.h"
 #include "psp/BE.h"
 #include "psp/ObjGen.h"
+#include "psp/PCodeUtilities.h"
 
 extern void func_004A64C0(VOperand* op, Type* type, short copy); // into a register
 
@@ -44,10 +45,9 @@ extern VOperand func_0047F660(SInt32 value); // a constant in a register
 extern void func_00479540(UInt16 op, VOperand* src, CLabel* label); // compare with zero and branch
 extern void func_0046FA90(MPCodeLabel* label); // place a label
 extern void func_00490370(void); // end the block
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern SInt32 data_00625A98[7]; // next virtual register of each class
 extern SInt16 data_00625E48; // the move opcode
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern SInt16 data_00625E74; // the 16-byte register move
 #else
 static void func_0052E3B0(
@@ -62,7 +62,7 @@ static void func_0052E3B0(
 );
 #endif
 // an address operand into a register
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define MWCCPS2_B69_NOQFLAG 1
 static void func_0052E3B0(
     UInt16 loadop,
@@ -207,7 +207,7 @@ static void func_0052FA10(VOperand* dst, VOperand* src, SInt32 len) {
 // the copy loop: len / step iterations (two accesses each when that is even
 // and at least 6) of loadop/storeop through pointer registers, which
 // dstEnd/srcEnd describe afterwards (for the remainder)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void func_0052E3B0(
     UInt16 loadop,
     UInt16 storeop,
@@ -273,7 +273,7 @@ static void func_0052E3B0(
         rtmp2 = data_00625A98[0]++;
     }
     counter = func_0047F660(count);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     {
         SInt16 move = step == 16 ? data_00625E74 : data_00625E48;
         emitpcode(move, rcount, counter.reg);
@@ -281,7 +281,7 @@ static void func_0052E3B0(
     emitpcode(data_00625E48, rcount, counter.reg);
 #endif
         counter.reg = rcount;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(move, rsrc, src->reg);
         emitpcode(move, rdst, dst->reg);
     }
@@ -297,7 +297,7 @@ static void func_0052E3B0(
     pc->args[0] = func_004C3E70(rtmp, 0, 0x12);
     pc->args[1] = func_004C3C60(&smem);
     pc->args[2] = func_004C3E70(rsrc, 0, 0x11);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!MWCCPS2_B69_NOQFLAG && (pc->op == MACRO_OP(0x5D) || pc->op == OPC(0x1D1))) {
 #else
     if (pc->op == MACRO_OP(0x5D) || pc->op == PS2_OP(0x1D1)) {
@@ -309,7 +309,7 @@ static void func_0052E3B0(
         pc = func_00480420(loadop, 3);
         pc->flags |= 0x20;
         pc->args[0] = func_004C3E70(rtmp2, 0, 0x12);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (!MWCCPS2_B69_NOQFLAG && (pc->op == MACRO_OP(0x5D) || pc->op == OPC(0x1D1))) {
 #else
         if (pc->op == MACRO_OP(0x5D) || pc->op == PS2_OP(0x1D1)) {
@@ -345,7 +345,7 @@ static void func_0052E3B0(
     pc = func_00480420(storeop, 3);
     pc->flags |= 0x20;
     pc->args[0] = func_004C3E70(rtmp, 0, 0x11);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!MWCCPS2_B69_NOQFLAG && (pc->op == MACRO_OP(0x7F) || pc->op == OPC(0x1D2))) {
 #else
     if (pc->op == MACRO_OP(0x7F) || pc->op == PS2_OP(0x1D2)) {
@@ -359,7 +359,7 @@ static void func_0052E3B0(
         pc = func_00480420(storeop, 3);
         pc->flags |= 0x20;
         pc->args[0] = func_004C3E70(rtmp2, 0, 0x11);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (!MWCCPS2_B69_NOQFLAG && (pc->op == MACRO_OP(0x5D) || pc->op == OPC(0x1D1))) {
 #else
         if (pc->op == MACRO_OP(0x5D) || pc->op == PS2_OP(0x1D1)) {
@@ -387,7 +387,7 @@ static void func_0052E3B0(
 
 // straight-line copy of 16-byte aligned blocks (quadwords, then doubles,
 // words, halfwords and bytes), mips_option33 registers at a time
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3's quadword block move (0x4E6430) asks for its floating-point
 // temporaries in class 0 (0x4E651F, 0x4E65AE push 0 where the word and
 // doubleword moves, 0x4E5E87 and 0x4E6137, push 1): they are colored as
@@ -414,7 +414,7 @@ static void func_0052EC70(VOperand* dst, VOperand* src, SInt32 len) {
                 n -= 16;
             } else if (n >= 8) {
                 if (!copts.nofpregforblkmv && (copts.fp_library & 2)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     regs[i] = func_00479870(MACRO_OP(0x4B), &s, B233_QUADFPCLASS);
 #else
                     regs[i] = func_00479870(MACRO_OP(0x4B), &s, 1);
@@ -426,7 +426,7 @@ static void func_0052EC70(VOperand* dst, VOperand* src, SInt32 len) {
                 n -= 8;
             } else if (n >= 4) {
                 if (!copts.nofpregforblkmv && (copts.fp_library & 1)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     regs[i] = func_00479870(MACRO_OP(0x56), &s, B233_QUADFPCLASS);
 #else
                     regs[i] = func_00479870(MACRO_OP(0x56), &s, 1);

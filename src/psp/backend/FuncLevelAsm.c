@@ -33,7 +33,7 @@ extern void func_0046FA90(MPCodeLabel* label);
 extern void func_00482000(Statement* stmt); // assemble an asm statement
 extern void ScanStatements(volatile short endToken); // InlineAsm.c
 extern void newstatement(SInt32 sourceoffset, SInt32 value);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void CodeGen_GenerateFunction(
     Object* func, Boolean emitreturn, Boolean optimize, Boolean special
 );
@@ -45,6 +45,8 @@ extern void CodeGen_GenerateFunction(
 
 // 0x4F8630: an asm function body: its statements are assembled one by one,
 // labels placed, and the function generated without optimization
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -6 // b210 asserts
 void Assembler(Object* func) {
     Boolean save_cplusplus;
     Boolean save_asmpoundcomment;
@@ -52,7 +54,7 @@ void Assembler(Object* func) {
     Statement* scan;
     MPCodeBlock* block;
 
-#if !MWCCPS2 // b210 (0x506800) does not save these
+#if PSP_SINCE(219) // b210 (PS2 0x506800, PSP 0x4F8130) does not save these
     save_cplusplus = copts.cplusplus;
     save_asmpoundcomment = copts.asmpoundcomment;
 #endif
@@ -69,7 +71,7 @@ void Assembler(Object* func) {
     ScanStatements('}');
     in_assembler = FALSE;
     cprep_eoltokens = FALSE;
-#if !MWCCPS2
+#if PSP_SINCE(219)
     copts.cplusplus = save_cplusplus;
     copts.asmpoundcomment = save_asmpoundcomment;
 #endif
@@ -135,3 +137,5 @@ void Assembler(Object* func) {
     data_00625078 = func;
     CodeGen_GenerateFunction(func, 0, 1, 1);
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0

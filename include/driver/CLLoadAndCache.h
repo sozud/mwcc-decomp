@@ -5,7 +5,7 @@
 #include "compiler/common.h"
 #include "driver/oslib.h"
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -20,7 +20,14 @@ extern "C" {
 
 #if MWCCPSP
 extern short FixTextHandle(DriverHandle txt);
+#if MWCC_ARM
+struct Plugin;
+extern int LoadAndCacheFile(
+    struct Plugin* plugin, OSSpec* spec, DriverHandle* texthandle, Boolean* precomp
+);
+#else
 extern int LoadAndCacheFile(OSSpec* spec, DriverHandle* texthandle, Boolean* precomp);
+#endif
 extern void CopyFileText(DriverHandle src, char** text, SInt32* textsize);
 #else
 extern short FixTextHandle(Handle txt);

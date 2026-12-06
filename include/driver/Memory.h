@@ -11,13 +11,13 @@ extern "C" {
 
 extern OSHandle* OS_PeekMacHandle(Handle h);
 extern Handle OS_CreateMacHandle(OSHandle* h);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern Handle OS_MacHandleFromOSHandle(OSHandle* oh);
 extern Handle OS_CreateMacHandleDup(OSHandle* h);
 #endif
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void OS_DestroyMacHandle(Handle h, OSHandle* ret);
 extern OSErr MemError(void);
 extern Handle NewHandle(SInt32 dataSize);

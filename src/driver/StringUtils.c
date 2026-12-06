@@ -7,6 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 static char pfbuf[256];
 
@@ -59,7 +62,7 @@ void __stdcall p2cstrcpy(char* dst, ConstStringPtr src) {
     dst[src[0]] = 0;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (2)
 #endif
@@ -71,7 +74,7 @@ char* mvprintf(char* mybuf, unsigned int len, const char* format, va_list va) {
 #if MWCCPSP
     OS_ASSERT(136, mybuf != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(135, mybuf != NULL);
 #else
     OS_ASSERT(134, mybuf != NULL);
@@ -104,7 +107,7 @@ char* mvprintf(char* mybuf, unsigned int len, const char* format, va_list va) {
 
     return buf;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif

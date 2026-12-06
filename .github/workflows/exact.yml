@@ -38,11 +38,22 @@ jobs:
           python3 tools/mwccps2/b52/get_orig.py
           python3 tools/mwccps2/b69/get_orig.py
           python3 tools/mwccps2/b198/get_orig.py
+          python3 tools/mwccps2/b205/get_orig.py
+          python3 tools/mwccps2/b151/get_orig.py
+          python3 tools/mwccps2/b103/get_orig.py
           python3 tools/mwccps2/b119/get_orig.py
           python3 tools/mwccps2/b233/get_orig.py
+          python3 tools/mwccps2/b95/get_orig.py
+          python3 tools/mwccpsp/b210/get_orig.py
+          python3 tools/mwccpsp/b205/get_orig.py
+          python3 tools/mwccpsp/b201/get_orig.py
+          python3 tools/mwccpsp/b192/get_orig.py
+          python3 tools/mwccps2/b87/get_orig.py
+          python3 tools/mwccps2/b020123/get_orig.py
           python3 tools/download_tool.py wibo build/tools/wibo
 
-      # CodeWarrior 9.2, Pro 6, Pro 5.3 and Pro 5, and the discs' MSL/runtime
+      # CodeWarrior 9.2, Pro 6, Pro 5.3 and Pro 5, and the discs' MSL/runtime (b95 and b87 also
+      # need CodeWarrior 8.3's mwcc as cw83/: exact.py skips them until the bundle has it)
       - name: Get the host compilers
         run: |
           curl -fsSL -o compilers.tar.gz https://github.com/sozud/mwcc-info/archive/refs/heads/compilers.tar.gz

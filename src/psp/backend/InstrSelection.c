@@ -1,6 +1,8 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeInfo.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CError.h"
 #include "compiler/CInt64.h"
 #include "compiler/CMangler.h"
@@ -27,7 +29,7 @@ extern void func_00531730(Object* obj);
 extern VOperand func_004C3BA0(SInt32 reg, UInt8 kind);
 extern VOperand func_004C3B10(MOperand op);
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 #include "compiler/CParser.h"
 extern SInt32 data_00625350; // RegClasses.c: registers are assigned by coloring
 extern Boolean ps2_IsQuadwordClassLocal(Object* obj); // 011126 0x499240
@@ -40,10 +42,10 @@ VOperand func_004949B0(Object* obj) {
     VOperand v;
     ObjectList_* list;
 
-#if !(MWCCPS2 && MWCCPS2_BUILD == 119)
+#if !PS2_BEFORE(120)
     memclrw(&v, sizeof(VOperand)); // b119 leaves the other fields unset
 #endif
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     // 011126 (0x4A246E): optimizing with VU0 registers, a quadword-class temporary or
     // quadword-class pointer temporary is a listed object (kind 6) in its register, a
     // flagged 128-bit integer variable its VU0 register (kind 5)
@@ -78,7 +80,7 @@ VOperand func_004949B0(Object* obj) {
     v.kind = 2;
     v.reg = func_004A5360(obj);
     v.object = (PtrInt)obj;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((int)v.reg == 28 || (int)v.reg == 23 || v.reg == 0 || func_004B8980((Object*)v.object)) {
 #else
     if (v.reg == 28 || v.reg == 23 || v.reg == 0 || func_004B8980((Object*)v.object)) {
@@ -112,7 +114,7 @@ void func_00495410(ENode* expr, void* target, VOperand* out) {
         out->unk18 = 0;
     } else {
         *out = func_004C3BA0(0, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if ((expr->rtype->type == TYPEINT || expr->rtype->type == TYPEENUM) &&
             expr->rtype->size == 8) {
 #else
@@ -135,7 +137,6 @@ extern SInt32 data_00624788; // word size
 extern void func_004A72B0(VOperand* op, ENode* expr);
 extern void func_004A64C0(VOperand* op, Type* type, int flags); // make the operand a value
 extern SInt16 CMach_GetTypeAlign(Type* type); // alignment
-extern void func_00480230(SInt16 align, void* unk);
 void func_0049B930(ENode* expr, VOperand* old, VOperand* updated);
 
 #define IS_AGGREGATE(t) \
@@ -146,7 +147,7 @@ void func_0049B930(ENode* expr, VOperand* old, VOperand* updated);
       ((t)->type == TYPEMEMBERPOINTER && (t)->size == 12)))
 
 // The operand of the node, loaded when it has to be.
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x004A73D0, b210): nested tests and the type
 // read again (the PS2 b198 decompilation's)
 void func_0049B770(ENode* expr, void* target, VOperand* out) {
@@ -186,7 +187,7 @@ void func_0049B770(ENode* expr, void* target, VOperand* out) {
         return;
     }
     type = expr->rtype;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (type->type == TYPEINT ||
         type->type == TYPEENUM ||
         type->type == TYPEPOINTER ||
@@ -203,13 +204,13 @@ void func_0049B770(ENode* expr, void* target, VOperand* out) {
         if (out->kind) {
             func_004A64C0(out, type, 0);
         }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         if (IS_AGGREGATE(expr->rtype) && sub->type == 0x3A) {
             func_00480230(CMach_GetTypeAlign(sub->rtype), sub->data.monadic);
 #endif
         }
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 #endif
@@ -227,7 +228,7 @@ void func_0049C160(ENode* expr, void* target, VOperand* out) {
     ENode* node = expr->data.monadic;
 
     if (!CACHED_OP(node)) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // the new operand in a local (the PS2 b198 decompilation's, b198 0x4A7E30)
         VOperand* cached = lalloc(sizeof(VOperand));
         CACHED_OP(node) = cached;
@@ -244,7 +245,7 @@ void func_0049C1E0(ENode* expr, void* target, VOperand* out) {
     ENode* node = expr;
 
     if (!CACHED_OP(node)) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // the new operand in a local (the PS2 b198 decompilation's, b198 0x4A7EB0)
         VOperand* cached = lalloc(sizeof(VOperand));
         CACHED_OP(node) = cached;
@@ -305,7 +306,7 @@ Boolean func_00494170(VOperand* src, SInt32 shift, int negate, VOperand* out, Ty
     SInt32 reg;
     CLabel* label;
     VOperand t;
-#if !MWCCPS2 || MWCC_CORE == MWCC_CORE_B233
+#if !MWCCPS2 || OLD_IS(OLD_233)
     VOperand v;
 #endif
 
@@ -318,7 +319,7 @@ Boolean func_00494170(VOperand* src, SInt32 shift, int negate, VOperand* out, Ty
     }
 #endif
     reg = data_00625A98[0]++;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x49C840): just the arithmetic shift, no rounding toward zero
     // for a negative dividend
     (void)label;
@@ -360,7 +361,7 @@ Boolean func_00494170(VOperand* src, SInt32 shift, int negate, VOperand* out, Ty
 #if MWCCPS2
 // b210 (0x49EEB0): 64-bit registers shift a long long like any integer
 // (a call in b210's EDIV, not inlined)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BE_NOINLINE void func_00494360(VOperand* src, Type* type, SInt16 shift, VOperand* out) {
 #else
 __declspec(noinline) void func_00494360(VOperand* src, Type* type, SInt16 shift, VOperand* out) {
@@ -449,11 +450,15 @@ void func_00494AA0(ENode* expr, SInt16 target, VOperand* out) {
 #define IS_SOFTFLOAT(t) \
     ((IS_SINGLE(t) && !(copts.fp_library & 1)) || (IS_DOUBLE(t) && !(copts.fp_library & 2)))
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -51 // b87 asserts
 void func_004950C0(
     ENode* cond, CLabel* iftrue, CLabel* iffalse, Boolean truenext, Boolean falsenext
 ); // branch on a condition
 #else
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -51 // b87 asserts
 void func_004950C0(
     ENode* cond, CLabel* iftrue, CLabel* iffalse, Boolean truenext, Boolean falsenext
 ); // branch on a condition
@@ -478,7 +483,7 @@ void func_00494AE0(ENode* expr, void* target, VOperand* out) {
     type = expr->rtype;
     a = expr->data.cond.expr1;
     b = expr->data.cond.expr2;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (copts.peephole &&
         copts.conditional_move &&
         a->type == EINTCONST &&
@@ -494,7 +499,7 @@ void func_00494AE0(ENode* expr, void* target, VOperand* out) {
         CInt64_Equal(cond->data.diadic.right->data.intval, cint64_zero)) {
         // a conditional move on the value compared with zero
         op = expr->data.cond.cond->type == ENOTEQU ? PS2_OP(0x111) : PS2_OP(0x110);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         data_005D0140[expr->data.cond.cond->data.diadic.left->type](
             expr->data.cond.cond->data.diadic.left, NULL, &c
         );
@@ -581,6 +586,10 @@ void func_00494AE0(ENode* expr, void* target, VOperand* out) {
         out->imm = cint64_zero;
     }
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 
 extern VOperand func_0047EBB0(VOperand* src, SInt32 shift, Type* type); // src << shift
 extern MPCode* makepcode(VarArgShort op, ...);
@@ -590,15 +599,10 @@ extern MPCode* makepcode(VarArgShort op, ...);
 // out = src << shift (negated when asked); a long long shifts the pair.
 #if MWCCPS2
 // b210 (0x49EF20): one 64-bit register, so no pair shift (called, not inlined)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BE_NOINLINE void func_004945B0(
     VOperand* src, Type* type, SInt16 shift, SInt16 negate, VOperand* out
 ) {
-#else
-__declspec(noinline) void func_004945B0(
-    VOperand* src, Type* type, SInt16 shift, SInt16 negate, VOperand* out
-) {
-#endif
     VOperand v;
 
     *out = func_0047EBB0(src, (SInt16)(shift & 0x3F), type);
@@ -608,15 +612,14 @@ __declspec(noinline) void func_004945B0(
     }
 }
 #else
-#if MWCCPS2 && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
-// b210/b198 (0x49ECC0): a long long shifts in one 64-bit register as well
 void func_004945B0(VOperand* src, Type* type, SInt16 shift, SInt16 negate, VOperand* out) {
     shift &= 0x3F;
     *out = func_0047EBB0(src, shift, type);
     if (negate) {
-        *out = func_0047F900(IS_TYPE_LL(type) ? 0x83 : 0xB9, out, 0);
+        *out = func_0047F900(IS_TYPE_LL(type) ? PC_DNEGU : PC_NEGU, out, 0);
     }
 }
+#endif
 #else
 void func_004945B0(VOperand* src, Type* type, SInt16 shift, SInt16 negate, VOperand* out) {
     SInt16 n;
@@ -662,7 +665,6 @@ void func_004945B0(VOperand* src, Type* type, SInt16 shift, SInt16 negate, VOper
     }
 }
 #endif
-#endif
 
 extern void func_0049C250(ENode* cond, CLabel* label, Boolean truth); // conditionalstatement
 
@@ -670,19 +672,27 @@ extern void func_0049C250(ENode* cond, CLabel* label, Boolean truth); // conditi
 // which label directly follows, so its branch can be left out.
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT -15 // mwccps2: its assert is at line 0xE53
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -15 // b210 asserts
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -34 // b145 asserts
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-213)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (14)
 #endif
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -51 // b87 asserts
 void func_004950C0(
     ENode* cond, CLabel* iftrue, CLabel* iffalse, Boolean truenext, Boolean falsenext
 ) {
 #else
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -2 // b95 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -49 // b87 asserts
 void func_004950C0(
     ENode* cond, CLabel* iftrue, CLabel* iffalse, Boolean truenext, Boolean falsenext
 ) {
@@ -725,11 +735,17 @@ void func_004950C0(
             CError_FATAL(3682);
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -738,7 +754,7 @@ void func_004950C0(
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern VOperand func_00497480(
     Type* type, ENode* left, ENode* right, UInt16 op, UInt16 op64
 ); // a logical operation
@@ -750,7 +766,7 @@ extern VOperand func_00497480(
 
 // EOR
 void func_00497360(ENode* expr, void* target, VOperand* out) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     *out = func_00497480(
         expr->rtype, expr->data.diadic.left, expr->data.diadic.right, PS2_OP(0xBE), MACRO_OP(0x69)
     );
@@ -763,7 +779,7 @@ void func_00497360(ENode* expr, void* target, VOperand* out) {
 
 // EXOR
 void func_004973C0(ENode* expr, void* target, VOperand* out) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     *out = func_00497480(
         expr->rtype, expr->data.diadic.left, expr->data.diadic.right, PS2_OP(0xE4), MACRO_OP(0x97)
     );
@@ -776,7 +792,7 @@ void func_004973C0(ENode* expr, void* target, VOperand* out) {
 
 // EAND
 void func_00497420(ENode* expr, void* target, VOperand* out) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     *out = func_00497480(
         expr->rtype, expr->data.diadic.left, expr->data.diadic.right, 6, MACRO_OP(0x02)
     );
@@ -787,7 +803,7 @@ void func_00497420(ENode* expr, void* target, VOperand* out) {
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void func_0049D8D0(
     ENode* left, ENode* right, VOperand* a, VOperand* b, int load
 ); // generate both operands
@@ -810,7 +826,7 @@ VOperand func_00497480(Type* type, ENode* left, ENode* right, UInt16 op, UInt16 
     VOperand hi;
     VOperand t;
 
-#if !MWCCPS2 // b210 does not clear them first
+#if PSP_SINCE(219) // b210 (PS2 and PSP) does not clear them first
     memclrw(&a, sizeof(VOperand));
     memclrw(&b, sizeof(VOperand));
 #endif
@@ -893,7 +909,7 @@ VOperand func_00497480(Type* type, ENode* left, ENode* right, UInt16 op, UInt16 
 extern SInt16 func_00464E20(Object* obj); // an object's alignment
 extern void func_0052DE30(VOperand* dst, VOperand* src, SInt32 size, SInt32 align); // copy a block
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 extern MPCode* func_00480420(int op, SInt16 nargs);
 extern MOperand func_004C3C60(VOperand* v);
 extern MOperand func_004C3E70(SInt16 reg, UInt8 rclass, UInt16 flags);
@@ -945,18 +961,22 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
                 right->type == EINDIRECT &&
                 ps2_IsQuadwordClassLocal((Object*)out->object) &&
                 b011126_IsQuadwordClassPointerLocal((Object*)src.object)) {
-                emitpcode(0x263, b011126_QuadLocalReg((Object*)out->object), 0, 0, src.reg); // lqc2
+                emitpcode(
+                    OPC(0x263), b011126_QuadLocalReg((Object*)out->object), 0, 0, src.reg
+                ); // lqc2
                 return;
             }
             if (left->type == EINDIRECT &&
                 right->type == EOBJREF &&
                 b011126_IsQuadwordClassPointerLocal((Object*)out->object) &&
                 ps2_IsQuadwordClassLocal((Object*)src.object)) {
-                emitpcode(0x268, b011126_QuadLocalReg((Object*)src.object), 0, 0, out->reg); // sqc2
+                emitpcode(
+                    OPC(0x268), b011126_QuadLocalReg((Object*)src.object), 0, 0, out->reg
+                ); // sqc2
                 return;
             }
             if (out->reg && src.reg && out->kind == src.kind && out->kind == 5) {
-                emitpcode(0x1CC, out->reg, src.reg); // qmove
+                emitpcode(OPC(0x1CC), out->reg, src.reg); // qmove
             }
             if (out->kind == 6 && out->object) {
                 out->reg = b011126_QuadLocalReg((Object*)out->object);
@@ -975,7 +995,7 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
                 }
             }
             if (out->kind == 5 && src.kind == 5) {
-                emitpcode(0x2AF, 0xF, out->reg, src.reg); // vmove
+                emitpcode(OPC(0x2AF), 0xF, out->reg, src.reg); // vmove
                 return;
             }
             if (src.kind == 5 && out->kind != 5) {
@@ -984,7 +1004,7 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
                         if (out->kind) {
                             func_004A64C0(out, &data_005CB170, 0);
                         }
-                        emitpcode(0x268, src.reg, 0, 0, out->reg);
+                        emitpcode(OPC(0x268), src.reg, 0, 0, out->reg);
                         break;
                     case 2:
                     case 4:
@@ -1001,7 +1021,7 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
                             func_004A64C0(out, &data_005CB170, 0);
                         }
                     case 0:
-                        emitpcode(0x268, src.reg, 0, 0, out->reg);
+                        emitpcode(OPC(0x268), src.reg, 0, 0, out->reg);
                         break;
                     default:
                         CError_Internal("InstrSelection.c", 0xAC2);
@@ -1014,7 +1034,7 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
                         if (src.kind) {
                             func_004A64C0(&src, &data_005CB170, 0);
                         }
-                        emitpcode(0x263, out->reg, 0, 0, src.reg);
+                        emitpcode(OPC(0x263), out->reg, 0, 0, src.reg);
                         break;
                     case 2:
                     case 4:
@@ -1039,9 +1059,9 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
                         }
                     case 0:
                         if (callq) {
-                            emitpcode(0x266, src.reg, out->reg); // qmtc2
+                            emitpcode(OPC(0x266), src.reg, out->reg); // qmtc2
                         } else {
-                            emitpcode(0x263, out->reg, 0, 0, src.reg);
+                            emitpcode(OPC(0x263), out->reg, 0, 0, src.reg);
                         }
                         break;
                     default:
@@ -1056,7 +1076,7 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
 #else
 // Struct assignment: copy the block, as aligned as both objects allow.
 void func_00496CB0(ENode* expr, void* target, VOperand* out) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ENode* left;
     ENode* right;
 #else
@@ -1073,7 +1093,7 @@ void func_00496CB0(ENode* expr, void* target, VOperand* out) {
     data_005D0140[right->type](right, NULL, &src);
     data_005D0140[left->type](left, NULL, out);
     align = CMach_GetTypeAlign(type);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (left->type == EOBJREF && right->type == EOBJREF) {
         if (func_00464E20(left->data.objref) < func_00464E20(right->data.objref)) {
             align = func_00464E20(left->data.objref);
@@ -1099,7 +1119,46 @@ extern void func_004A47E0(VOperand* op, int unk, int argno); // pass as a call a
 extern void func_004A4A20(Object* rtfunc); // call
 extern VOperand func_004A46E0(int pair); // the call's result
 
+#if MWCC_PS2
+// b210/b198's emit_binary_gpr_instruction (inlined): both operands in registers, op into a new one
+static inline void ps2_emit_binary_gpr(SInt16 op, ENode* left, ENode* right, VOperand* out) {
+    VOperand a;
+    VOperand b;
+
+    func_0049D8D0(left, right, &a, &b, 0);
+    if (a.kind) {
+        func_004A64C0(&a, left->rtype, 0);
+    }
+    if (b.kind) {
+        func_004A64C0(&b, right->rtype, 0);
+    }
+    emitpcode(op, data_00625A98[0]++, a.reg, b.reg);
+    *out = func_004C3B10(data_006246B4->last->args[0]);
+}
+#endif
+
 // ESHL
+#if MWCC_PS2
+void func_00497E50(ENode* expr, void* target, VOperand* out) {
+    ENode* left;
+    ENode* right;
+    Type* type;
+    VOperand a;
+
+    left = expr->data.diadic.left;
+    right = expr->data.diadic.right;
+    type = expr->rtype;
+    if (right->type == EINTCONST) {
+        data_005D0140[left->type](left, NULL, &a);
+        if ((a.kind >= 4 || a.kind == 2) && a.kind) {
+            func_004A64C0(&a, left->rtype, 0);
+        }
+        func_004945B0(&a, type, right->data.intval.lo, 0, out);
+    } else {
+        ps2_emit_binary_gpr(IS_TYPE_LL(type) ? PC_DSLLV : PC_SLLV, left, right, out);
+    }
+}
+#else
 void func_00497E50(ENode* expr, void* target, VOperand* out) {
     Type* type;
     ENode* left;
@@ -1140,11 +1199,35 @@ void func_00497E50(ENode* expr, void* target, VOperand* out) {
     emitpcode(op, data_00625A98[0]++, a.reg, b.reg);
     *out = func_004C3B10(data_006246B4->last->args[0]);
 }
+#endif
 
 extern Object* rt_lshrdi3;
 extern Object* rt_ashrdi3;
 
 // ESHR
+#if MWCC_PS2
+void func_00497A90(ENode* expr, void* target, VOperand* out) {
+    ENode* left;
+    ENode* right;
+    Type* type;
+    VOperand a;
+
+    left = expr->data.diadic.left;
+    right = expr->data.diadic.right;
+    type = left->rtype;
+    if (right->type == EINTCONST) {
+        data_005D0140[left->type](left, NULL, &a);
+        if ((a.kind >= 4 || a.kind == 2) && a.kind) {
+            func_004A64C0(&a, left->rtype, 0);
+        }
+        func_00494360(&a, type, right->data.intval.lo, out);
+    } else if (IS_TYPE_LL(type)) {
+        ps2_emit_binary_gpr(is_unsigned(type) ? PC_DSRLV : PC_DSRAV, left, right, out);
+    } else {
+        ps2_emit_binary_gpr(is_unsigned(type) ? PC_SRLV : PC_SRAV, left, right, out);
+    }
+}
+#else
 void func_00497A90(ENode* expr, void* target, VOperand* out) {
     Type* type;
     ENode* left;
@@ -1198,6 +1281,7 @@ void func_00497A90(ENode* expr, void* target, VOperand* out) {
         *out = func_004C3B10(data_006246B4->last->args[0]);
     }
 }
+#endif
 
 // Generate both operands, the costlier first; with load, into registers.
 void func_0049D8D0(ENode* left, ENode* right, VOperand* a, VOperand* b, int load) {
@@ -1222,7 +1306,7 @@ void func_0049D8D0(ENode* left, ENode* right, VOperand* a, VOperand* b, int load
     }
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 // b210/b198 (b198 0x4A8EC0): a fixed-point vector operation into a new FP register, the
 // right operand an immediate or a register with its element selector
 VOperand func_0049D7A0(short regop, short immop, ENode* left, ENode* right) {
@@ -1254,7 +1338,7 @@ extern void func_004A5380(VOperand src, VOperand* dst, PtrInt bitfield); // merg
 extern void func_004A5730(VOperand src, PtrInt bitfield, VOperand* out); // a bitfield's new value
 extern VOperand func_00479C30(UInt16 op, VOperand* src, SInt32 bits); // sign or zero extend
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 extern SInt32 data_00625350; // RegClasses.c
 #endif
 // EASS
@@ -1283,7 +1367,7 @@ void func_00496D50(ENode* expr, void* target, VOperand* out) {
         }
         // 011126 (0x49FD6B) generates the destination whole: ExpandIR has already
         // made it the target's address (it drops the EINDIRECT, ExpandIR.c EASS)
-        if (MWCC_CORE != MWCC_CORE_B011126 && left->type == EINDIRECT) {
+        if (!MWCC_OLD_011126_LINE && left->type == EINDIRECT) {
             data_005D0140[left->data.monadic->type](left->data.monadic, NULL, &dst);
         } else {
             data_005D0140[left->type](left, NULL, &dst);
@@ -1302,7 +1386,7 @@ void func_00496D50(ENode* expr, void* target, VOperand* out) {
     }
     // 011126 (0x49FDF2) generates the destination whole: ExpandIR has already
     // made it the target's address (it drops the EINDIRECT, ExpandIR.c EASS)
-    if (MWCC_CORE != MWCC_CORE_B011126 && left->type == EINDIRECT) {
+    if (!MWCC_OLD_011126_LINE && left->type == EINDIRECT) {
         data_005D0140[left->data.monadic->type](left->data.monadic, NULL, &dst);
     } else {
         data_005D0140[left->type](left, NULL, &dst);
@@ -1321,7 +1405,7 @@ void func_00496D50(ENode* expr, void* target, VOperand* out) {
             return;
         }
     } else {
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
         // 011126 (0x49FEE0): the expression (its volatile and const marks) only
         // for a 128-bit integer with the VU0 registers on
         func_004A72B0(
@@ -1350,12 +1434,12 @@ void func_00496D50(ENode* expr, void* target, VOperand* out) {
                 return;
             case IT_SHORT:
             case IT_USHORT:
-#if MWCCPS2 // b210 narrows wchar_t to 16 bits without testing the option
+#if MWCCPS2 || PSP_BEFORE(219) // b210 (PS2, PSP) narrows wchar_t to 16 bits, no option test
             case IT_WCHAR_T:
 #endif
                 *out = func_00479C30(is_unsigned(type) ? MACRO_OP(0x82) : MACRO_OP(0x81), &src, 16);
                 return;
-#if !MWCCPS2
+#if PSP_SINCE(219)
             case IT_WCHAR_T:
                 if (copts.ushort_wchar_t) {
                     *out = func_00479C30(
@@ -1379,7 +1463,7 @@ void func_00496D50(ENode* expr, void* target, VOperand* out) {
 
 extern Object* rt_f_sub;
 extern Object* rt_subdf3;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void func_00499010(
     UInt16 op, ENode* x, ENode* y, ENode* z, SInt16 target, VOperand* out
 ); // fused multiply-add family
@@ -1396,7 +1480,7 @@ extern VOperand ps2_const128_48E3D0(CInt64 value, Type* type); // load a constan
 #endif
 // madd/msub on the float accumulator: b210 tests #pragma usefloatacc (copts+0x3F)
 #if MWCCPS2
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69's instruction selection never emits the accumulator forms (0x1B4/0x1B5/
 // 0x1B9 occur only in its peephole patterns and the opcode table)
 #define FLOAT_ACC_ON 0
@@ -1423,7 +1507,7 @@ void func_004980C0(ENode* expr, SInt16 target, VOperand* out) {
     left = expr->data.diadic.left;
     right = expr->data.diadic.right;
     if (type->type == TYPEFLOAT) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (right->type == EMUL &&
             IS_SINGLE(left->rtype) &&
             IS_SINGLE(right->rtype) &&
@@ -1438,7 +1522,7 @@ void func_004980C0(ENode* expr, SInt16 target, VOperand* out) {
 #endif
             FLOAT_ACC_ON) {
             CError_ASSERT(2412, right->rtype->type == TYPEFLOAT);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             func_00499010(
                 PS2_OP(0x1E2), right->data.diadic.left, right->data.diadic.right, left, target, out
             );
@@ -1521,7 +1605,7 @@ void func_00498590(ENode* expr, SInt16 target, VOperand* out) {
     right = expr->data.diadic.right;
     if (type->type == TYPEFLOAT) {
         if (left->type == EMUL &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             ALL_SINGLE4(
                 left->rtype,
                 right->rtype,
@@ -1538,7 +1622,7 @@ void func_00498590(ENode* expr, SInt16 target, VOperand* out) {
 #endif
             FLOAT_ACC_ON) {
             CError_ASSERT(2246, left->rtype->type == TYPEFLOAT);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             func_00499010(
                 PS2_OP(0x1DE), left->data.diadic.left, left->data.diadic.right, right, target, out
             );
@@ -1550,7 +1634,7 @@ void func_00498590(ENode* expr, SInt16 target, VOperand* out) {
             return;
         }
         if (right->type == EMUL &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             ALL_SINGLE4(
                 left->rtype,
                 right->rtype,
@@ -1567,7 +1651,7 @@ void func_00498590(ENode* expr, SInt16 target, VOperand* out) {
 #endif
             FLOAT_ACC_ON) {
             CError_ASSERT(2258, right->rtype->type == TYPEFLOAT);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             func_00499010(
                 PS2_OP(0x1DE), right->data.diadic.left, right->data.diadic.right, left, target, out
             );
@@ -1719,7 +1803,7 @@ void func_00499010(UInt16 op, ENode* x, ENode* y, ENode* z, SInt16 target, VOper
         dst = data_00625A98[1]++;
     }
     acc = data_00625A98[1]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     emitpcode(OPC(0xAD), 0, acc);
     emitpcode(OPC(0x1DD), acc, vz.reg);
 #else
@@ -1739,11 +1823,11 @@ extern Object* rt_muldi3_2;
 extern Object* rt_l_muls;
 extern Object* rt_l_mulu;
 extern SInt16 data_00625CE0; // multiply
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern SInt16 data_00625E4A; // unsigned multiply
 #endif
 extern SInt16 data_00625E4E; // multiply (long long)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void func_00493FA0(
     SInt16 op, ENode* left, ENode* right, VOperand* out
 ); // a floating-point operation
@@ -1793,7 +1877,7 @@ static inline SInt32 ll_mul_size(ENode* e) {
     if (e->type == EASS) {
         e = e->data.diadic.right;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (e->type == ETYPCON &&
         e->data.monadic->rtype->size < e->rtype->size &&
 #else
@@ -1809,7 +1893,7 @@ static inline SInt32 ll_mul_size(ENode* e) {
 
 // a constant operand's low 64 bits (the low 32 only when it is narrower)
 static inline unsigned long long ll_mul_const(ENode* e, SInt32 size) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     return ((unsigned long long)(size < 8 ? 0 : e->data.intval.CI64_MID1) << 32) +
         e->data.intval.lo;
 #else
@@ -1923,14 +2007,14 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
         case 4:
             if (!rsigned && !lsigned) {
                 emitpcode(ps2_pipeop3_63732A, dst, a.reg, b.reg);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x48C), dst, dst, 0x20);
 #else
                 emitpcode(PS2_OP(0x48C), dst, dst, 0x20);
 #endif
             } else {
                 emitpcode(data_00625CE0, dst, a.reg, b.reg);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x48B), dst, dst, 0x20);
 #else
                 emitpcode(PS2_OP(0x48B), dst, dst, 0x20);
@@ -1947,7 +2031,7 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
                 emitpcode(data_00625CE0, t1, a.reg, b.reg);
             }
             t2 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0xA8), t2);
             emitpcode(OPC(0x228), dst, t2, t1);
 #else
@@ -1963,7 +2047,7 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
             }
             if (!rsigned) {
                 t1 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x48B), t1, a.reg, 0x20);
 #else
                 emitpcode(PS2_OP(0x48B), t1, a.reg, 0x20);
@@ -1971,19 +2055,19 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
                 t2 = data_00625A98[0]++;
                 emitpcode(ps2_pipeop3_63732A, t2, t1, b.reg);
                 t3 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xA8), t3);
 #else
                 emitpcode(0xA8, t3);
 #endif
                 t4 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x228), t4, t3, t2);
 #else
                 emitpcode(PS2_OP(0x228), t4, t3, t2);
 #endif
                 t5 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x88), t5, a.reg, 0);
 #else
                 emitpcode(0x88, t5, a.reg, 0);
@@ -1991,7 +2075,7 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
                 t6 = data_00625A98[0]++;
                 emitpcode(data_00625CE0, t6, b.reg, t5);
                 t7 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x85), t7, t6, 0);
                 emitpcode(OPC(0x79), dst, t7, t4);
 #else
@@ -2003,13 +2087,13 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
             // a signed narrow operand: as 8 x 8
         case 16:
             t1 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x48B), t1, a.reg, 0x20);
 #else
             emitpcode(PS2_OP(0x48B), t1, a.reg, 0x20);
 #endif
             t2 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x48B), t2, b.reg, 0x20);
 #else
             emitpcode(PS2_OP(0x48B), t2, b.reg, 0x20);
@@ -2017,19 +2101,19 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
             t3 = data_00625A98[0]++;
             emitpcode(ps2_pipeop3_63732A, t3, t1, t2);
             t4 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0xA8), t4);
 #else
             emitpcode(0xA8, t4);
 #endif
             t5 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x228), t5, t4, t3);
 #else
             emitpcode(PS2_OP(0x228), t5, t4, t3);
 #endif
             t6 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x88), t6, b.reg, 0);
 #else
             emitpcode(0x88, t6, b.reg, 0);
@@ -2037,7 +2121,7 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
             t7 = data_00625A98[0]++;
             emitpcode(data_00625CE0, t7, t6, t1);
             t8 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x88), t8, a.reg, 0);
 #else
             emitpcode(0x88, t8, a.reg, 0);
@@ -2045,13 +2129,13 @@ void func_00490BB0(ENode* expr, SInt16 target, VOperand* out) {
             t9 = data_00625A98[0]++;
             emitpcode(data_00625CE0, t9, t2, t8);
             t10 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x79), t10, t7, t9);
 #else
             emitpcode(0x79, t10, t7, t9);
 #endif
             t11 = data_00625A98[0]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x85), t11, t10, 0);
             emitpcode(OPC(0x79), dst, t11, t5);
 #else
@@ -2070,23 +2154,6 @@ extern void func_00490BB0(ENode* expr, SInt16 target, VOperand* out);
 #endif
 
 // EMUL
-#if MWCCPS2 && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
-// b210/b198's emit_binary_gpr_instruction (inlined): both operands in registers, op into a new one
-static inline void ps2_emit_binary_gpr(SInt16 op, ENode* left, ENode* right, VOperand* out) {
-    VOperand a;
-    VOperand b;
-
-    func_0049D8D0(left, right, &a, &b, 0);
-    if (a.kind) {
-        func_004A64C0(&a, left->rtype, 0);
-    }
-    if (b.kind) {
-        func_004A64C0(&b, right->rtype, 0);
-    }
-    emitpcode(op, data_00625A98[0]++, a.reg, b.reg);
-    *out = func_004C3B10(data_006246B4->last->args[0]);
-}
-#endif
 void func_0049A740(ENode* expr, SInt16 target, VOperand* out) {
     ENode* left;
     ENode* right;
@@ -2121,21 +2188,9 @@ void func_0049A740(ENode* expr, SInt16 target, VOperand* out) {
         }
         return;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-// b52 (0x4B2880..0x4B2A50) has b210's order: constants first, then a long
-// long under mips_option25 (func_00490BB0); no early __muldi3 (2.3.3's
-// comes after the 32-bit constant cases)
-#if MWCC_CORE != MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B233 && MWCC_CORE != MWCC_CORE_B011126
-    if (IS_TYPE_LL(type)) {
-        func_0049D8D0(left, right, &a, &b, 1);
-        func_004A47E0(&a, 1, 1);
-        func_004A47E0(&b, 1, 2);
-        func_004A4A20(is_unsigned(type) ? rt_muldi3_2 : rt_muldi3);
-        *out = func_004A46E0(1);
-        return;
-    }
-#endif
-#endif
+// The b69 line (b52 0x4B2880..0x4B2A50, b69 0x49C8D0) has b210's order: constants
+// first, then a long long under mips_option25 (func_00490BB0); no early __muldi3
+// (2.3.3's comes after the 32-bit constant cases)
 #if !MWCCPS2 // b210 multiplies a long long in the 64-bit registers
     if (IS_TYPE_LL(type)) {
         func_0049D8D0(left, right, &a, &b, 1);
@@ -2167,7 +2222,7 @@ void func_0049A740(ENode* expr, SInt16 target, VOperand* out) {
         *out = MultiplyByConstant(&b, left->data.intval.lo, type);
         return;
     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 calls __muldi3 for a long long multiply, after the 32-bit
     // constant cases (x * 10 is still shifts and adds)
     if (IS_TYPE_LL(type)) {
@@ -2180,14 +2235,14 @@ void func_0049A740(ENode* expr, SInt16 target, VOperand* out) {
     }
 #endif
     if (IS_TYPE_LL(type) && copts.mips_option25) {
-#if MWCC_CORE == MWCC_CORE_B52 || MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD && !OLD_IS(OLD_233)
         // 011126 (0x49D0A0..0x49D400) has b52's order, as b69's code (0x49CC11) does
         if (left->type == ETYPCON &&
             right->type == ETYPCON &&
             left->data.monadic->rtype->size < 8 &&
             right->data.monadic->rtype->size < 8) {
             UInt16 hi, lo;
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
             // 011126 (0x49D2E4): always the signed mult
             func_00493FA0(data_00625CE0, left, right, out);
 #else
@@ -2199,8 +2254,8 @@ void func_0049A740(ENode* expr, SInt16 target, VOperand* out) {
             emitpcode(OPC(0xA8), lo);
             emitpcode(OPC(0x85), hi, hi, 0);
             emitpcode(OPC(0x85), lo, lo, 0);
-#if MWCC_CORE == MWCC_CORE_B011126
-            emitpcode(OPC(0x8B), hi, hi, 0); // 011126 (0x49D356): the mflo result
+#if MWCC_OLD_EARLY
+            emitpcode(OPC(0x8B), hi, hi, 0); // 011126 (0x49D356), b69 (0x49CCF9): the mflo result
 #else
             emitpcode(OPC(0x8B), lo, lo, 0);
 #endif
@@ -2211,7 +2266,7 @@ void func_0049A740(ENode* expr, SInt16 target, VOperand* out) {
 #endif
             return;
         }
-#if MWCC_CORE == MWCC_CORE_B52 || MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD && !OLD_IS(OLD_233)
         func_0049D8D0(left, right, &a, &b, 1);
         func_004A47E0(&a, 1, 1);
         func_004A47E0(&b, 1, 2);
@@ -2228,7 +2283,7 @@ void func_0049A740(ENode* expr, SInt16 target, VOperand* out) {
         *out = func_004A46E0(0);
         return;
     }
-#if MWCCPS2 && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if MWCC_PS2
     ps2_emit_binary_gpr(IS_TYPE_LL(type) ? data_00625E4E : data_00625CE0, left, right, out);
 }
 #else
@@ -2251,14 +2306,21 @@ extern Object* rt_divdi3;
 extern Object* rt_udivdi3;
 extern Object* rt_l_divs;
 extern Object* rt_l_divu;
-extern SInt16 data_00625E42; // signed divide
-extern SInt16 data_00625E54; // signed divide (long long)
+extern UInt16 data_00625E42; // signed divide
+extern UInt16 data_00625E54; // signed divide (long long)
 VOperand func_0049A5C0(VOperand* src, UInt32 divisor); // unsigned divide by a constant
 VOperand func_0049A430(VOperand* src, SInt32 divisor); // signed divide by a constant
 
 // log2 of a power-of-two constant, else -1 (or -2 when it needs more than 32 bits).
-inline SInt32 const_log2(CInt64 value) {
-    return CInt64_IsInRange(value, 4) ? getbit(value.lo) : -2;
+static inline int const_log2(CInt64 value) {
+    int result;
+
+    if (CInt64_IsInRange(value, 4)) {
+        result = getbit(value.lo);
+    } else {
+        result = -2;
+    }
+    return result;
 }
 
 // EDIV
@@ -2266,17 +2328,17 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
     ENode* left;
     ENode* right;
     Type* type;
-    SInt32 n;
-    SInt16 op;
-    SInt16 divop;
-    MPCodeLabel* ok;
-    MPCodeLabel* trap;
     VOperand a;
     VOperand b;
+    int n;
+    int op;
+    int divop;
+    MPCodeLabel* ok;
+    MPCodeLabel* trap;
 
     left = expr->data.diadic.left;
-    right = expr->data.diadic.right;
     type = expr->rtype;
+    right = expr->data.diadic.right;
     if (type->type == TYPEFLOAT) {
         if (type->type == TYPEFLOAT && IS_SOFTFLOAT(type)) {
             func_0049D8D0(left, right, &a, &b, 1);
@@ -2291,13 +2353,13 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
             func_004A4A20(rt_divdf3);
             *out = func_004A4710(type);
         } else {
-            func_00493FA0(IS_SINGLE(type) ? PS2_OP(0xF3) : PS2_OP(0xF2), left, right, out);
+            func_00493FA0(IS_SINGLE(type) ? PC_DIV_S : PC_DIV_D, left, right, out);
         }
         return;
     }
 
     func_0049D8D0(left, right, &a, &b, 1);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x498EB4): a long long divides in the library before any
     // constant case
     if (IS_TYPE_LL(type) && copts.mips_option25) {
@@ -2310,7 +2372,7 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
 #endif
     if (is_unsigned(type)) {
         if (right->type == EINTCONST) {
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x49E2C0): no division-by-zero warning
+#if !MWCC_OLD_011126_LINE // 011126 (0x49E2C0): no division-by-zero warning
             if (CInt64_Equal(right->data.intval, cint64_zero)) {
                 CError_Warning(40);
                 *out = a;
@@ -2321,7 +2383,8 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
                 *out = a;
                 return;
             }
-            if ((n = const_log2(right->data.intval)) > 0) {
+            n = const_log2(right->data.intval);
+            if (n > 0) {
                 func_00494360(&a, type, n, out);
                 return;
             }
@@ -2333,11 +2396,11 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
                 func_004A64C0(&b, right->rtype, 0);
             }
         }
-        op = IS_TYPE_LL(type) ? MACRO_OP(0x33) : MACRO_OP(0x38);
-        divop = IS_TYPE_LL(type) ? 0x7B : 0x7D;
+        op = IS_TYPE_LL(type) ? PC_DDIVU3 : PC_DIVU3;
+        divop = IS_TYPE_LL(type) ? PC_DDIVU : PC_DIVU;
     } else {
         if (right->type == EINTCONST) {
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x49E2C0): no division-by-zero warning
+#if !MWCC_OLD_011126_LINE // 011126 (0x49E2C0): no division-by-zero warning
             if (CInt64_Equal(right->data.intval, cint64_zero)) {
                 CError_Warning(40);
                 *out = a;
@@ -2354,10 +2417,10 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
                     CError_FATAL(1018);
                 }
 #endif
-                *out = func_0047F900(IS_TYPE_LL(type) ? 0x83 : 0xB9, &a, 0);
+                *out = func_0047F900(IS_TYPE_LL(type) ? PC_DNEGU : PC_NEGU, &a, 0);
                 return;
             }
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x499132..0x499184): any power of two, positive or negated
+#if OLD_IS(OLD_233) // 2.3.3 (0x499132..0x499184): any power of two, positive or negated
             n = const_log2(right->data.intval);
             if (n > 0 && func_00494170(&a, n, 0, out, type)) {
                 return;
@@ -2385,7 +2448,7 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
             }
         }
         op = IS_TYPE_LL(type) ? data_00625E54 : data_00625E42;
-        divop = IS_TYPE_LL(type) ? 0x7A : 0x7C;
+        divop = IS_TYPE_LL(type) ? PC_DDIV : PC_DIV;
     }
 
 #if MWCCPS2
@@ -2412,7 +2475,7 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
         ok = makepclabel();
         trap = makepclabel();
         emitpcode(divop, a.reg, b.reg);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0x2A), b.reg, ok);
 #else
         emitpcode(0x2A, b.reg, ok);
@@ -2421,7 +2484,7 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
         pcbranch(data_006246B4, trap, 0);
         makepcblock();
         pclabel(data_006246B4, trap);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0x3E), 7);
 #else
         emitpcode(0x3E, 7);
@@ -2429,7 +2492,7 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
         pcbranch(data_006246B4, ok, 0);
         makepcblock();
         pclabel(data_006246B4, ok);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA9), data_00625A98[0]++);
 #else
         emitpcode(0xA9, data_00625A98[0]++);
@@ -2442,7 +2505,7 @@ void func_00499820(ENode* expr, SInt16 target, VOperand* out) {
 
 extern Object* rt_moddi3;
 extern Object* rt_umoddi3;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern VOperand func_00479E40(
     UInt16 op, VOperand* src, CInt64 value
 ); // an operation with a constant
@@ -2453,7 +2516,7 @@ extern VOperand func_00479E40(
 #endif
 
 // EMODULO
-#if MWCCPS2 && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52) // b210/b198 (0x4A4090)
+#if MWCC_PS2 // b210/b198 (0x4A4090)
 void func_00499200(ENode* expr, SInt16 target, VOperand* out) {
     ENode* left;
     ENode* right;
@@ -2592,7 +2655,7 @@ void func_00499200(ENode* expr, SInt16 target, VOperand* out) {
             label->pclabel = (struct PCodeLabel*)makepclabel();
             func_00479540(0x1C, &a, label);
             func_00479540(0x1A, &tmp, label);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             t = func_00479E40(
                 IS_TYPE_LL(type) ? 0x78 : 3, &tmp, CInt64_Sub(CInt64_Neg(m), cint64_one)
             );
@@ -2607,7 +2670,7 @@ void func_00499200(ENode* expr, SInt16 target, VOperand* out) {
             return;
         }
         emitpcode(divop, a.reg, b.reg);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA8), data_00625A98[0]++);
 #else
         emitpcode(0xA8, data_00625A98[0]++);
@@ -2619,7 +2682,7 @@ void func_00499200(ENode* expr, SInt16 target, VOperand* out) {
     if (copts.divbyzerocheck) {
         ok = makepclabel();
         trap = makepclabel();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0x2A), b.reg, ok);
 #else
         emitpcode(0x2A, b.reg, ok);
@@ -2628,7 +2691,7 @@ void func_00499200(ENode* expr, SInt16 target, VOperand* out) {
         pcbranch(data_006246B4, trap, 0);
         makepcblock();
         pclabel(data_006246B4, trap);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0x3E), 7);
 #else
         emitpcode(0x3E, 7);
@@ -2637,7 +2700,7 @@ void func_00499200(ENode* expr, SInt16 target, VOperand* out) {
         makepcblock();
         pclabel(data_006246B4, ok);
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     emitpcode(OPC(0xA8), data_00625A98[0]++);
 #else
     emitpcode(0xA8, data_00625A98[0]++);
@@ -2682,7 +2745,7 @@ void func_0049B930(ENode* expr, VOperand* old, VOperand* updated) {
             } else {
 #if MWCCPS2 // b210: 1.0 as a 64-bit constant in one register
                 c.hi = 0;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 c.CI64_MID0 = 0;
                 c.CI64_MID1 = 0x3FF00000;
 #else
@@ -2709,7 +2772,7 @@ void func_0049B930(ENode* expr, VOperand* old, VOperand* updated) {
         } else {
             one = func_0047F660(0x3F800000);
             f = data_00625A98[1]++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0xAD), one.reg, f);
 #else
             emitpcode(0xAD, one.reg, f);
@@ -2718,7 +2781,7 @@ void func_0049B930(ENode* expr, VOperand* old, VOperand* updated) {
             if (IS_SINGLE(type)) {
                 op = inc ? PS2_OP(0xED) : PS2_OP(0x103);
             } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x6D), delta = data_00625A98[1]++, f);
 #else
                 emitpcode(0x6D, delta = data_00625A98[1]++, f);
@@ -2790,7 +2853,7 @@ void func_00493FA0(SInt16 op, ENode* left, ENode* right, VOperand* out) {
     if (b.kind) {
         func_004A64C0(&b, right->rtype, 0);
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (copts.mips_isa >= 4 &&
         copts.mips_option11 &&
         (op == OPC(0xF2) || op == OPC(0xF3)) &&
@@ -2799,17 +2862,15 @@ void func_00493FA0(SInt16 op, ENode* left, ENode* right, VOperand* out) {
 #else
     if (copts.mips_isa >= 4 &&
         copts.mips_option11 &&
-        (op == PS2_OP(0xF2) || op == PS2_OP(0xF3)) &&
+        (op == PC_DIV_D || op == PC_DIV_S) &&
         !copts.optimizesize) {
-        emitpcode(
-            op == PS2_OP(0xF3) ? PS2_OP(0x123) : PS2_OP(0x122), r = data_00625A98[1]++, b.reg
-        );
+        emitpcode(op == PC_DIV_S ? PC_RECIP_S : PC_RECIP_D, r = data_00625A98[1]++, b.reg);
 #endif
         if (!one) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(op == OPC(0xF3) ? 0xB5 : 0xB4, data_00625A98[1]++, a.reg, r);
 #else
-            emitpcode(op == PS2_OP(0xF3) ? 0xB5 : 0xB4, data_00625A98[1]++, a.reg, r);
+            emitpcode(op == PC_DIV_S ? PC_MUL_S : PC_MUL_D, data_00625A98[1]++, a.reg, r);
 #endif
         }
     } else {
@@ -2846,7 +2907,7 @@ void func_0049B1D0(ENode* expr, void* target, VOperand* out) {
             if ((out->kind >= 4 || out->kind == 2) && out->kind) {
                 func_004A64C0(out, sub->rtype, 0);
             }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (COPTS_T.fastmath && out->kind == 1) {
 #else
             if (copts.fastmath && out->kind == 1) {
@@ -2857,7 +2918,7 @@ void func_0049B1D0(ENode* expr, void* target, VOperand* out) {
 #if MWCCPSP_NATIVE // 3.0.1 evaluates arguments right to left
                 {
                     SInt32 k = func_0047F680(0x80000000);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0xE4), data_00625A98[0]++, out->reg, k);
 #else
                     emitpcode(PS2_OP(0xE4), data_00625A98[0]++, out->reg, k);
@@ -2870,7 +2931,7 @@ void func_0049B1D0(ENode* expr, void* target, VOperand* out) {
             } else {
 #if MWCCPS2 // b210: the double is one 64-bit register; xor its bit 63
                 c.hi = 0;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 c.CI64_MID0 = 0;
                 c.CI64_MID1 = 0x80000000;
 #else
@@ -2879,7 +2940,7 @@ void func_0049B1D0(ENode* expr, void* target, VOperand* out) {
 #endif
                 c.lo = 0;
                 k = func_0047F9F0(c, TYPE(&stunsignedlonglong));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xE4), data_00625A98[0]++, out->reg, k.reg);
 #else
                 emitpcode(PS2_OP(0xE4), data_00625A98[0]++, out->reg, k.reg);
@@ -2939,7 +3000,7 @@ void func_0049B1D0(ENode* expr, void* target, VOperand* out) {
 
 extern UInt8 data_00625E83; // something branches to the return label
 extern CLabel* data_006242A4; // returnlabel
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void func_00479430(
     UInt16 op, VOperand* a, VOperand* b, CLabel* label
 ); // compare two registers and branch
@@ -2969,7 +3030,7 @@ extern void func_0047BD20(VOperand* a, SInt32 imm, CLabel* label);
 extern void func_0047BF50(VOperand* a, SInt32 imm, CLabel* label);
 extern void func_0047C290(VOperand* a, SInt32 imm, CLabel* label);
 Object* func_0049D400(int op, Type* type); // the soft-float comparison routine
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void func_0049D530(
     int op, Type* type, SInt16* brop, SInt16* cmpop, Boolean truth
 ); // FP compare and branch opcodes
@@ -3094,7 +3155,7 @@ void func_0049C250(ENode* cond, CLabel* label, Boolean truth) {
     if (a.kind == 3 && b.kind == 3 && a.kind) {
         func_004A64C0(&a, left->rtype, 0);
     }
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 moves only a constant to the right
+#if PS2_BEFORE(198) || MWCC_OLD // b145 moves only a constant to the right
     if (a.kind == 3) {
 #else
     if (a.kind == 3 || (!IS_TYPE_LL(left->rtype) && a.kind == 0 && a.reg == 0 && b.kind != 3)) {
@@ -3302,7 +3363,7 @@ void func_0049C250(ENode* cond, CLabel* label, Boolean truth) {
 
     if (b.kind == 3) {
 #if MWCCPS2 // b210 tests the 64-bit value: words 2 and 3 of the constant
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         hi = b.imm.CI64_MID1;
 #else
         hi = b.imm.mid[1];
@@ -3337,8 +3398,20 @@ void func_0049C250(ENode* cond, CLabel* label, Boolean truth) {
             if (iszero) {
                 func_00479540(uns ? 0x2A : 0x20, &a, label);
             } else {
+#if OLD_IS(OLD_020123)
+                // 020123 (0x49BF77): b69's test, made before the constant check, so the
+                // original reads a stale lo/hi for a register operand: we test constants only
+                if (b.kind == 3 && lo == -1) {
+                    if (hi == 0x7FFFFFFF && !uns) {
+                        return;
+                    }
+                    if (hi == -1 && uns) {
+                        return;
+                    }
+                }
+#endif
                 if (b.kind == 3) {
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x49C067): no tests of the extremes here
+#if !MWCC_OLD_011126_LINE // 011126 (0x49C067): no tests of the extremes here
                     if (lo == -1) {
                         if (hi == 0x7FFFFFFF && !uns) {
                             return;
@@ -3360,7 +3433,7 @@ void func_0049C250(ENode* cond, CLabel* label, Boolean truth) {
                 func_00479540(uns ? 0x1A : 0x22, &a, label);
             } else {
                 if (b.kind == 3) {
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x49C102): no tests of the extremes here
+#if !MWCC_OLD_011126_LINE // 011126 (0x49C102): no tests of the extremes here
                     if (lo == -1) {
                         if (hi == -1 && uns) {
                             func_00480710((MPCodeLabel*)label->pclabel);
@@ -3388,7 +3461,7 @@ void func_0049C250(ENode* cond, CLabel* label, Boolean truth) {
                 if (!uns) {
                     func_00479540(0x1C, &a, label);
                 } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     // 2.3.3 (0x496E80..0x496E97): an unsigned x >= 0 branches
                     // with bnez, not always
                     func_00479540(0x2A, &a, label);
@@ -3408,7 +3481,7 @@ void func_0049C250(ENode* cond, CLabel* label, Boolean truth) {
             }
             break;
         case EEQU:
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 has no compare-with-zero branch here
+#if PS2_BEFORE(198) || MWCC_OLD // b145 has no compare-with-zero branch here
             if (b.kind == 3) {
 #else
             if (iszero) {
@@ -3421,7 +3494,7 @@ void func_0049C250(ENode* cond, CLabel* label, Boolean truth) {
             }
             break;
         case ENOTEQU:
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198) || MWCC_OLD
             if (b.kind == 3) {
 #else
             if (iszero) {
@@ -3466,7 +3539,7 @@ VOperand func_0049A430(VOperand* src, SInt32 d) {
     VOperand sign;
 
     m = func_0053EE10(d);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     emitpcode(OPC(0xB6), func_0047F680(m.magic), src->reg);
 #else
     emitpcode(0xB6, func_0047F680(m.magic), src->reg);
@@ -3474,7 +3547,7 @@ VOperand func_0049A430(VOperand* src, SInt32 d) {
     if (d > 0) {
         sign = func_00479D10(PS2_OP(0xDA), src, 31);
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     emitpcode(OPC(0xA8), data_00625A98[0]++);
 #else
     emitpcode(0xA8, data_00625A98[0]++);
@@ -3496,7 +3569,7 @@ VOperand func_0049A430(VOperand* src, SInt32 d) {
 }
 
 // src / d (unsigned) with a multiply by the magic number.
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x004A6290, b210): one return at the end (the PS2 b198 decompilation's
 // unsigned_division_by_constant)
 VOperand func_0049A5C0(VOperand* src, UInt32 d) {
@@ -3509,14 +3582,14 @@ VOperand func_0049A5C0(VOperand* src, UInt32 d) {
     q = func_004C3B10(data_006246B4->last->args[0]);
     if (m.add == 0) {
         if (m.shift) {
-            q = func_00479D10(0xDA, &q, m.shift);
+            q = func_00479D10(PS2_OP(0xDA), &q, m.shift);
         }
     } else {
         t = func_0047F740(PS2_OP(0xDD), src, &q, 0);
-        t = func_00479D10(0xDA, &t, 1);
+        t = func_00479D10(PS2_OP(0xDA), &t, 1);
         q = func_0047F740(4, &t, &q, 0);
         if (m.shift - 1) {
-            q = func_00479D10(0xDA, &q, m.shift - 1);
+            q = func_00479D10(PS2_OP(0xDA), &q, m.shift - 1);
         } else {
             q = t;
         }
@@ -3530,7 +3603,7 @@ VOperand func_0049A5C0(VOperand* src, UInt32 d) {
     VOperand t;
 
     m = func_0053ECC0(d);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     emitpcode(OPC(0xB7), func_0047F680(m.magic), src->reg);
     emitpcode(OPC(0xA8), data_00625A98[0]++);
 #else
@@ -3570,7 +3643,7 @@ extern Object* rt_dpfeq;
 extern Object* rt_dpfne;
 
 // The soft-float routine for a comparison.
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-1)
 #endif
@@ -3597,7 +3670,7 @@ Object* func_0049D400(int op, Type* type) {
             return NULL;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -3670,13 +3743,20 @@ extern VOperand func_0047A060(VOperand* src); // into a single-precision FPR
 extern VOperand func_00479F70(VOperand* src); // into a double-precision FPR
 extern void func_00479B00(UInt16 op, MPCodeLabel* label); // FP condition branch
 
+#if OLD_IS(OLD_233)
+// 2.3.3 (0x49AEA0) tests from EASS too, but its ExpandIR (0x4B2DB6) has made a
+// plain assignment's left the target's address: an EASS never matches
+#define FIRST_BITFIELD_ASSIGN (EASS + 1)
+#else
+#define FIRST_BITFIELD_ASSIGN EASS
+#endif
 // Is the operand of this conversion a bitfield (which arrives already extended)?
 inline Boolean from_bitfield(ENode* sub) {
     if (sub->type == EINDIRECT && sub->data.monadic->type == EBITFIELD) {
         return 1;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-    if (sub->type >= EASS &&
+#if MWCC_OLD
+    if (sub->type >= FIRST_BITFIELD_ASSIGN &&
         sub->type <= EORASS &&
         sub->data.diadic.left->data.monadic->type == EBITFIELD) {
 #else
@@ -3693,7 +3773,7 @@ inline Boolean from_bitfield(ENode* sub) {
 }
 
 // Unsigned 32-bit from a float: values of 2^31 and above are reduced first.
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void float_to_uint(
     VOperand* out, VOperand* k, UInt16 trunc, UInt16 cmp, UInt16 sub, SInt32 topbit
 ) {
@@ -3712,7 +3792,7 @@ static void float_to_uint(
     src = out->reg;
     if (copts.mips_flags02 & 0x4000) {
         emitpcode(trunc, f = data_00625A98[1]++, src);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), data_00625A98[0]++, f);
 #else
         emitpcode(0xA5, data_00625A98[0]++, f);
@@ -3723,13 +3803,13 @@ static void float_to_uint(
         func_00479B00(0xC, large);
         emitpcode(sub, f = data_00625A98[1]++, src, k->reg);
         emitpcode(trunc, r = data_00625A98[1]++, f);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), f = data_00625A98[0]++, r);
 #else
         emitpcode(0xA5, f = data_00625A98[0]++, r);
 #endif
         setpcodeflags(0x4000);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xBE), out->reg, f, func_0047F680(topbit));
 #else
         emitpcode(PS2_OP(0xBE), out->reg, f, func_0047F680(topbit));
@@ -3740,7 +3820,7 @@ static void float_to_uint(
         emitpcode(cmp, k->reg, src);
         func_00479B00(0xE, large);
         emitpcode(trunc, f = data_00625A98[1]++, src);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), data_00625A98[0]++, f);
 #else
         emitpcode(0xA5, data_00625A98[0]++, f);
@@ -3751,13 +3831,13 @@ static void float_to_uint(
         func_0046FA90(large);
         emitpcode(sub, f = data_00625A98[1]++, src, k->reg);
         emitpcode(trunc, r = data_00625A98[1]++, f);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), f = data_00625A98[0]++, r);
 #else
         emitpcode(0xA5, f = data_00625A98[0]++, r);
 #endif
         setpcodeflags(0x4000);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xBE), out->reg, f, func_0047F680(topbit));
 #else
         emitpcode(PS2_OP(0xBE), out->reg, f, func_0047F680(topbit));
@@ -3773,7 +3853,7 @@ static void float_to_uint(
 // fastmath truncate a float without the library.
 extern VOperand ps2_tofpr64_487210(VOperand* src); // into a double FPR (dmtc1)
 extern VOperand ps2_const128_48E3D0(CInt64 value, Type* type); // load a constant (128-bit CInt64)
-#if !MWCC_CORE
+#if !MWCC_OLD
 // b210 0x4A5810..0x4A6140: long long to float/double with the FPU (cvt.s.l/cvt.d.l); with
 // #pragma gencvtcheck a value too wide for the FPU's 53/24 bits goes through
 // ps2_lltod_wide / ps2_lltof_wide, which split it. From the PS2 b198 decompilation's
@@ -3811,7 +3891,11 @@ void ps2_lltod_wide_4A5F00(VOperand* left, VOperand* right) {
 
     original_reg = left->reg;
     constant = ps2_cvt_ulimit_5E8B50;
+#if PS2_BEFORE(103)
+    a = func_00479C30(MACRO_OP(0x82), left, 55); // b95: the zero extension
+#else
     a = func_00479C30(0x48C, left, 55);
+#endif
     b = ps2_tofpr64_487210(&a);
     emitpcode(0x6C, data_00625A98[1]++, b.reg);
     c = PS2_LAST_RESULT();
@@ -3840,7 +3924,11 @@ void ps2_lltof_wide_4A6140(VOperand* left, VOperand* right) {
     SInt32 original_reg;
 
     original_reg = left->reg;
+#if PS2_BEFORE(103)
+    a = func_00479C30(MACRO_OP(0x82), left, 55); // b95: the zero extension
+#else
     a = func_00479C30(0x48C, left, 55);
+#endif
     b = ps2_tofpr64_487210(&a);
     emitpcode(0x72, data_00625A98[1]++, b.reg);
     c = PS2_LAST_RESULT();
@@ -3953,12 +4041,20 @@ void ps2_ulltod_4A5C00(Type* type, VOperand* op) {
         conditional = newlabel();
         end = newlabel();
         alternative = newlabel();
-        if (type->type == TYPEFLOAT && type->size == 4) {
+        if (IS_SINGLE(type)) {
             opcode = 0x72;
+#if PS2_BEFORE(103)
+            opcode2 = PS2_OP(0xED); // b95: add.s (b119 keeps b210's number: ceil.l.d)
+#else
             opcode2 = 0xED;
+#endif
         } else {
             opcode = 0x6C;
+#if PS2_BEFORE(103)
+            opcode2 = PS2_OP(0xEC); // b95: add.d (b119: add.s)
+#else
             opcode2 = 0xEC;
+#endif
         }
         destination = func_004C3BA0(data_00625A98[1]++, 1);
         end->pclabel = (struct PCodeLabel*)makepclabel();
@@ -3966,8 +4062,8 @@ void ps2_ulltod_4A5C00(Type* type, VOperand* op) {
             alternative->pclabel = (struct PCodeLabel*)makepclabel();
             emitpcode(0x8B, data_00625A98[0]++, previous, 23);
             branch_arg = PS2_LAST_RESULT();
-            func_00479540(0x1A, &branch_arg, alternative);
-            if (type->type == TYPEFLOAT && type->size == 4) {
+            func_00479540(PC_BEQZ, &branch_arg, alternative);
+            if (IS_SINGLE(type)) {
                 ps2_lltof_wide_4A6140(op, &destination);
             } else {
                 ps2_lltod_wide_4A5F00(op, &destination);
@@ -3983,7 +4079,7 @@ void ps2_ulltod_4A5C00(Type* type, VOperand* op) {
         func_0046FA90((MPCodeLabel*)conditional->pclabel);
         emitpcode(0x8A, gpr = data_00625A98[0]++, op->reg, 1);
         scratch = func_0047E650(op, 1);
-        emitpcode(PS2_OP(0xBE), gpr, gpr, scratch.reg);
+        emitpcode(PC_OR, gpr, gpr, scratch.reg);
         scratch.reg = gpr;
         scratch = ps2_tofpr64_487210(&scratch);
         emitpcode(opcode, fpr, scratch.reg);
@@ -4000,7 +4096,7 @@ extern void ps2_lltod_4A5A10(VOperand* out); // long long to double
 #endif
 
 // float_to_uint with the constant made after the label (b210 inlines it)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 inline void ps2_float_to_uint(
     VOperand* out, Boolean dbl, UInt16 trunc, UInt16 cmp, UInt16 sub, SInt32 topbit
 ) {
@@ -4020,7 +4116,7 @@ inline void ps2_float_to_uint(
     large = makepclabel();
     if (dbl) {
         c.hi = 0;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         c.CI64_MID0 = 0;
         c.CI64_MID1 = 0x41E00000;
 #else
@@ -4037,7 +4133,7 @@ inline void ps2_float_to_uint(
     if (copts.mips_flags02 & 0x4000) {
         src = out->reg;
         emitpcode(trunc, f = data_00625A98[1]++, src);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), data_00625A98[0]++, f);
 #else
         emitpcode(0xA5, data_00625A98[0]++, f);
@@ -4048,13 +4144,13 @@ inline void ps2_float_to_uint(
         func_00479B00(0xC, large);
         emitpcode(sub, f = data_00625A98[1]++, src, k.reg);
         emitpcode(trunc, r = data_00625A98[1]++, f);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), f = data_00625A98[0]++, r);
 #else
         emitpcode(0xA5, f = data_00625A98[0]++, r);
 #endif
         setpcodeflags(0x4000);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xBE), out->reg, f, func_0047F680(topbit));
 #else
         emitpcode(PS2_OP(0xBE), out->reg, f, func_0047F680(topbit));
@@ -4066,7 +4162,7 @@ inline void ps2_float_to_uint(
         emitpcode(cmp, k.reg, src);
         func_00479B00(0xE, large);
         emitpcode(trunc, f = data_00625A98[1]++, src);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), data_00625A98[0]++, f);
 #else
         emitpcode(0xA5, data_00625A98[0]++, f);
@@ -4077,13 +4173,13 @@ inline void ps2_float_to_uint(
         func_0046FA90(large);
         emitpcode(sub, f = data_00625A98[1]++, src, k.reg);
         emitpcode(trunc, r = data_00625A98[1]++, f);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xA5), f = data_00625A98[0]++, r);
 #else
         emitpcode(0xA5, f = data_00625A98[0]++, r);
 #endif
         setpcodeflags(0x4000);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xBE), out->reg, f, func_0047F680(topbit));
 #else
         emitpcode(PS2_OP(0xBE), out->reg, f, func_0047F680(topbit));
@@ -4111,7 +4207,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
     from = sub->rtype;
     to = expr->rtype;
     data_005D0140[sub->type](sub, NULL, out);
-#if MWCC_CORE == MWCC_CORE_B233 || MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE || OLD_IS(OLD_233)
     // 2.3.3 (0x49A8D0), 011126 (0x4A0739): any cast puts the value in a register, so *(T*)&obj
     // goes through the address in a register
     if (out->kind) {
@@ -4145,7 +4241,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
             if (from_bitfield(sub)) {
                 return;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             *out = func_00479C30(
                 is_unsigned(from) ? MACRO_OP(0x82) : MACRO_OP(0x81), out, from->size * 8
             );
@@ -4162,7 +4258,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
                 *out = func_00479C30(MACRO_OP(0x81), out, 32);
                 return;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             *out =
                 func_00479C30(is_unsigned(to) ? MACRO_OP(0x82) : MACRO_OP(0x81), out, to->size * 8);
 #else
@@ -4188,7 +4284,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
     }
 
     if (to->type == TYPEFLOAT) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if ((to->type == TYPEFLOAT && IS_SOFTFLOAT(to)) ||
             (from->type == TYPEFLOAT && IS_SOFTFLOAT(from))) {
 #else
@@ -4203,14 +4299,14 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
             return;
         }
         if (to->size < from->size) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x71), data_00625A98[1]++, out->reg);
 #else
             emitpcode(0x71, data_00625A98[1]++, out->reg);
 #endif
             *out = func_004C3B10(data_006246B4->last->args[0]);
         } else if (to->size > from->size) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x6D), data_00625A98[1]++, out->reg);
 #else
             emitpcode(0x6D, data_00625A98[1]++, out->reg);
@@ -4224,7 +4320,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
     if (copts.trunc && (copts.fp_library & 4)) {
         if ((copts.fp_library & 1) && IS_SINGLE(from)) {
             if (IS_TYPE_LL(to) && !is_unsigned(to)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x105), f = data_00625A98[1]++, out->reg);
                 emitpcode(OPC(0x7F), data_00625A98[0]++, f);
 #else
@@ -4236,7 +4332,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
             }
             if (!IS_TYPE_LL(to)) {
                 if (!is_unsigned(to)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x107), f = data_00625A98[1]++, out->reg);
                     emitpcode(OPC(0xA5), data_00625A98[0]++, f);
 #else
@@ -4255,7 +4351,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
         }
         if ((copts.fp_library & 2) && IS_DOUBLE(from)) {
             if (IS_TYPE_LL(to) && !is_unsigned(to)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x104), f = data_00625A98[1]++, out->reg);
                 emitpcode(OPC(0x7F), data_00625A98[0]++, f);
 #else
@@ -4267,7 +4363,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
             }
             if (!IS_TYPE_LL(to)) {
                 if (!is_unsigned(to)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(OPC(0x106), f = data_00625A98[1]++, out->reg);
                     emitpcode(OPC(0xA5), data_00625A98[0]++, f);
 #else
@@ -4285,9 +4381,9 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
             }
         }
     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if ((COPTS_T.fast_fptosi || COPTS_T.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to)) {
-#elif MWCC_CORE == MWCC_CORE_B011126
+#elif MWCC_OLD_011126_LINE
     // 011126 (0x4A19F0): only the signed conversion, a long long one too; an
     // unsigned one calls the library
     if ((copts.fast_fptosi || copts.fastmath) && !is_unsigned(to) && IS_SINGLE(from)) {
@@ -4295,7 +4391,7 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
 if ((copts.fast_fptosi || copts.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to)) {
 #endif
         if (!is_unsigned(to)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x75), f = data_00625A98[1]++, out->reg);
             emitpcode(OPC(0xA5), r = data_00625A98[0]++, f);
 #else
@@ -4303,7 +4399,7 @@ if ((copts.fast_fptosi || copts.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to))
             emitpcode(0xA5, r = data_00625A98[0]++, f);
 #endif
             setpcodeflags(0x4000);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if V301_SINCE(95) // b87 (0x49FC10): as b69, no narrowing
             if (to == TYPE(&stchar) || to == TYPE(&stsignedchar)) {
                 emitpcode(MACRO_OP(0x81), data_00625A98[0]++, r, 8);
             } else if (to == TYPE(&stsignedshort)) {
@@ -4317,7 +4413,7 @@ if ((copts.fast_fptosi || copts.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to))
         fin = makepclabel();
         k = func_0047F660(0x4F000000);
         k = func_0047A060(&k);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xF9), f = data_00625A98[1]++, out->reg);
         emitpcode(OPC(0x49), k.reg, f);
 #else
@@ -4325,7 +4421,7 @@ if ((copts.fast_fptosi || copts.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to))
         emitpcode(0x49, k.reg, f);
 #endif
         func_00479B00(0xE, fin);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0x75), f, f);
         emitpcode(OPC(0xA5), r = data_00625A98[0]++, f);
 #else
@@ -4333,7 +4429,7 @@ if ((copts.fast_fptosi || copts.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to))
         emitpcode(0xA5, r = data_00625A98[0]++, f);
 #endif
         setpcodeflags(0x4000);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if V301_SINCE(95)
         if (to == TYPE(&stunsignedchar)) {
             emitpcode(MACRO_OP(0x82), r, r, 8);
         } else if (to == TYPE(&stunsignedshort)) {
@@ -4343,7 +4439,7 @@ if ((copts.fast_fptosi || copts.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to))
         *out = func_004C3B10(data_006246B4->last->args[0]);
         func_00480710(big);
         func_0046FA90(fin);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0x103), f, f, k.reg);
         emitpcode(OPC(0x75), f, f);
         emitpcode(OPC(0xA5), r, f);
@@ -4353,15 +4449,17 @@ if ((copts.fast_fptosi || copts.fastmath) && IS_SINGLE(from) && !IS_TYPE_LL(to))
         emitpcode(0xA5, r, f);
 #endif
         setpcodeflags(0x4000);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         emitpcode(OPC(0xBE), r, r, func_0047F680(0x80000000));
 #else
         emitpcode(PS2_OP(0xBE), r, r, func_0047F680(0x80000000));
+#if PS2_SINCE(95)
         if (to == TYPE(&stunsignedchar)) {
             emitpcode(MACRO_OP(0x82), r, r, 8);
         } else if (to == TYPE(&stunsignedshort)) {
             emitpcode(MACRO_OP(0x82), r, r, 16);
         }
+#endif
 #endif
         *out = func_004C3B10(data_006246B4->last->args[0]);
         func_0046FA90(big);
@@ -4400,27 +4498,27 @@ int_to_float:
                 done->pclabel = (struct PCodeLabel*)makepclabel();
                 func_00479540(0x24, out, neg);
                 tmp = func_0047A060(out);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x73), f, tmp.reg);
 #else
                 emitpcode(0x73, f, tmp.reg);
 #endif
                 func_00480710((MPCodeLabel*)done->pclabel);
                 func_0046FA90((MPCodeLabel*)neg->pclabel);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xDA), r = data_00625A98[0]++, out->reg, 1);
 #else
                 emitpcode(PS2_OP(0xDA), r = data_00625A98[0]++, out->reg, 1);
 #endif
                 tmp = func_0047E650(out, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xBE), r, r, tmp.reg);
 #else
                 emitpcode(PS2_OP(0xBE), r, r, tmp.reg);
 #endif
                 tmp.reg = r;
                 tmp = func_0047A060(&tmp);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x73), f, tmp.reg);
                 emitpcode(OPC(0xED), f, f, f);
 #else
@@ -4516,7 +4614,11 @@ void func_00495500(ENode* expr, void* target, VOperand* out) {
         if (from->size < to->size) {
             // widening
             if ((to->type == TYPEINT || to->type == TYPEENUM) && to->size == 8) {
+#if PSP_BEFORE(201) // b192: an unsigned long long takes a zero high word whatever it widens
+                if (is_unsigned(to)) {
+#else
                 if (is_unsigned(to) && is_unsigned(from)) {
+#endif
                     out->regHi = 0;
                 } else {
                     tmp = func_00479D10(PS2_OP(0xD8), out, 31);
@@ -4697,37 +4799,69 @@ void func_00493F90(ENode* expr, void* target, VOperand* out) {
 #define CError_PS2_SHIFT -15 // mwccps2: 0xF35 and 0xE1A
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -34 // b145 asserts
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-216)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (16)
 #endif
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -1 // b119 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -2 // b95 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -15 // b210 asserts
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 6 // b103 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -49 // b87 asserts
 void func_00494940(ENode* expr, void* target, VOperand* out) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_FATAL(3750);
 #else
     CError_FATAL(3908);
 #endif
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -2 // b95 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -15 // b210 asserts
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 6 // b103 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -49 // b87 asserts
 void func_004951D0(ENode* expr, void* target, VOperand* out) {
     CError_FATAL(3625);
 }
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 #undef CError_PS2_SHIFT
@@ -4757,7 +4891,7 @@ void func_0049AEF0(ENode* expr, void* target, VOperand* out) {
 
     data_005D0140[sub->type](sub, NULL, out);
     type = sub->rtype;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (type->type == TYPEINT ||
         type->type == TYPEENUM ||
         type->type == TYPEPOINTER ||
@@ -4826,10 +4960,18 @@ extern void func_0047B6A0(VOperand* a, SInt32 imm, CLabel* label);
 #define CError_PS2_SHIFT -15 // mwccps2: 0x106C
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -34 // b145 asserts
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-208)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -11 // b95 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -15 // b210 asserts
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT -3 // b103 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -49 // b87 asserts
 void func_00493D90(ENode* expr, void* target, VOperand* out) {
     VOperand a;
     VOperand b;
@@ -4856,7 +4998,15 @@ void func_00493D90(ENode* expr, void* target, VOperand* out) {
     func_0046FA90((MPCodeLabel*)label->pclabel);
     *out = func_004C3BA0(a.reg, 0);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -4891,15 +5041,17 @@ void func_004951F0(ENode* expr, void* target, VOperand* out) {
         dbl.d = expr->data.floatval.data.value;
 #if MWCCPS2
         // b210 (0x49F940): the double's bits in the low 64 of the 128-bit constant
+#if OLD_IS(OLD_233)
         c.hi = 0;
-#if MWCC_CORE == MWCC_CORE_B233
         c.CI64_MID0 = 0;
         c.CI64_MID1 = dbl.w[1];
-#else
-        c.mid[0] = 0;
-        c.mid[1] = dbl.w[1];
-#endif
         c.lo = dbl.w[0];
+#else
+        c.lo = dbl.w[0];
+        c.mid[1] = dbl.w[1];
+        c.mid[0] = 0;
+        c.hi = 0;
+#endif
 #else
         c.lo = dbl.w[0];
         c.hi = dbl.w[1];
@@ -4958,7 +5110,7 @@ void func_00493BB0(ENode* expr, void* target, VOperand* out) {
 
 // A floating-point comparison as 0 or 1: the runtime routine with the float
 // library, else c.cond and a branch around li 1 / move 0.
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 // mwccps2 (b198 0x0049D5F0, b210): the soft-float call returns early, the condition kept in an int
 // (the PS2 b198 decompilation's fn_0049D5F0)
 void func_00491E40(short cond, ENode* left, ENode* right, VOperand* out) {
@@ -5297,8 +5449,13 @@ void func_00492050(ENode* expr, VOperand* out) {
             case EEQU:
             case ENOTEQU:
                 if (b.kind == 3) {
+#if PSP_BEFORE(201) // b192 subtracts the halves with sub (so addi), not subu
+                    t1 = b.imm.hi ? func_00479D70(MACRO_OP(0x95), &ahi, b.imm.hi) : ahi;
+                    t2 = b.imm.lo ? func_00479D70(MACRO_OP(0x95), &a, b.imm.lo) : a;
+#else
                     t1 = b.imm.hi ? func_00479D70(MACRO_OP(0x96), &ahi, b.imm.hi) : ahi;
                     t2 = b.imm.lo ? func_00479D70(MACRO_OP(0x96), &a, b.imm.lo) : a;
+#endif
                 } else {
                     bhi = func_004A7390(&b);
                     t1 = func_0047F740(PS2_OP(0xDD), &ahi, &bhi, 0);

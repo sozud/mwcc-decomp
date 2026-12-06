@@ -49,6 +49,17 @@ FLAGS = [
     *os.environ.get("MWCC_NATIVE_CFLAGS", "").split(),
 ]
 
+# MWCCPSP_BUILD picks the PSP compiler build (default 219). Another
+# (MWCCPSP_BUILD=210, tools/mwccpsp/b210) reads orig/PSP_3_0_1_b<N>/mwccpsp.exe,
+# compiles with -DMWCCPSP_BUILD=<N>, takes its generated tables from
+# src/native/psp/b<N>/ (tools/mwccpsp/b210/native_b210.py --gen) and builds
+# into build/PSP_3_0_1_b<N>/native/
+PSP_BUILD = int(os.environ.get("MWCCPSP_BUILD", "219"))
+PSP_DIR = "PSP_3_0_1" if PSP_BUILD == 219 else f"PSP_3_0_1_b{PSP_BUILD}"
+PSP_GEN_DIR = None if PSP_BUILD == 219 else f"src/native/psp/b{PSP_BUILD}"
+if PSP_BUILD != 219:
+    FLAGS.append(f"-DMWCCPSP_BUILD={PSP_BUILD}")
+
 
 # 3.0.1 indexes past some tables on purpose (RegClasses), and keeps pointers
 # in pack(2) structs (the original layout; x86-64 and arm64 load them
@@ -95,7 +106,7 @@ def exe_path():
     return (
         os.path.join(REPO, "orig", PS2_DIR, "mwccps2.exe")
         if PS2
-        else os.path.join(REPO, "orig", "PSP_3_0_1", "mwccpsp.exe")
+        else os.path.join(REPO, "orig", PSP_DIR, "mwccpsp.exe")
     )
 
 
@@ -108,7 +119,7 @@ def arch_flags(arch):
 
 
 def out_dir(arch, asan=False):
-    return os.path.join(REPO, "build", PS2_DIR if PS2 else "PSP_3_0_1", "native", arch + ("-asan" if asan else ""))
+    return os.path.join(REPO, "build", PS2_DIR if PS2 else PSP_DIR, "native", arch + ("-asan" if asan else ""))
 
 
 def all_units(only=None):
@@ -118,8 +129,13 @@ def all_units(only=None):
         todo.append(("src/host/ShiftJIS.c", {}))
     for f in sorted(os.listdir(os.path.join(TOP, "src", "native"))):
         rel = "src/native/" + f
-        if f.endswith(".c") and (not only or only in rel) and not (PS2 and f in GENERATED):
+        if f.endswith(".c") and (not only or only in rel) and not ((PS2 or PSP_GEN_DIR) and f in GENERATED):
             todo.append((rel, {}))
+    if PSP_GEN_DIR and not PS2:
+        for f in sorted(os.listdir(os.path.join(TOP, PSP_GEN_DIR))):
+            rel = PSP_GEN_DIR + "/" + f
+            if f.endswith(".c") and (not only or only in rel):
+                todo.append((rel, {}))
     if PS2:
         gen = GENERATED | {"compileroptions.c"}
         for f in sorted(os.listdir(os.path.join(TOP, "src", "native", "ps2"))):

@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 #define SWAP16(x) ((((x) & 0xff00) >> 8) | (((x) & 0xff) << 8))
 #define SWAP32(x) \
@@ -110,7 +113,11 @@ Boolean ResLoad;
 static MemRsrcMap* maplist;
 static ResRef* resForkList;
 static ResRef* resForkLast;
+#if OLD_IS(OLD_233)
+static Boolean UseResourceForkInfo = FALSE; // 2.3.3: named .data (0x4FE690), not .bss
+#else
 static Boolean UseResourceForkInfo;
+#endif
 
 static void ReadResourceFork(SInt16 ref, SInt8 permission, void* file_data, SInt32 file_size);
 static void WriteEmptyResourceFork(SInt16 ref);
@@ -821,7 +828,7 @@ static MemRefList* FindResourceTypeAndID(OSType theType, SInt16 theID) {
     return NULL;
 }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 void __stdcall OS_AddMacResourceForkRef(int ref, const OSSpec* spec) {
 #else
 void OS_AddMacResourceForkRef(int ref, const OSSpec* spec) {

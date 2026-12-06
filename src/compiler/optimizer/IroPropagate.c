@@ -59,8 +59,13 @@ static Boolean VarIsUsedInOtherFNodes(VarRecord* var, IRONode* node) {
             }
         }
     } else {
+#if !MWCC_OLD
+        IRONode* scan;
+        IROLinear* linear;
+#else
         IROLinear* linear;
         IRONode* scan;
+#endif
         for (scan = IRO_FirstNode; scan; scan = scan->nextnode) {
             if (scan != node) {
                 linear = scan->first;
@@ -108,7 +113,7 @@ static void GetExprKills(IROLinear* linear, Boolean isFirst) {
     }
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 inlines the bit test here and keeps this function out of line
 // (0x563DD0; b219 0x551820)
 inline static Boolean Bv_BitsInCommon_inl(const BitVector* a, const BitVector* b) {
@@ -127,10 +132,6 @@ inline static Boolean Bv_BitsInCommon_inl(const BitVector* a, const BitVector* b
     }
     return FALSE;
 }
-
-extern void func_0056A2E0(
-    IROLinear* linear, Boolean isEntry
-); // IroVars.c, the same as GetExprKills
 
 // b210 does not inline it into func_00551740
 __declspec(noinline) static void CheckUnorderedRegionForDefs(
@@ -199,7 +200,7 @@ static void CheckUnorderedRegionsForDefs(
 #if MWCCPSP
 // 0x551740: 3.0.1 also leaves a call's arguments out unless their order is
 // free (no #pragma opt_defineargorder and an argument order hook)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 void func_00551740(
     IROLinear* nd, IROLinear* excluded, BitVector* kills, BitVector* uses, Boolean* found
 ) {
@@ -241,7 +242,7 @@ void func_00551740(
 #endif
 #if MWCCPSP
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (348)
 #endif
@@ -273,20 +274,20 @@ static Boolean PropagationHasDefsInUnorderedRegions(IROLinear* use, IROLinear* v
 
     return found;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 int IRO_IsRegable(Object* obj) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     VarInfo* b69_dead;
 #endif
 #endif
     if (obj->datatype == DLOCAL && obj->u.var.info) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
         b69_dead = obj->u.var.info;
 #endif
 #endif
@@ -319,7 +320,7 @@ static Boolean IsPropagatable(IROLinear* linear) {
             !is_volatile_object(srcObj) &&
             IRO_TypesEqual(obj->type, linear->rtype)) {
             if (!Inline_IsObjectData(linear->u.diadic.right->u.monadic->u.node->data.objref)) {
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #if VERSION == VERSION_GC_2_0P2
                 if (obj->datatype == DLOCAL && obj->u.var.info && obj->u.var.info->noregister) {
                     return FALSE;
@@ -354,7 +355,7 @@ static Boolean IsIntGenKillCandidate(IROLinear* linear) {
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 static BOOL_INT IsPropagatableExpr(IROLinear* linear, IROList* list) {
 #else
 static Boolean IsPropagatableExpr(IROLinear* linear, IROList* list) {
@@ -401,7 +402,9 @@ static void ClearAvailibilityOnNode(IRONode* node, UInt32 bit) {
 
 #if MWCCPSP
 extern Boolean func_00555B30(ENode* expr); // IroLogicalSelection.c: an integer constant
+#if MWCC_OLD_LATE
 extern Boolean func_00555C60(IROLinear* nd); // IroUtil.c: an int or float constant
+#endif
 extern Boolean func_005575F0(Object* obj); // IroNonRegLoopAccesses.c: IRO_IsRegable
 extern VarRecord* IRO_FindAssigned301(IROLinear* linear, Boolean* isBitfield);
 extern Boolean func_00550F30(IROLinear* linear);
@@ -414,7 +417,7 @@ static Boolean func_00569690(IROLinear* linear) {
     Object* obj;
     Object* srcObj;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (linear->type == IROLinearOp2Arg &&
         linear->nodetype == EASS &&
 #else
@@ -422,19 +425,30 @@ static Boolean func_00569690(IROLinear* linear) {
         linear->nodetype == EASS &&
 #endif
         (obj = IRO_IsVariable(linear->u.diadic.left)) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         obj->type == linear->rtype &&
+#elif MWCC_PS2
+        IRO_TypesEqual2(obj->type, linear->rtype) &&
 #else
         (obj->type == linear->rtype || IRO_TypesEqual(obj->type, linear->rtype)) &&
 #endif
         !is_volatile_object(obj)) {
         if (linear->u.diadic.left->flags & IROLF_BitfieldIndirect) {
+#if MWCC_OLD_LATE
             return func_00555C60(linear->u.diadic.right) ? TRUE : FALSE;
         }
         if (func_00555C60(linear->u.diadic.right)) {
+#else
+            if (!IRO_IsConstant(linear->u.diadic.right)) {
+                return FALSE;
+            }
             return TRUE;
         }
-#if MWCC_CORE == MWCC_CORE_B52
+        if (IRO_IsConstant(linear->u.diadic.right)) {
+#endif
+            return TRUE;
+        }
+#if MWCC_OLD_LATE
         if ((srcObj = IRO_IsVariable(linear->u.diadic.right)) &&
             !is_volatile_object(srcObj) &&
 #else
@@ -577,7 +591,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
             if (IRO_IsVariable(linear) && !(linear->flags & IROLF_Assigned)) {
                 if ((var = IRO_FindVar(linear->u.monadic->u.node->data.objref, FALSE, TRUE))) {
                     for (ass2 = IRO_FirstAssign; ass2; ass2 = ass2->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         if (ass2->varIndex == var->index &&
                             Bv_IsBitSet(PROP_BIT(ass2->index), avail) &&
                             (func_00555C60(ass2->linear2) ||
@@ -585,11 +599,11 @@ Boolean IRO_CopyAndConstantPropagation(void) {
 #else
                         if (ass2->varIndex == var->index &&
                             Bv_IsBitSet(PROP_BIT(ass2->index), avail) &&
-                            (func_00555C60(ass2->linear2) ||
+                            (IRO_IsConstant(ass2->linear2) ||
                              node->loopdepth <= ass2->node->loopdepth) &&
 #endif
                             !func_00569790(linear, ass2->linear2) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             func_0055C810(
                                 linear->rtype, ass2->linear->rtype, ass2->varObj != NULL
                             )) {
@@ -603,7 +617,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
                                 *enode = *ass2->linear2->u.node;
                                 if (func_00555B30(enode)) {
                                     if (linear->flags & IROLF_BitfieldIndirect) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                         IRO_TruncateBitfieldValueToType(
                                             &enode->data.intval, linear->rtype, var->bitfieldType
                                         );
@@ -628,7 +642,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
                                     linear->flags |= IROLF_BitfieldIndirect;
                                 }
                             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             IRO_Dump(
                                 "Found propagation at %d from %d\n",
                                 linear->index,
@@ -645,7 +659,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
                         }
                     }
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             } else if (linear->type == IROLinearAsm &&
                        IRO_GetAsmEffectsHook &&
                        IRO_Hook5 &&
@@ -660,7 +674,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
 
                 IRO_GetAsmEffectsHook(linear->u.asm_stmt, &effects);
                 for (i = 0; i < effects.numoperands; i++) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (effects.operands[i].type == 0 &&
                         effects.operands[i].offset == 0 &&
 #else
@@ -670,7 +684,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
                         effects.operands[i].size == effects.operands[i].object->type->size &&
                         (var = IRO_FindVar(effects.operands[i].object, FALSE, TRUE))) {
                         for (ass2 = IRO_FirstAssign; ass2; ass2 = ass2->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             if (ass2->varIndex == var->index &&
                                 Bv_IsBitSet(PROP_BIT(ass2->index), avail) &&
 #else
@@ -687,7 +701,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
                                     CError_FATAL(1680);
                                 }
                                 ((void (*)(Statement*, Object*, ENode*))IRO_Hook5)(
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                     linear->u.asm_stmt, effects.operands[i].object, enode
                                 );
 #else
@@ -878,7 +892,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
                     for (ass2 = IRO_FirstAssign; ass2; ass2 = ass2->next) {
                         if (ass2->varIndex == var->index &&
                             Bv_IsBitSet(ass2->index, IRO_Avail) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                             // 2.3.3 (0x4C8671..0x4C8683): never into a deeper
                             // loop, constants included
                             node->loopdepth <= ass2->node->loopdepth &&
@@ -993,7 +1007,7 @@ Boolean IRO_CopyAndConstantPropagation(void) {
 #if MWCCPSP
 extern Boolean func_00555B30(ENode* expr); // IroLogicalSelection.c: an integer constant
 extern Boolean func_005575F0(Object* obj); // IroNonRegLoopAccesses.c: IRO_IsRegable
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void func_0056AB70(
     IROLinear* linear, Boolean alloc, Boolean stop, Boolean recurse
 ); // IroCSE.c
@@ -1006,7 +1020,7 @@ extern VarRecord* IRO_FindAssigned301(IROLinear* linear, Boolean* isBitfield);
 
 // 0x550F30: the linear may kill variables (3.0.1 IsIntGenKillCandidate)
 PROP_NOINLINE Boolean func_00550F30(IROLinear* linear) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return linear->type == IROLinearFunccall ||
         linear->type == IROLinearAsm ||
         ((linear->type == IROLinearOp1Arg || linear->type == IROLinearOp2Arg) &&
@@ -1021,7 +1035,7 @@ PROP_NOINLINE Boolean func_00550F30(IROLinear* linear) {
 
 // a scalar that #pragma opt_propagateequivalentscalartypes treats by size
 static inline Boolean IsEquivalentScalar(Type* type) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return (IS_TYPE_INT(type) && TYPE_INTEGRAL(type)->integral <= IT_LONGDOUBLE) ||
         IS_TYPE_ENUM(type) ||
         IS_TYPE_POINTER_ONLY(type) ||
@@ -1041,7 +1055,7 @@ PROP_NOINLINE Boolean func_0055C810(Type* a, Type* b, Boolean isVar) {
     if (IS_TYPE_POINTER_ONLY(a) && IS_TYPE_POINTER_ONLY(b)) {
         return TRUE;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (copts.opt_propagateequivalentscalartypes &&
         IsEquivalentScalar(a) &&
         IsEquivalentScalar(b)) {
@@ -1105,11 +1119,15 @@ Boolean func_00569790(IROLinear* use, IROLinear* value) {
     return found;
 }
 
+#if MWCC_ARM
+extern Boolean b137_func_0051BB60(IROLinear* nd); // IroSubable.c
+#endif
+
 // 3.0.1: an assignment of an expression to a register variable
 static inline Boolean IsPropagatableExpr301(IROLinear* nd) {
     Object* obj;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (nd->type == IROLinearOp2Arg &&
         nd->nodetype == EASS &&
         !(nd->flags & IROLF_Reffed) &&
@@ -1123,10 +1141,15 @@ static inline Boolean IsPropagatableExpr301(IROLinear* nd) {
         !is_volatile_object(obj) &&
 #endif
         !(nd->u.diadic.left->flags & IROLF_BitfieldIndirect)) {
+#if MWCC_ARM
+        if (b137_func_0051BB60(nd)) { // b137 (0x567FA5): nothing in the assignment may be unsubable
+            return FALSE;
+        }
+#endif
         if (!func_005575F0(obj)) {
             return FALSE;
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (nd->u.diadic.right->type == IROLinearOperand &&
             nd->u.diadic.right->u.node->type == ESTRINGCONST) {
 #else
@@ -1203,7 +1226,7 @@ void IRO_ExpressionPropagation(void) {
         Bv_AllocVector(&avail, IRO_NumAssign);
 
         for (linear = node->first; linear; linear = linear->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (IRO_IsVariable(linear) &&
                 !(linear->flags & IROLF_Assigned) &&
 #else
@@ -1212,7 +1235,7 @@ void IRO_ExpressionPropagation(void) {
 #endif
                 (var = IRO_FindVar(linear->u.monadic->u.node->data.objref, FALSE, TRUE))) {
                 for (ass = IRO_FirstAssign; ass; ass = ass->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (ass->varIndex == var->index &&
                         Bv_IsBitSet(PROP_BIT(ass->index), avail) &&
 #else
@@ -1220,7 +1243,7 @@ void IRO_ExpressionPropagation(void) {
                         Bv_IsBitSet(PROP_BIT(ass->index), avail) &&
 #endif
                         !func_00569790(linear, ass->linear2) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         func_0055C810(
                             linear->rtype, ass->linear->rtype, IRO_IsVariable(ass->linear2) != NULL
                         )) {
@@ -1234,7 +1257,7 @@ void IRO_ExpressionPropagation(void) {
                             *enode = *ass->linear2->u.node;
                             if (func_00555B30(enode)) {
                                 if (linear->flags & IROLF_BitfieldIndirect) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                     IRO_TruncateBitfieldValueToType(
                                         &enode->data.intval, linear->rtype, var->bitfieldType
                                     );
@@ -1267,7 +1290,7 @@ void IRO_ExpressionPropagation(void) {
                             IRO_InitList(&list);
                             IRO_DuplicateExpr(ass->linear->u.diadic.right, &list);
                             if (IS_TYPE_FLOAT(ass->linear->rtype) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 (!IRO_Hook16 ||
                                  ((Boolean (*)(IROLinear*))IRO_Hook16)(ass->linear))) {
 #else
@@ -1277,7 +1300,7 @@ void IRO_ExpressionPropagation(void) {
                                 IROLinear* cast = IRO_NewLinear(IROLinearOp1Arg);
                                 cast->index = ++IRO_NumLinear;
                                 cast->rtype = ass->linear->rtype;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 if (IS_TYPE_INT(cast->rtype) &&
                                     TYPE_INTEGRAL(cast->rtype)->integral == IT_BOOL) {
 #else
@@ -1295,7 +1318,7 @@ void IRO_ExpressionPropagation(void) {
                             IRO_LocateFather_Cut_And_Paste(linear, list.tail);
                             linear = list.tail;
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         IRO_Dump(
                             "Found expression propagation at %d from %d\n",
                             linear->index,
@@ -1317,7 +1340,7 @@ void IRO_ExpressionPropagation(void) {
                 Bv_Clear(IRO_VarKills);
                 IRO_GetKills(linear);
                 for (ass = IRO_FirstAssign; ass; ass = ass->next) {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
                     { // b145 tests every assignment's kills, available or not
 #else
                     if (Bv_IsBitSet(PROP_BIT(ass->index), avail)) {
@@ -1326,7 +1349,7 @@ void IRO_ExpressionPropagation(void) {
                             Bv_ClearBit(ass->index, avail);
                         }
                         if ((obj = IRO_IsVariable(ass->linear->u.diadic.right))) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             if ((var = IRO_FindVar(obj, FALSE, TRUE)) &&
                                 Bv_IsBitSet(PROP_BIT(var->index), IRO_VarKills)) {
 #else
@@ -1346,7 +1369,7 @@ void IRO_ExpressionPropagation(void) {
                     }
                 }
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
                 // b145 gathers every assignment's dependences, available or not
                 for (ass = IRO_FirstAssign; ass; ass = ass->next) {
                     IRO_Depends = ass->depends;

@@ -89,12 +89,16 @@ def literal(b):
 class Gen:
     # the PS2 build (tools/mwccps2/native_ps2.py) passes its exe, PS2
     # address -> name, tool records, output and a prefix for unnamed addresses
-    def __init__(self, exe=None, syms=None, roots=None, dst=None, prefix=""):
+    # (mwccarm's PrefDataPanel entries are 16 bytes: panel_stride=16; native_fields writes a
+    # pointer into parseopts as offsetof() its field, as the native layout differs)
+    def __init__(self, exe=None, syms=None, roots=None, dst=None, prefix="", panel_stride=12, native_fields=False):
         self.pe = PE(exe or os.path.join(REPO, "orig", "PSP_3_0_1", "mwccpsp.exe"))
         self.syms = syms if syms is not None else load_symbols()
         self.roots = roots or ROOTS
         self.dst = dst or os.path.join(TOP, "src", "native", "parser_tables.c")
         self.prefix = prefix
+        self.panel_stride = panel_stride
+        self.native_fields = native_fields
         self.panels = {}  # data address -> (name, size)
         self.refs = {}  # C identifier -> asm symbol
         self.decls = []  # forward declarations
@@ -134,6 +138,49 @@ class Gen:
 
     # structs our source defines whose fields options point at
     STRUCTS = {"parseopts": 0x400}
+    # ParseOptsType's fields at their 32-bit offsets (include/driver/ParserFace.h)
+    FIELDS = {
+        "parseopts": (
+            "ParseOptsType",
+            [
+                (0, "context"),
+                (4, "helpKey"),
+                (68, "helpFlags"),
+                (72, "ioCols"),
+                (74, "ioRows"),
+                (76, "args"),
+                (80, "toolVersion"),
+                (84, "numPlugins"),
+                (88, "plugins"),
+                (92, "numPanels"),
+                (96, "panelNames"),
+                (100, "cpu"),
+                (104, "os"),
+                (108, "lastoutputname"),
+                (364, "currentSegment"),
+                (368, "currentOverlayGroup"),
+                (372, "currentOverlay"),
+                (376, "possibleFiles"),
+                (380, "userSpecifiedFiles"),
+                (384, "unusedFiles"),
+                (388, "hadAnyOutput"),
+                (389, "hadErrors"),
+                (390, "showHelp"),
+                (391, "underIDE"),
+                (392, "alwaysUsePaths"),
+                (393, "noOptions"),
+                (394, "printedVersion"),
+                (395, "passingArgs"),
+                (396, "disToFile"),
+                (397, "ppToFile"),
+                (398, "initBefore"),
+                (399, "weakImport"),
+                (400, "mergeIntoOutput"),
+                (401, "success"),
+                (402, "ignoreUnknown"),
+            ],
+        )
+    }
 
     def symbol_at(self, va):
         """name and offset of the data at va"""
@@ -175,6 +222,11 @@ class Gen:
             return f"(void*){self.func(va)}"
         name, off = self.symbol_at(va)
         r = self.ref(name, "data")
+        if self.native_fields and name in self.FIELDS:
+            ctype, fields = self.FIELDS[name]
+            start, field = max(f for f in fields if f[0] <= off)
+            extra = f" + {off - start}" if off > start else ""
+            return f"(void*)({r} + offsetof({ctype}, {field}){extra})"
         return f"(void*)({r} + {off})" if off else f"(void*){r}"
 
     def func(self, va):
@@ -309,7 +361,7 @@ class Gen:
             self.seen.add(va)
             items = []
             for i in range(n):
-                e = va + 12 * i
+                e = va + self.panel_stride * i
                 pname, data, size = self.u32(e), self.u32(e + 4), self.u32(e + 8)
                 items.append(f"{{{self.cstr(pname)}, (void*){self.panels[data][0]}_panel, {size}}}")
             self.defs.append(f"static PrefDataPanel {name}[] = {{{', '.join(items)}}};")
@@ -320,7 +372,7 @@ class Gen:
         for _, va in self.roots:
             n, data = self.u32(va + 0x28), self.u32(va + 0x2C)
             for i in range(n):
-                e = data + 12 * i
+                e = data + self.panel_stride * i
                 d, size = self.u32(e + 4), self.u32(e + 8)
                 name = self.syms.get(d, f"{self.prefix}data_{d:08X}")
                 self.panels[d] = (name, size)
@@ -345,7 +397,7 @@ class Gen:
         ]
         out.append("// preference panels with their 3.0.1 defaults (0x5BD918's data)")
         for d, (name, size) in sorted(self.panels.items()):
-            b = self.pe.read(d, size)
+            b = self.read(d, size)  # (.bss panels: zeros)
             body = ", ".join(str(c) for c in b)
             out.append(
                 f'__attribute__((aligned(16))) unsigned char {name}_panel[{size}] __asm__(SYM("{name}")) = {{{body}}};'

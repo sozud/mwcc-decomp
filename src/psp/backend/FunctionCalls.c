@@ -1,6 +1,7 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CError.h"
 #include "compiler/CFunc.h"
 #include "compiler/CompilerTools.h"
@@ -13,6 +14,11 @@
 #include "compiler/Exceptions.h"
 
 #line 1 "FunctionCalls.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "FunctionCalls.c"
+#endif
 // mwccpsp 3.0.1 FunctionCalls.c (named by its assertions): passing
 // arguments and calling functions.
 
@@ -151,7 +157,7 @@ ArgInfo* func_004A8C00(ENode* skip, ENodeList* args, FuncArg* argtypes) {
                     fpr++;
                 }
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (type->type == TYPEINT ||
                    type->type == TYPEENUM ||
                    type->type == TYPEPOINTER ||
@@ -292,7 +298,7 @@ ArgInfo* func_004A9100(ENode* skip, ENodeList* args, FuncArg* argtypes) {
                     fpr++;
                 }
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (type->type == TYPEINT ||
                    type->type == TYPEENUM ||
                    type->type == TYPEPOINTER ||
@@ -324,7 +330,7 @@ ArgInfo* func_004A9100(ENode* skip, ENodeList* args, FuncArg* argtypes) {
                 tail->flags |= ArgInfoFlag_GPR;
                 tail->gpr = gpr;
                 gpr++;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x49DEC9 -> 0x49DED6): an aggregate in a register
                 // still takes an outgoing slot and marks stack arguments
                 data_00625EA7 = 1;
@@ -448,14 +454,13 @@ extern SInt32 data_0060E038[7][BE_MAX_CLASS_REGS]; // ... and their numbers
 extern UsedRegs3* data_006241D8; // registers the function uses
 extern Statement* data_00625070; // current_statement
 extern struct Alias* worst_case_func;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69 (0x4A3F39): a direct call's alias is the callee's own, make_alias(func, 0, 0)
 extern struct Alias* make_alias(Object* object, SInt32 offset, SInt32 size);
 #define CALL_ALIAS(func) make_alias((func), 0, 0)
 #endif
 extern Object* rt_MIPS16_prtglue16;
 extern Object* rt_MIPS16_prtglue32;
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern VOperand func_004949B0(Object* obj); // the object as an operand
 extern void func_004A72B0(VOperand* op, ENode* expr);
 extern void func_004A64C0(VOperand* op, Type* type, short copy);
@@ -574,7 +579,7 @@ void func_004A8310(Object* func, int reg, UInt32* masks) {
         MOP_SETOBJ(pc->args[0], func);
         pc->unk38 = 10;
         pc->relobj = func;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         pc->alias = CALL_ALIAS(func);
 #else
         pc->alias = worst_case_func;
@@ -588,7 +593,7 @@ void func_004A8310(Object* func, int reg, UInt32* masks) {
         MOP_SETOBJ(pc->args[0], func);
         pc->args[1] = func_004C3E70(0x1F, 0, 2);
         pc->unk38 = 4;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         pc->alias = CALL_ALIAS(func);
 #else
         pc->alias = worst_case_func;
@@ -606,7 +611,7 @@ void func_004A8310(Object* func, int reg, UInt32* masks) {
 
 extern SInt16 data_00625E4C; // store word
 extern void (*data_005D0140[])(ENode* expr, void* target, VOperand* out);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern MPCode* func_004808E0(
     SInt16 op, SInt16 reg, SInt16 base, Object* obj, SInt32 offset
 ); // store a GPR
@@ -625,7 +630,7 @@ extern void func_0052DE30(VOperand* dst, VOperand* src, SInt32 size, SInt32 alig
 extern SInt16 CMach_GetTypeAlign(Type* type); // alignment
 
 // Store an argument that is passed on the stack to its slot at $sp+offset.
-#if MWCCPS2 && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if MWCC_PS2
 // b210/b198 (0x4B4200): store an argument into its stack slot
 void func_004A8840(ArgInfo* info) {
     Type* type;
@@ -712,7 +717,7 @@ void func_004A8840(ArgInfo* info) {
     ENode* expr = info->expr;
     VOperand dst;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
     if (type->type == TYPEINT ||
         type->type == TYPEENUM ||
@@ -736,7 +741,7 @@ void func_004A8840(ArgInfo* info) {
 #endif
             if (copts.littleendian) {
                 func_004808E0(data_00625E4C, info->opnd.reg, 29, NULL, info->offset);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004808E0(
                     data_00625E4C, info->opnd.regHi, 29, NULL, info->offset + data_00624788
                 );
@@ -747,7 +752,7 @@ void func_004A8840(ArgInfo* info) {
 #endif
             } else {
                 func_004808E0(data_00625E4C, info->opnd.regHi, 29, NULL, info->offset);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004808E0(
                     data_00625E4C, info->opnd.reg, 29, NULL, info->offset + data_00624788
                 );
@@ -770,7 +775,7 @@ void func_004A8840(ArgInfo* info) {
         if (type->type == TYPEFLOAT && IS_SOFTFLOAT(type)) {
             if (IS_SINGLE(type) && !(info->flags & ArgInfoFlag_FloatStack)) {
 #if MWCCPS2 // b210: big-endian puts a single in the slot's second word
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004808E0(
                     MACRO_OP(0x77),
                     info->opnd.reg,
@@ -796,7 +801,7 @@ void func_004A8840(ArgInfo* info) {
 #endif
             } else if (copts.littleendian) {
                 func_004808E0(MACRO_OP(0x77), info->opnd.reg, 29, NULL, info->offset);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004808E0(
                     MACRO_OP(0x77), info->opnd.regHi, 29, NULL, info->offset + data_00624788
                 );
@@ -807,7 +812,7 @@ void func_004A8840(ArgInfo* info) {
 #endif
             } else {
                 func_004808E0(MACRO_OP(0x77), info->opnd.regHi, 29, NULL, info->offset);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004808E0(
                     MACRO_OP(0x77), info->opnd.reg, 29, NULL, info->offset + data_00624788
                 );
@@ -819,7 +824,7 @@ void func_004A8840(ArgInfo* info) {
             }
         } else if (IS_SINGLE(type) && !(info->flags & ArgInfoFlag_FloatStack)) {
 #if MWCCPS2
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             func_004807C0(
                 MACRO_OP(0x79),
                 info->opnd.reg,
@@ -840,7 +845,7 @@ void func_004A8840(ArgInfo* info) {
             func_004807C0(MACRO_OP(0x79), info->opnd.reg, 29, NULL, info->offset);
 #endif
         } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             func_004807C0(
                 (copts.mips_isa >= 2 && (copts.fp_library & 2)) ? MACRO_OP(0x70) : MACRO_OP(0x6C),
                 info->opnd.reg,
@@ -866,7 +871,7 @@ void func_004A8840(ArgInfo* info) {
         dst.offset = info->offset;
         if (!info->unk34) {
             if (ENODE_IS(info->expr, EINDIRECT)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 data_005D0140[info->expr->data.monadic->type](
                     info->expr->data.monadic, NULL, &info->opnd
                 );
@@ -890,8 +895,7 @@ extern SInt16 data_00625E74; // 16-byte register move
 extern SInt32 data_00625010; // word size - 1
 extern SInt32 data_0062504C; // log2 of the word size
 extern void func_00480B40(SInt16 op, SInt16 reg, SInt16 base, Object* obj, SInt32 offset); // load
-extern void func_00480230(SInt16 align, void* unk);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern VOperand func_0047FAA0(
     UInt16 op, int fpr, Boolean pair
 ); // the result registers after a call
@@ -934,7 +938,7 @@ static inline int is_aggregate(Type* type) {
 // call_function: pass the arguments, call, and give the result's registers.
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -4 // b145 asserts
-#if MWCC_CORE == MWCC_CORE_B233 && MWCCPSP_NATIVE
+#if OLD_IS(OLD_233) && MWCCPSP_NATIVE
 #include <stdio.h>
 #include <stdlib.h>
 // Classification aid (native only): 2.3.3's call_function (0x49E830) tests
@@ -1013,7 +1017,7 @@ static int b233_hascall(ENode* e, int site) {
     return v;
 }
 #define HASCALL(e, site) b233_hascall((e), (site))
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
 #define HASCALL(e, site) ((e)->hascall)
 #endif
 
@@ -1059,7 +1063,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
         }
     }
     if (copts.mips_long64) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         list =
             func_004A9100(thisexpr, expr->data.funccall.args, expr->data.funccall.functype->args);
 #else
@@ -1067,7 +1071,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
             func_004A9100(thisexpr, expr->data.funccall.args, expr->data.funccall.functype->args);
 #endif
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         list =
             func_004A8C00(thisexpr, expr->data.funccall.args, expr->data.funccall.functype->args);
 #else
@@ -1078,7 +1082,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
 
     // arguments that call functions first
     for (info = list; info; info = info->next) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (HASCALL(info->expr, 1)) {
 #else
         if (info->expr->hascall) {
@@ -1087,7 +1091,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
             info->unk34 = 1;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (HASCALL(funcref, 2)) {
 #else
     if (funcref->hascall) {
@@ -1096,7 +1100,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
         if (fop.kind) {
             func_004A64C0(&fop, TYPE(&void_ptr), 0);
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     } else if (thisexpr && HASCALL(thisexpr, 3)) {
 #else
     } else if (thisexpr && thisexpr->hascall) {
@@ -1134,7 +1138,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                 masks[0] |= BIT32(r);
             }
         } else if (kind == ArgInfoFlag_GPR &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                    (type->type == TYPECLASS ||
                     type->type == TYPESTRUCT ||
 #else
@@ -1142,7 +1146,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                     type->type == TYPESTRUCT ||
 #endif
                     (type->type == TYPEMEMBERPOINTER && type->size == 12))
-#if MWCC_CORE != MWCC_CORE_B011126
+#if !MWCC_OLD_011126_LINE
                    && info->opnd.kind != 0
 #endif
         ) {
@@ -1150,7 +1154,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
             if (info->opnd.kind == 2) {
                 info->opnd.kind = 4;
             }
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
             // 011126 (0x4A4C75): a struct in a register is an error, not the plain copy below
             if (info->opnd.kind == 0) {
                 CError_FATAL(1104);
@@ -1173,7 +1177,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                     op = MACRO_OP(0x50);
                 }
                 for (i = 0; i < words; i++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     func_00480B40(
                         op,
                         info->gpr + i,
@@ -1181,7 +1185,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                         (Object*)info->opnd.object,
                         data_00624788 * i + info->opnd.offset
                     );
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     func_00480230(CMach_GetTypeAlign(type), (void*)info->opnd.object);
 #endif
 #else
@@ -1205,7 +1209,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                 info->opnd.kind = 4;
             }
             switch (info->opnd.kind) {
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
                 case 0:
                 case 6:
                     // 011126 (0x4A4DEA): operand kind 6 copies with the quadword move,
@@ -1222,7 +1226,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                 case 0:
 #endif
 #if MWCCPS2 // b210: a long long is in one 64-bit register
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     emitpcode(
                         type->size > 8 ? data_00625E74 : data_00625E48, info->gpr, info->opnd.reg
                     );
@@ -1249,7 +1253,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                         }
                         masks[0] |= 3 << info->gpr;
                     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         emitpcode(
                             type->size > 8 ? data_00625E74 : data_00625E48,
                             info->gpr,
@@ -1280,7 +1284,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                 case 1:
                     t = info->expr->rtype;
                     if (IS_SINGLE(t)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         emitpcode(OPC(0xA5), info->gpr, info->opnd.reg);
 #else
                         emitpcode(0xA5, info->gpr, info->opnd.reg);
@@ -1289,28 +1293,28 @@ void func_004A7400(ENode* expr, VOperand* out) {
                         masks[0] |= BIT32(info->gpr);
                     } else {
                         if (copts.littleendian) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             emitpcode(OPC(0xA5), info->gpr, info->opnd.reg);
 #else
                             emitpcode(0xA5, info->gpr, info->opnd.reg);
 #endif
                             data_006246B4->last->args[1].flags |= 0x8000;
                             setpcodeflags(0x100);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             emitpcode(OPC(0xA5), info->gpr + 1, info->opnd.reg);
 #else
                             emitpcode(0xA5, info->gpr + 1, info->opnd.reg);
 #endif
                             data_006246B4->last->args[1].flags |= 0xC000;
                         } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             emitpcode(OPC(0xA5), info->gpr + 1, info->opnd.reg);
 #else
                             emitpcode(0xA5, info->gpr + 1, info->opnd.reg);
 #endif
                             data_006246B4->last->args[1].flags |= 0x8000;
                             setpcodeflags(0x100);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             emitpcode(OPC(0xA5), info->gpr, info->opnd.reg);
 #else
                             emitpcode(0xA5, info->gpr, info->opnd.reg);
@@ -1359,7 +1363,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
         } else if (!thisexpr) {
             func_004A8310(funcref->data.objref, 0, masks);
         } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (!HASCALL(thisexpr, 4)) {
 #else
             if (!thisexpr->hascall) {
@@ -1372,7 +1376,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
             func_004A8310(funcref->data.objref, fop.reg, masks);
         }
     } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (!HASCALL(funcref, 5)) {
 #else
         if (!funcref->hascall) {
@@ -1394,14 +1398,14 @@ void func_004A7400(ENode* expr, VOperand* out) {
             }
             *out = func_0047FAA0(IS_SINGLE(t) ? MACRO_OP(0x99) : MACRO_OP(0x9A), 1, 0);
         } else if ((UInt8)(rc - 2) <= 1) {
-#if MWCC_CORE == MWCC_CORE_B011126 // 011126 (0x4A5364): always the plain move
+#if MWCC_OLD_011126_LINE // 011126 (0x4A5364): always the plain move
             if (0) {
 #elif MWCCPS2 // b210 tests copts+0x41 (its function_align16 role)
             if (copts.mips_option41) {
 #else
         if (copts.function_align16) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 *out = func_0047FAA0(
                     rettype->size > 8 ? data_00625E74 : data_00625E48, 0, RESULT_PAIR(rettype)
                 );
@@ -1411,7 +1415,7 @@ void func_004A7400(ENode* expr, VOperand* out) {
                 );
 #endif
             } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 *out = func_0047FAA0(data_00625E48, 0, RESULT_PAIR(rettype));
 #else
                 *out = func_0047FAA0(data_00625E48, 0, RESULT_PAIR(rettype));

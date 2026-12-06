@@ -116,6 +116,9 @@ def main():
     # sorted by name; the headers {name, enabled} are only reached through them
     hbase, hend = at(0x5D33A8), at(0x5D3468)
     nh = (hend - hbase) // 8
+    if not 0 < hend - hbase <= 0x400:
+        # not adjacent (PS2 b95, built with CW 8.3): as many headers as the descriptors use
+        nh = 1 + max((u32(hend + 16 * i + 4) - hbase) // 8 for i in range(480) if u32(hend + 16 * i + 4))
     body.append(f"static struct {{ char* name; unsigned char enabled; }} iro_headers[{nh}] = {{")
     body += [f"    {{{cstr(u32(hbase + 8 * i))}, {pe.read(hbase + 8 * i + 4, 1)[0]}}}," for i in range(nh)]
     body.append("};")

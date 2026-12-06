@@ -7,6 +7,7 @@
 #include "compiler/CFunc.h"
 #include "compiler/CInline.h"
 #include "compiler/CInt64.h"
+#include "compiler/CMangler.h"
 #include "compiler/CompilerTools.h"
 #include "compiler/CParser.h"
 #include "compiler/CTemplateTools.h"
@@ -286,8 +287,12 @@ static TemplFuncInstance* CTempl_GetCreateFuncInstance(
         instobj->nspace = funcobj->nspace;
         instobj->sclass = funcobj->sclass;
         instobj->qual = funcobj->qual | Q_MANGLE_NAME;
+#if OLD_IS(OLD_233)
+        // 2.3.3 (0x4DB9EC): no instance link in the object; the template
+        // arguments are in its name instead ("f<i>")
+        instobj->name = CMangler_TemplateInstanceName(templ->name, inst->args);
+#else
         instobj->name = templ->name;
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3: no instance link in the object
         instobj->u.func.inst = inst;
 #endif
 
@@ -369,7 +374,7 @@ TemplFuncInstance* CTempl_DeduceFunc(
     return CTempl_CheckFuncInstance(object1, tfunc, args, object2);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
@@ -471,7 +476,7 @@ static Boolean CTempl_FuncIsAtLeastAsSpecialized(Object* func1, Object* func2) {
 
     return TRUE;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -530,13 +535,23 @@ Object* CTempl_PartialOrdering(Object* object, ObjectList* list, int argcount) {
     return object;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (19)
 #endif
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-14) // 2.3.3 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 125 // b137 asserts
+#endif
+#if ARM_BEFORE(136)
+#undef CError_ARMB_SHIFT
+#define CError_ARMB_SHIFT -5 // b131 asserts
 #endif
 int CTempl_GetTemplateArgumentExpressionIndex(TemplArg* arg) {
 #if MWCCPSP
@@ -552,11 +567,21 @@ int CTempl_GetTemplateArgumentExpressionIndex(TemplArg* arg) {
 
     return -1;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if ARM_BEFORE(136)
+#undef CError_ARMB_SHIFT
+#define CError_ARMB_SHIFT 0
+#endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -571,13 +596,17 @@ static Type* CTempl_GetSpecifiedType(
     return CTemplTool_DeduceTypeCopy(&deduce, type, resultQual);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 125 // b137 asserts
+#endif
 static Boolean CTempl_DeduceTemplateArgs(TemplArg* args1, TemplArg* args2, TemplArg* argArray) {
     int index;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TemplArg* b69_dead;
 #endif
 
@@ -659,14 +688,18 @@ static Boolean CTempl_DeduceTemplateArgs(TemplArg* args1, TemplArg* args2, Templ
         }
 
         args1 = args1->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = args2 = args2->next;
 #else
         args2 = args2->next;
 #endif
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -727,7 +760,7 @@ static Boolean CTempl_DeduceTemplateTypeBase(
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 static BOOL_INT CTempl_DeduceQualTemplate(
 #else
 static Boolean CTempl_DeduceQualTemplate(
@@ -784,7 +817,7 @@ static Boolean CTempl_DeduceQualTemplate(
     return FALSE;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -1030,15 +1063,19 @@ static Boolean CTempl_DeduceTypeTemplDep(
             return TRUE;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 146 // b137 asserts
 #endif
 static Boolean CTempl_DeduceFuncType(TypeFunc* tfunc1, TypeFunc* tfunc2, TemplArg* argArray) {
     FuncArg* arg1;
@@ -1047,7 +1084,7 @@ static Boolean CTempl_DeduceFuncType(TypeFunc* tfunc1, TypeFunc* tfunc2, TemplAr
     Type* type1;
     UInt32 qual2;
     UInt32 qual1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     FuncArg* b69_dead;
 #endif
 
@@ -1067,7 +1104,15 @@ static Boolean CTempl_DeduceFuncType(TypeFunc* tfunc1, TypeFunc* tfunc2, TemplAr
     arg2 = tfunc2->args;
 
     if (IS_TYPEFUNC_NONSTATIC_METHOD(tfunc1) && !IS_TYPEFUNC_METHOD(tfunc2)) {
+#undef CError_PSP_SHIFT
+#define CError_PSP_SHIFT 26 // b219 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 26 // b95 asserts
         CError_ASSERT(1047, arg1);
+#undef CError_PSP_SHIFT
+#define CError_PSP_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
         arg1 = arg1->next;
     }
 #if MWCCPSP
@@ -1105,15 +1150,19 @@ static Boolean CTempl_DeduceFuncType(TypeFunc* tfunc1, TypeFunc* tfunc2, TemplAr
         }
 
         arg1 = arg1->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = arg2 = arg2->next;
 #else
         arg2 = arg2->next;
 #endif
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (32)
 #endif
@@ -1198,11 +1247,11 @@ static Boolean CTempl_DeduceType1(
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1216,7 +1265,7 @@ static Boolean CTempl_DeduceType2(
                 if (type2->type != TYPEPOINTER) {
                     return FALSE;
                 }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (!CParser_IsSameOrMoreCVQualified(TPTR_QUAL(type1), TPTR_QUAL(type2))) {
 #else
                 if (!CParser_IsSameOrMoreCVQualified(TPTR_QUAL(type2), TPTR_QUAL(type1))) {
@@ -1231,7 +1280,7 @@ static Boolean CTempl_DeduceType2(
                 if (type2->type != TYPEMEMBERPOINTER) {
                     return FALSE;
                 }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (!CParser_IsSameOrMoreCVQualified(
                         TYPE_MEMBER_POINTER(type1)->qual, TYPE_MEMBER_POINTER(type2)->qual
                     )) {
@@ -1256,7 +1305,7 @@ static Boolean CTempl_DeduceType2(
                 continue;
 
             default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (!CParser_IsSameOrMoreCVQualified(qual1, qual2)) {
                     return FALSE;
                 }
@@ -1283,7 +1332,7 @@ static Boolean CTempl_DeduceType3(
                 if (type2->type != TYPEPOINTER) {
                     return FALSE;
                 }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (!CParser_IsSameOrMoreCVQualified(TPTR_QUAL(type1), TPTR_QUAL(type2))) {
 #else
                 if (!CParser_IsSameOrMoreCVQualified(TPTR_QUAL(type2), TPTR_QUAL(type1))) {
@@ -1299,7 +1348,7 @@ static Boolean CTempl_DeduceType3(
                 if (type2->type != TYPEMEMBERPOINTER) {
                     return FALSE;
                 }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (!CParser_IsSameOrMoreCVQualified(
                         TYPE_MEMBER_POINTER(type1)->qual, TYPE_MEMBER_POINTER(type2)->qual
                     )) {
@@ -1327,7 +1376,7 @@ static Boolean CTempl_DeduceType3(
                 if (!throughPointer) {
                     return FALSE;
                 }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (!CParser_IsSameOrMoreCVQualified(qual1, qual2)) {
                     return FALSE;
                 }
@@ -1433,9 +1482,13 @@ Boolean CTempl_DeduceType(
     return FALSE;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 165 // b137 asserts
 #endif
 static Boolean CTempl_TypeNeedsDeduction(Type* type) {
     FuncArg* arg;
@@ -1471,11 +1524,16 @@ static Boolean CTempl_TypeNeedsDeduction(Type* type) {
                         return TRUE;
 
                     case TEMPLDEP_BITFIELD:
+#if MWCCPSP
+                    case 6:
+                    case 7:
+                    case TEMPLDEP_TYPEOF:
+#endif
                     default:
 #if MWCCPSP
                         CError_FATAL(1479);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         CError_FATAL(906);
 #else
                         CError_FATAL(1359);
@@ -1501,10 +1559,20 @@ static Boolean CTempl_TypeNeedsDeduction(Type* type) {
                 }
                 return result;
 
+#if MWCCPSP
+            case TYPEARRAY:
+                type = TPTR_TARGET(type);
+                continue;
+
+            case TYPEPOINTER:
+                type = TPTR_TARGET(type);
+                continue;
+#else
             case TYPEPOINTER:
             case TYPEARRAY:
                 type = TPTR_TARGET(type);
                 continue;
+#endif
 
             case TYPEFUNC:
                 result = FALSE;
@@ -1523,7 +1591,7 @@ static Boolean CTempl_TypeNeedsDeduction(Type* type) {
 #if MWCCPSP
                 CError_FATAL(1514);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_FATAL(938);
 #else
                 CError_FATAL(1391);
@@ -1532,7 +1600,11 @@ static Boolean CTempl_TypeNeedsDeduction(Type* type) {
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1540,7 +1612,7 @@ static Boolean CTempl_TypeNeedsDeduction(Type* type) {
 static Boolean CTempl_MatchTemplFunc(
     Object* object, DeduceInfo* info, FuncArg* args, ENodeList* exprs, ArgMatch* best
 ) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     FuncArg* b69_dead;
 #endif
     ArgMatch match;
@@ -1657,7 +1729,7 @@ static Boolean CTempl_MatchTemplFunc(
                 }
             }
         } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (COPTS_T.old_argmatch &&
 #else
             if (copts.old_argmatch &&
@@ -1668,7 +1740,7 @@ static Boolean CTempl_MatchTemplFunc(
         }
 
         exprs = exprs->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = args = args->next;
 #else
         args = args->next;
@@ -1794,12 +1866,12 @@ static Boolean CExpr_DeduceFromObjList(FuncArg* arg, NameSpaceObjectList* list, 
     return FALSE;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
 Object* CTempl_DeduceFromFunctionCall(Object* funcobj, TemplArg* templargs, ENodeList* argexprs) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     FuncArg* b69_dead;
 #endif
     DeduceInfo info;
@@ -1870,7 +1942,7 @@ Object* CTempl_DeduceFromFunctionCall(Object* funcobj, TemplArg* templargs, ENod
             }
 
             argexprs = argexprs->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             b69_dead = arg = arg->next;
 #else
             arg = arg->next;
@@ -1894,12 +1966,12 @@ Object* CTempl_DeduceFromFunctionCall(Object* funcobj, TemplArg* templargs, ENod
         return NULL;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
@@ -1951,7 +2023,7 @@ Object* CTempl_DeduceFromConversion(Object* funcobj, Type* type, UInt32 qual) {
     return CTempl_GetCreateFuncInstance(funcobj, info.args, NULL)->object;
 #endif
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1969,13 +2041,17 @@ static int CTemplFunc_TemplateNestLevel(NameSpace* nspace) {
     return level;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (165)
 #endif
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 103 // b137 asserts
 #endif
 static Boolean CTemplFunc_SameFuncType(TypeFunc* a, TypeFunc* b) {
     FuncArg* arg1;
@@ -2021,22 +2097,30 @@ static Boolean CTemplFunc_SameFuncType(TypeFunc* a, TypeFunc* b) {
 
     return is_arglistsame(arg1, arg2);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (169)
 #endif
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 270 // b137 asserts
 #endif
 Object* CTempl_TemplateFunctionCheck(DeclInfo* di, NameSpaceObjectList* nsol) {
     TemplArg* arg;
@@ -2055,7 +2139,7 @@ Object* CTempl_TemplateFunctionCheck(DeclInfo* di, NameSpaceObjectList* nsol) {
                     break;
                 }
                 continue;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             case TPT_TEMPLATE:
                 continue;
 #undef CError_PS2_SHIFT
@@ -2063,7 +2147,7 @@ Object* CTempl_TemplateFunctionCheck(DeclInfo* di, NameSpaceObjectList* nsol) {
 #endif
             default:
                 CError_FATAL(1846);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -2129,11 +2213,15 @@ Object* CTempl_TemplateFunctionCheck(DeclInfo* di, NameSpaceObjectList* nsol) {
     di->requireTemplateClassMember = 0;
     return NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif

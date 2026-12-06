@@ -163,6 +163,9 @@ typedef struct CWExtensionMapping {
     CWDataType type;
     char extension[32];
     UInt32 flags;
+#if MWCC_ARM
+    char reservedARM[32]; // mwccarm's mappings are 0x48 bytes (Plugin_CL_MatchesFileType); zeros
+#endif
 } CWExtensionMapping;
 
 typedef struct CWExtMapList {
@@ -255,6 +258,11 @@ typedef struct CWFileInfo {
     CWFileSpec filespec;
     Boolean alreadyincluded;
     Boolean recordbrowseinfo;
+#if MWCC_ARM
+    // mwccarm b137: 0x12A bytes (the preprocessor clears that much)
+    SInt32 unk11A; // +0x11A: passed to the shell and back (CWFindAndLoadFile)
+    UInt8 reservedARM[12];
+#endif
 } CWFileInfo;
 
 typedef struct CWProjectSegmentInfo {
@@ -404,7 +412,6 @@ typedef struct CLPluginInfo {
     char* version;
     Boolean storeCommandLine;
 } CLPluginInfo;
-#pragma pack(pop)
 
 struct CWFamilyList;
 struct CWUnmangleInfo;
@@ -419,7 +426,7 @@ typedef struct BasePluginCallbacks {
     CWPLUGIN_ENTRY (*GetFamilyList)(const struct CWFamilyList** familyList);
     CWPLUGIN_ENTRY (*GetHelpInfo)(const CWHelpInfo** helpInfo);
     CWPLUGIN_ENTRY (*GetVersionInfo)(const VersionInfo** versionInfo);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     CWPLUGIN_ENTRY (*GetFileTypeMappings)(const OSFileTypeMappingList** mappingList);
 } BasePluginCallbacks;
 
@@ -438,6 +445,9 @@ typedef struct CompilerLinkerPluginCallbacks {
     );
 #else
     CWPLUGIN_ENTRY (*GetFileTypeMappings)(const OSFileTypeMappingList** mappingList);
+#if MWCC_ARM
+    void* reservedARM; // b137's record has a tenth entry (Plugin_New copies 0x28 bytes); NULL
+#endif
 } BasePluginCallbacks;
 
 typedef struct CompilerLinkerPluginCallbacks {
@@ -479,7 +489,9 @@ struct CWParserCallbacks {
     CW_CALLBACK_PTR (*cbParserAddOverlay1)(CWPluginContext, const char*, SInt32, SInt32*);
     CW_CALLBACK_PTR (*cbParserAddSegment)(CWPluginContext, const char*, short, SInt32*);
     CW_CALLBACK_PTR (*cbParserSetSegment)(CWPluginContext, SInt32, const char*, short);
+#if !MWCCPSP
     void* reserved;
+#endif
 };
 
 typedef struct ParserPluginCallbacks {
@@ -496,6 +508,7 @@ typedef struct CWIDEInfo {
     unsigned short buildVersion;
     unsigned short dropinAPIVersion;
 } CWIDEInfo;
+#pragma pack(pop)
 
 #ifdef __cplusplus
 }

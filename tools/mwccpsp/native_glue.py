@@ -22,6 +22,11 @@ ps2_address_map: moved PSP names, derived and hand-derived PS2 addresses;
 func_/data_XXXXXXXX names carry PSP addresses and move through the address
 map; b210_func_/b210_data_XXXXXXXX name a PS2 address directly), and data
 comes from orig/PS2_3_0_1/mwccps2.exe.
+
+Another PSP build (MWCCPSP_BUILD=210, build/PSP_3_0_1_b210/native/) works the
+same way: config/PSP_3_0_1b210/native gives its names' addresses and moves
+func_/data_XXXXXXXX (219 addresses) through its address map; psp210_func_/
+psp210_data_XXXXXXXX name a 210 address directly.
 """
 
 import argparse
@@ -42,9 +47,16 @@ import native  # noqa: E402
 ARCH, ASAN = "x86_64", False
 
 
+def mapped():
+    """the names' addresses come from a name map and an address map"""
+    return native.PS2 or native.PSP_BUILD != 219
+
+
 def load_addresses():
     if native.PS2:
         return load_addresses_ps2()
+    if mapped():
+        return load_addresses_psp()
     addr = {}
     for f in ("symbols.manual.txt", "symbols.txt"):
         for line in open(os.path.join(TOP, "config", "PSP_3_0_1", f)):
@@ -56,7 +68,8 @@ def load_addresses():
 
 AMAP = None
 HEX_NAME = re.compile(r"(?:data|func)_([0-9A-F]{8})$")
-B210_NAME = re.compile(r"b\d+_(?:data|func)_([0-9A-F]{8})$")  # b210_/b198_: a PS2 address
+# b210_/b198_: a PS2 address; psp210_: a PSP b210 address
+B210_NAME = re.compile(r"(?:b|psp)\d+_(?:data|func)_([0-9A-F]{8})$")
 
 
 def load_addresses_ps2():
@@ -68,9 +81,18 @@ def load_addresses_ps2():
     return {k: v for k, v in addr.items()}
 
 
+def load_addresses_psp():
+    global AMAP
+    sys.path.insert(0, os.path.join(REPO, "tools", "mwccps2"))
+    import ps2_map  # noqa: E402
+
+    addr, AMAP = ps2_map.ps2_address_map(os.path.join(TOP, "config", f"PSP_3_0_1b{native.PSP_BUILD}", "native"))
+    return addr
+
+
 def address_of(name, addr):
     """the original address of `name`, or None"""
-    if native.PS2:
+    if mapped():
         m = B210_NAME.match(name)
         if m:
             return int(m.group(1), 16)
@@ -193,7 +215,7 @@ def write_glue(out, pe, cats, addr, secs):
             # a compiler builtin in C: define the symbol in assembly
             lines.append(f'__asm__(".globl {PFX}{name}\\n{PFX}{name}: ud2");')
             continue
-        if native.PS2 and HEX_NAME.match(name) and name.startswith("func_"):
+        if mapped() and HEX_NAME.match(name) and name.startswith("func_"):
             # a PSP address with no PS2 twin in the address map
             lines.append(f'void {name}(void) {{ unimplemented("{name} (no PS2 address)"); }}')
             continue

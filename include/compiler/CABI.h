@@ -17,6 +17,11 @@ typedef enum CABIDestroyMode {
 extern short CABI_GetStructResultArgumentIndex(TypeFunc* tfunc);
 extern Type* CABI_GetSizeTType(void);
 extern Type* CABI_GetPtrDiffTType(void);
+#if MWCC_ARM // b137's padd (0x4CCD40) scales by a ptrdiff_t constant (long), 3.0.1's by an int
+#define CABI_PADD_SIZE_TYPE CABI_GetPtrDiffTType()
+#else
+#define CABI_PADD_SIZE_TYPE TYPE(&stsignedint)
+#endif
 extern SInt16 CABI_StructSizeAlignValue(Type* type, SInt32 size);
 extern void CABI_ReverseBitField(TypeBitfield* tbitfield);
 extern void CABI_AddVTable(TypeClass* tclass);

@@ -170,7 +170,7 @@ void func_0059CBF0(
 // 0x59CB00: the variables another statement reads cannot stay in temporaries
 void func_0059CB00(IROLinear* nd, BitVector* bv, IROLoopAccessList* list) {
     VarRecord* var;
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
     // mwccps2 (b198 0x5B4B30, b210): the bit test into locals (the PS2 b198
     // decompilation's)
     Boolean used;
@@ -186,7 +186,7 @@ void func_0059CB00(IROLinear* nd, BitVector* bv, IROLoopAccessList* list) {
         Bv_Copy(IRO_Depends, bv);
         if (!Bv_IsEmpty(bv)) {
             for (var = IRO_FirstVar; var; var = var->next) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
                 bit = var->index;
                 used = (bit >> 5) < bv->size && (bv->data[bit >> 5] & (1 << (bit & 31)));
                 if (used) {
@@ -262,6 +262,10 @@ void func_0059C960(IROLinear* nd, Boolean every, BitVector* bv, IROLoopAccessLis
     }
 }
 
+#if MWCC_ARM
+extern Boolean b137_func_0051BB60(IROLinear* nd); // IroSubable.c
+#endif
+
 // 0x59C770: the loop's accesses to objects not in registers (twice over)
 void func_0059C770(BitVector* nodes, IROLoopAccessList* list) {
     VarRecord* var;
@@ -282,7 +286,12 @@ void func_0059C770(BitVector* nodes, IROLoopAccessList* list) {
                     if (nd->type == IROLinearOp1Arg &&
                         nd->nodetype == EINDIRECT &&
                         (nd->u.monadic->flags & IROLF_LoopInvariant) &&
+#if MWCC_ARM
+                        !IRO_HasSideEffect(nd) &&
+                        !b137_func_0051BB60(nd)) { // b137 (0x596F02): and all of it subable
+#else
                         !IRO_HasSideEffect(nd)) {
+#endif
                         func_0059C960(nd, node->unk3F, bv, list);
                     } else {
                         func_0059CB00(nd, bv, list);

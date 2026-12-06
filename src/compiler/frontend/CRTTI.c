@@ -147,7 +147,9 @@ static void CRTTI_CreateSubClassList(
 
 static Object* CRTTI_CreateBaseListObject(TypeClass* tclass) {
     SInt32* work2;
+    short total;
     OLinkList* refs;
+    SInt32* work;
     Object* object;
     SInt32* buf;
     SInt32 size;
@@ -155,9 +157,7 @@ static Object* CRTTI_CreateBaseListObject(TypeClass* tclass) {
     short ambigCount;
     OLinkList* ref;
     RTTIBaseList* scan;
-    short total;
     RTTISubClassList* subclass;
-    SInt32* work;
     RTTIBaseList* baselist;
 
     baselist = CRTTI_CreateBaseList(tclass, tclass, NULL, 0, FALSE);
@@ -292,8 +292,8 @@ static Object* CRTTI_ConstructTypeInfoObject(Type* type, UInt32 qual) {
         object = CParser_NewCompilerDefDataObject();
         object->name = rttiname;
         object->type = CDecl_NewStructType(sizeof(data), 4);
-#if MWCCPSP
-        object->qual = Q_IMPLICIT_WEAK; // 3.0.1: a weak global, not a static
+#if MWCCPSP || MWCC_OLD_LATE
+        object->qual = Q_IMPLICIT_WEAK; // 3.0.1 (b52 0x4F4CA1): a weak global, not a static
         object->qual |= Q_CONST;
 #else
         object->qual = Q_CONST;
@@ -321,7 +321,7 @@ static Object* CRTTI_ConstructTypeInfoObject(Type* type, UInt32 qual) {
     return object;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-10)
 #endif
@@ -387,7 +387,7 @@ static void CRTTI_ConstructVTableHeader(
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -546,7 +546,7 @@ static void CRTTI_ConstCastCheck(Type* type1, UInt32 qual1, Type* type2, UInt32 
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-4)
 #endif
@@ -564,7 +564,7 @@ static ENode* CRTTI_ParseCast(DeclInfo* di) {
     CParser_GetDeclSpecs(di, FALSE);
     scandeclarator(di);
 
-    if (di->name) {
+    if (di->name != NULL) {
         CError_Error(ERR_ILLEGAL_TYPE_CAST);
     }
 
@@ -592,7 +592,7 @@ static ENode* CRTTI_ParseCast(DeclInfo* di) {
     tk = lex();
     return expr;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -634,7 +634,7 @@ static inline Boolean CRTTI_IsSameType(Type* a, Type* b) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (965)
 #endif
@@ -741,11 +741,15 @@ static ENode* CRTTI_UniversalCast(ENode* expr, Type* type, UInt32 qual, UInt8 mo
         }
 
         expr->rtype = type;
+#if MWCC_ARM
+        ENode_SetQuals(expr, qual);
+#else
         expr->flags = qual & ENODE_FLAG_QUALS;
+#endif
         return expr;
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (!COPTS_T.old_argmatch) {
 #else
     if (!copts.old_argmatch) {
@@ -755,7 +759,7 @@ static ENode* CRTTI_UniversalCast(ENode* expr, Type* type, UInt32 qual, UInt8 mo
 
     return do_typecast(expr, type, qual);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -873,11 +877,15 @@ ENode* CRTTI_Parse_dynamic_cast(void) {
     } else {
         expr->rtype = di.thetype;
     }
+#if MWCC_ARM
+    ENode_SetQuals(expr, di.qual);
+#else
     expr->flags = di.qual & ENODE_FLAG_QUALS;
+#endif
     return expr;
 }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 ENode* func_00543CD0(ENode* expr, Type* type, UInt32 qual);
 
 // 0x543CA0: static_cast<type>(expr)
@@ -894,6 +902,10 @@ ENode* func_00543CA0(void) {
 
 // 0x543CD0, the static_cast conversion. Not 3.0.1's code yet: 2.4.7's
 // CRTTI_Parse_static_cast after the parse, which the native build runs
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 810 // b137 asserts
+#endif
 ENode* func_00543CD0(ENode* expr, Type* type, UInt32 qual) {
     DeclInfo di;
 
@@ -919,7 +931,11 @@ ENode* CRTTI_Parse_static_cast(void) {
 
             expr = makemonadicnode(expr, EINDIRECT);
             expr->rtype = TPTR_TARGET(di.thetype);
+#if MWCC_ARM
+            ENode_SetQuals(expr, di.qual);
+#else
             expr->flags = di.qual & ENODE_FLAG_QUALS;
+#endif
             return expr;
         }
     } else {
@@ -936,6 +952,10 @@ ENode* CRTTI_Parse_static_cast(void) {
 
     return CRTTI_UniversalCast(expr, di.thetype, di.qual, 2);
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 ENode* CRTTI_Parse_reinterpret_cast(void) {
     ENode* expr;
@@ -986,7 +1006,11 @@ ENode* CRTTI_Parse_reinterpret_cast(void) {
                 case TYPEPOINTER:
                     expr = makemonadicnode(expr, ETYPCON);
                     expr->rtype = di.thetype;
+#if MWCC_ARM
+                    ENode_SetQuals(expr, di.qual);
+#else
                     expr->flags = di.qual & ENODE_FLAG_QUALS;
+#endif
                     break;
                 default:
                     CError_Error(ERR_ILLEGAL_TYPE_CAST);
@@ -997,13 +1021,21 @@ ENode* CRTTI_Parse_reinterpret_cast(void) {
                 if (IS_TYPE_FUNC(TYPE_MEMBER_POINTER(di.thetype)->ty1)) {
                     if (IS_TYPE_FUNC(TYPE_MEMBER_POINTER(expr->rtype)->ty1)) {
                         expr->rtype = di.thetype;
+#if MWCC_ARM
+                        ENode_SetQuals(expr, di.qual);
+#else
                         expr->flags = di.qual & ENODE_FLAG_QUALS;
+#endif
                         break;
                     }
                 } else {
                     if (!IS_TYPE_FUNC(TYPE_MEMBER_POINTER(expr->rtype)->ty1)) {
                         expr->rtype = di.thetype;
+#if MWCC_ARM
+                        ENode_SetQuals(expr, di.qual);
+#else
                         expr->flags = di.qual & ENODE_FLAG_QUALS;
+#endif
                         break;
                     }
                 }
@@ -1038,7 +1070,11 @@ ENode* CRTTI_Parse_const_cast(void) {
 
             if (ENODE_IS(expr, EINDIRECT)) {
                 expr->rtype = TPTR_TARGET(di.thetype);
+#if MWCC_ARM
+                ENode_SetQuals(expr, di.qual);
+#else
                 expr->flags = di.qual & ENODE_FLAG_QUALS;
+#endif
             } else {
                 CError_Error(ERR_NOT_LVALUE);
             }

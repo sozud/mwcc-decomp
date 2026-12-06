@@ -12,6 +12,12 @@ typedef struct BlockList301 {
     MPCodeBlock* block;
 } BlockList301;
 
+typedef struct BlockSet301 {
+    SInt32 count;
+    BlockList301* list;
+    UInt32* vec;
+} BlockSet301;
+
 enum {
     LOOP301_LOOP = 0, // a natural loop
     LOOP301_BLOCK = 1, // a block directly in a loop (or the function)
@@ -26,12 +32,8 @@ typedef struct Loop301 {
     struct Loop301* children; // +0x08
     struct Loop301* next; // +0x0C: next sibling
     MPCodeBlock* header; // +0x10: the loop header, or the block
-    SInt32 nblocks; // +0x14
-    BlockList301* blocks; // +0x18
-    UInt32* membervec; // +0x1C: by block number
-    SInt32 nexits; // +0x20
-    BlockList301* exits; // +0x24: member blocks with a successor outside
-    UInt32* exitvec; // +0x28
+    BlockSet301 blocks; // +0x14
+    BlockSet301 exits; // +0x20: member blocks with a successor outside
     UInt8 unk2C[0x24];
     MPCodeBlock* preheader; // +0x50
     SInt32 pressure[7]; // +0x54: most registers live at once, per class
@@ -46,7 +48,7 @@ typedef struct RegPressure301 {
 extern Loop301* data_006258BC; // the loop forest
 extern RegPressure301 data_00624E04[7];
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern Loop301* func_0054AB90(
     Boolean blocks
 ); // finds loops (with blocks: plus LOOP301_BLOCK leaves and a root)

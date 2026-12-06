@@ -888,6 +888,9 @@ void IRO_RangePropagateInFNodes(BitVector* nodes) {
                 case IROLinearOp1Arg:
                 case IROLinearOp2Arg:
                 case IROLinearOp3Arg:
+#if MWCC_ARM
+                case IROLinearInfo:
+#endif
                 case IROLinearScope:
                 case IROLinearFunccall:
                     FoldLinear(nd);

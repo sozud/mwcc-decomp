@@ -23,7 +23,7 @@ int GetFileCount(void) {
     return num;
 }
 
-void SetFileOutputName(SInt32 position, SInt16 which, char* outfilename) {
+void SetFileOutputName(SInt32 position, SInt16 which, const char* outfilename) {
     CWResult result;
     if (outfilename && outfilename[0]) {
         result =

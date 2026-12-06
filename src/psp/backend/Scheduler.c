@@ -11,17 +11,19 @@
 #include "compiler/CError.h"
 #include "compiler/CompilerTools.h"
 #include "psp/BE.h"
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 #include "compiler/objects.h"
 #include "compiler/types.h"
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#include "psp/Liveness.h"
+#include "compiler/Registers.h"
+#if MWCC_OLD || (MWCCPS2 && MWCCPSP_NATIVE)
 #include <stdio.h>
 #include <stdlib.h>
 #include "compiler/InlineAsmMIPS.h"
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD || (MWCCPS2 && MWCCPSP_NATIVE)
 #pragma pack(push, 2)
 typedef struct DumpAlias {
     void* next;
@@ -62,7 +64,7 @@ typedef struct DGSuccessor {
 typedef struct DGNodeList {
     struct DGNodeList* next;
     DGNode* node;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     void* obj; // +0x8: a memory instruction's object (2.3.3's MPCode +0x10)
 #endif
 } DGNodeList;
@@ -82,13 +84,11 @@ extern SInt32 data_00625A98[7]; // next virtual register of each class
 extern SInt32 data_00624744[7]; // first virtual register of the class (after the physical ones)
 extern UInt8 data_0060FEE8[7][BE_MAX_CLASS_REGS]; // physical register use (2: dedicated)
 extern MPCodeBlock* data_00624FD0; // pcbasicblocks
-extern SInt32 data_0062482C; // registers are still virtual
 extern SInt32 func_00462160(char rclass); // registers available in the class
-extern void func_004C34A0(void);
 extern void gather_alias_info(void);
 extern Boolean may_alias(MPCode* a, MPCode* b);
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (0x59D190..0x59D24E): MI between refcount and criticalpath, packed to 2
 // bytes (Pro 6 lays statics out with the packing in force at the end of the file)
 #else
@@ -108,14 +108,14 @@ static DGNodeList* side_effects;
 static DGNodeList* volatile_refs;
 static DGNode* defaultsuccessor;
 static UInt16 criticalpath;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static MachineInfo* MI;
 #else
 static SInt32* refcount[7]; // uses left of each register in the block
 static SInt32 avail[7]; // registers available per class
 #endif
 static SInt32 live[7]; // registers live per class
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static SInt32 avail[7]; // registers available per class
 static SInt32* refcount[7]; // uses left of each register in the block (b52 0x59D190: func_004B60F0)
 #endif
@@ -133,14 +133,14 @@ static int func_004B5F30(MPCode* instr);
 static void func_004B60F0(MPCode* instr);
 static void func_004B61E0(MPCodeBlock* block);
 static void scheduleblock(MPCodeBlock* block);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 static Object* b233_memobject(MPCode* instr);
 #endif
 
 void func_004B5210(void) {
     MPCodeBlock* block;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (getenv("MWCCPS2_SCHEDDUMP")) {
         fprintf(stderr, "SCHED\n");
     }
@@ -148,7 +148,7 @@ void func_004B5210(void) {
     gather_alias_info();
     func_004C34A0();
     for (block = data_00624FD0; block; block = block->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69 (0x4AE360) skips only blocks flagged 2 or 8
         if (block->pcodecount >= 2 && !(block->flags2E & 2) && !(block->flags2E & 8)) {
 #else
@@ -165,6 +165,17 @@ void func_004B5250(MachineInfo* mi) {
     MI = mi;
 }
 
+#if MWCCPS2 && MWCCPSP_NATIVE
+// MWCCPS2_SCHEDDUMP: each block's dependence graph and the order instructions are taken in
+static int sched_dump(void) {
+    static int on = -1;
+    if (on < 0) {
+        on = getenv("MWCCPS2_SCHEDDUMP") != NULL;
+    }
+    return on;
+}
+#endif
+
 static void scheduleblock(MPCodeBlock* block) {
     UInt16 counter;
     UInt16 i;
@@ -174,7 +185,7 @@ static void scheduleblock(MPCodeBlock* block) {
     MPCode* instr;
 
     MI->initialize();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
     {
         static int opdumped;
         if (!opdumped && getenv("MWCCPS2_OPDUMP")) {
@@ -216,7 +227,7 @@ static void scheduleblock(MPCodeBlock* block) {
         node->earliest = 0;
         node->latest = 0;
         node->predCount = 0;
-#if MWCCPSP_NATIVE && MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP_NATIVE && OLD_IS(OLD_233)
         if (getenv("MWCCPS2_SCHEDCMP")) {
             // as /work/b233tmp/me3/sched.gdb prints 2.3.3's (0x4A7C60)
             extern const UInt16 op233_of[];
@@ -247,11 +258,11 @@ static void scheduleblock(MPCodeBlock* block) {
     for (n = head; n; n = n->next) {
         n->latest = criticalpath - n->height;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY || (MWCCPS2 && MWCCPSP_NATIVE)
     if (getenv("MWCCPS2_SCHEDDUMP")) {
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY || (MWCCPS2 && MWCCPSP_NATIVE)
         // hybrid's at b69 0x4AE2A0)
         int cnt = 0;
         int k;
@@ -260,6 +271,13 @@ static void scheduleblock(MPCodeBlock* block) {
             cnt++;
         }
         fprintf(stderr, "BLOCK %d\n", cnt);
+#if MWCCPS2 && MWCCPSP_NATIVE
+        fprintf(stderr, " pressure%d", (int)coloring);
+        for (k = 0; k < 7; k++) {
+            fprintf(stderr, " c%d:%d/%d", k, (int)live[k], (int)avail[k]);
+        }
+        fprintf(stderr, "\n");
+#endif
         for (n = head, k = 0; n; n = n->next, k++) {
             fprintf(
                 stderr,
@@ -291,7 +309,7 @@ static void scheduleblock(MPCodeBlock* block) {
             }
             if (n->instr->flags & 0x60006) {
                 DumpAlias* al = (DumpAlias*)n->instr->alias;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 if (n->instr->argcount > 1) {
                     Object* o =
                         n->instr->args[1].kind == 4 ? (Object*)MOP_OBJ(n->instr->args[1]) : NULL;
@@ -304,7 +322,7 @@ static void scheduleblock(MPCodeBlock* block) {
                 }
 #endif
                 if (al) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     Object* ao = (Object*)al->object;
                     fprintf(stderr, " ao:%s", ao && ao->name ? ao->name->name : "-");
 #endif
@@ -342,6 +360,20 @@ static void scheduleblock(MPCodeBlock* block) {
                 break;
             }
             node = selectinstruction(head, counter);
+#if MWCCPS2 && MWCCPSP_NATIVE
+            if (node && sched_dump()) {
+                fprintf(
+                    stderr,
+                    "AP %x %x %x\n",
+                    node->instr->op,
+                    node->instr->argcount > 0 ? node->instr->args[0].reg : 0,
+                    node->instr->argcount > 1 ? node->instr->args[1].reg : 0
+                );
+                for (n = head; n; n = n->next) {
+                    fprintf(stderr, "  prio op%03x %d\n", n->instr->op, func_004B5F30(n->instr));
+                }
+            }
+#endif
             if (!node) {
                 break;
             }
@@ -383,13 +415,25 @@ static inline Boolean overpressure(void) {
     return FALSE;
 }
 
+static inline int uncovers(DGNode* node) {
+    DGSuccessor* succ;
+    int count;
+
+    count = 0;
+    for (succ = node->successors; succ; succ = succ->next) {
+        if (succ->node->predCount == 1) {
+            count++;
+        }
+    }
+    return count;
+}
+
 static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
     DGNode* node;
     DGNode* candidate;
     int nodeUncovers;
     int candidateUncovers;
     int best;
-    DGSuccessor* succ;
 
     node = nodes;
     while (node) {
@@ -403,11 +447,11 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
         return NULL;
     }
 
-    if (data_0062482C && overpressure()) {
+    if (coloring && overpressure()) {
         // the instruction that frees the most registers
         best = func_004B5F30(node->instr);
         for (candidate = node->next; candidate; candidate = candidate->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (candidate->predCount == 0 &&
                 candidate->earliest <= counter &&
                 MI->can_issue(candidate->instr) &&
@@ -425,7 +469,7 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
     }
 
     for (candidate = node->next; candidate; candidate = candidate->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (candidate->predCount == 0 &&
             candidate->earliest <= counter &&
             MI->can_issue(candidate->instr) &&
@@ -440,18 +484,8 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
                 continue;
             }
 
-            candidateUncovers = 0;
-            for (succ = candidate->successors; succ; succ = succ->next) {
-                if (succ->node->predCount == 1) {
-                    candidateUncovers++;
-                }
-            }
-            nodeUncovers = 0;
-            for (succ = node->successors; succ; succ = succ->next) {
-                if (succ->node->predCount == 1) {
-                    nodeUncovers++;
-                }
-            }
+            candidateUncovers = uncovers(candidate);
+            nodeUncovers = uncovers(node);
             if (nodeUncovers > candidateUncovers) {
                 continue;
             }
@@ -468,7 +502,7 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
                 continue;
             }
 
-            if (data_0062482C) {
+            if (coloring) {
                 if (node->kind < candidate->kind) {
                     continue;
                 }
@@ -485,14 +519,14 @@ static DGNode* selectinstruction(DGNode* nodes, UInt16 counter) {
 static inline void addtolist(DGNodeList** list, DGNode* node) {
     DGNodeList* entry = oalloc(sizeof(DGNodeList));
     entry->node = node;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     entry->obj = NULL;
 #endif
     entry->next = *list;
     *list = entry;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3's memory dependences (0x4A7F30, 0x4A8020): no alias analysis, only
 // the instruction's object. Two plain accesses conflict when they name the
 // same object (or neither names one); an access through a pointer (flag
@@ -630,7 +664,7 @@ static inline void serializelist(DGNode* node, DGNodeList* list) {
 }
 
 static void serialize_store(DGNode* node);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void serializeregister(
     int special, DGNode* node, DGNodeList** defs, DGNodeList** uses, int isWrite
 );
@@ -648,7 +682,7 @@ static void findsuccessors(DGNode* node) {
     DGNode* n;
 
     instr = node->instr;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x4A8100): one pass over the operands, uses and definitions alike
     for (i = 0, op = instr->args; i < instr->argcount; i++, op++) {
         switch (op->kind) {
@@ -689,7 +723,7 @@ static void findsuccessors(DGNode* node) {
                 case 0:
                     if (op->flags & 2) {
                         serializeregister(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             0,
                             node,
                             &register_defs[op->rclass][op->reg],
@@ -705,7 +739,7 @@ static void findsuccessors(DGNode* node) {
                     }
                     break;
                 case 1:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     serializeregister(
                         1, node, &special_defs[op->reg], &special_uses[op->reg], op->flags & 2
                     );
@@ -731,7 +765,7 @@ static void findsuccessors(DGNode* node) {
                 case 0:
                     if (op->flags & 1) {
                         serializeregister(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             0,
                             node,
                             &register_defs[op->rclass][op->reg],
@@ -747,7 +781,7 @@ static void findsuccessors(DGNode* node) {
                     }
                     break;
                 case 1:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     serializeregister(
                         1, node, &special_defs[op->reg], &special_uses[op->reg], op->flags & 2
                     );
@@ -779,7 +813,7 @@ static void findsuccessors(DGNode* node) {
         } else if (instr->flags & 0x40004) {
             serialize_store(node);
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     }
 #endif
 
@@ -835,7 +869,7 @@ static void serialize_store(DGNode* node) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void serializeregister(
     int special, DGNode* node, DGNodeList** defs, DGNodeList** uses, int isWrite
 ) {
@@ -857,7 +891,7 @@ static void serializeregister(
                 addsuccessor(node, list->node, special || !MI->renames_registers);
             }
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x4A7E50): the definition joins the list, which (like the
         // uses) is never cut back
         addtolist(defs, node);
@@ -962,12 +996,12 @@ static UInt16 func_004B5EA0(MPCode* instr) {
 // (lower is better)
 static int func_004B5F30(MPCode* instr) {
     MOperand* op;
-    int n;
+    UInt32 n;
     int count;
     int prio;
     SInt32 d;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x4A7880): one point per register freed or made live, no
     // register-pressure weighting
     prio = 0;
@@ -1008,7 +1042,7 @@ static int func_004B5F30(MPCode* instr) {
     }
     count = instr->argcount;
     for (op = instr->args, n = count; n--; op++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (op->kind == 0 &&
             (op->flags & 1) &&
             !DEDICATED(op->rclass, op->reg) &&
@@ -1021,14 +1055,12 @@ static int func_004B5F30(MPCode* instr) {
 #endif
             d = live[op->rclass] - avail[op->rclass];
             prio--;
-            if (d <= 1) {
-                d = 1;
-            }
+            d = (d <= 1) ? 1 : d;
             prio -= d;
         }
     }
     for (op = instr->args, n = count; n--; op++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (op->kind == 0 &&
             (op->flags & 2) &&
             !DEDICATED(op->rclass, op->reg) &&
@@ -1041,9 +1073,7 @@ static int func_004B5F30(MPCode* instr) {
 #endif
             !(op->flags & 1)) {
             d = live[op->rclass] - avail[op->rclass];
-            if (d <= 1) {
-                d = 1;
-            }
+            d = (d <= 1) ? 1 : d;
             prio += d;
         }
     }
@@ -1061,7 +1091,7 @@ static void func_004B60F0(MPCode* instr) {
     int n;
 
     for (op = instr->args, n = instr->argcount; n--; op++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (op->kind == 0 &&
             (op->flags & 1) &&
             !DEDICATED(op->rclass, op->reg) &&
@@ -1075,12 +1105,12 @@ static void func_004B60F0(MPCode* instr) {
         }
     }
     for (op = instr->args, n = instr->argcount; n--; op++) {
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4A7770) counts a use-and-def operand too
+#if OLD_IS(OLD_233) // 2.3.3 (0x4A7770) counts a use-and-def operand too
         if (op->kind == 0 &&
             (op->flags & 2) &&
             !DEDICATED(op->rclass, op->reg) &&
             refcount[op->rclass][op->reg]) {
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
         if (op->kind == 0 &&
             (op->flags & 2) &&
             !DEDICATED(op->rclass, op->reg) &&
@@ -1091,7 +1121,7 @@ static void func_004B60F0(MPCode* instr) {
             !DEDICATED(op->rclass, op->reg) &&
             refcount[op->rclass][op->reg] &&
 #endif
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             !(op->flags & 1)) {
 #endif
                 live[op->rclass]++;
@@ -1102,7 +1132,7 @@ static void func_004B60F0(MPCode* instr) {
     // the pressure at the block's start, and how often each register is used
     static void func_004B61E0(MPCodeBlock * block) {
         RegClass301 rclass;
-        int i;
+        SInt32 i;
         MPCode* pc;
         MOperand* op;
         int n;
@@ -1111,7 +1141,7 @@ static void func_004B60F0(MPCode* instr) {
             avail[rclass] = func_00462160(rclass);
             live[rclass] = 0;
             for (i = 0; i < data_00625A98[rclass]; i++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (BITSET(data_0062541C[rclass].blocks[block->number].livein, i) &&
                     !DEDICATED(rclass, i)) {
 #else
@@ -1125,7 +1155,7 @@ static void func_004B60F0(MPCode* instr) {
         for (rclass = 0; rclass < 7; rclass++) {
             refcount[rclass] = oalloc(sizeof(SInt32) * data_00625A98[rclass]);
             for (i = 0; i < data_00625A98[rclass]; i++) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 refcount[rclass][i] =
                     BITSET(data_0062541C[rclass].blocks[block->number].liveout, i) ? 1 : 0;
 #else
@@ -1142,7 +1172,7 @@ static void func_004B60F0(MPCode* instr) {
             }
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 
 #pragma pack(2) // see the statics above
 #endif

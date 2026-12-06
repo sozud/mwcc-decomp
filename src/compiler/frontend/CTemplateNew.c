@@ -60,7 +60,7 @@ static short CTempl_MemberParseLex(void) {
 }
 
 static void CTempl_MemberParseTemplArgList(void) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
 #endif
     struct {
@@ -71,7 +71,7 @@ static void CTempl_MemberParseTemplArgList(void) {
 
     stack[0].ch = '>';
     stack[0].flag = TRUE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = pos = 0;
 #else
     pos = 0;
@@ -353,7 +353,8 @@ static ENode* CTempl_ParseTemplArgExpr(Type* type, UInt32 qual) {
         expr = conv_assignment_expression();
     }
     disallowgreaterthan = FALSE;
-    return CInline_CopyExpression(CTempl_CheckTemplArgExpr301(expr, type, qual), CopyModeGlobal);
+    expr = CTempl_CheckTemplArgExpr301(expr, type, qual);
+    return CInline_CopyExpression(expr, CopyModeGlobal);
 }
 #else
 static ENode* CTempl_ParseTemplArgExpr(Type* type, UInt32 qual) {
@@ -361,7 +362,7 @@ static ENode* CTempl_ParseTemplArgExpr(Type* type, UInt32 qual) {
     ENode* copy;
 
     disallowgreaterthan = TRUE;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (!COPTS_T.old_argmatch) {
 #else
     if (!copts.old_argmatch) {
@@ -387,7 +388,7 @@ static ENode* CTempl_ParseTemplArgExpr(Type* type, UInt32 qual) {
     }
 
     if (!IS_TYPE_TEMPLDEPEXPR(expr->rtype)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (!COPTS_T.old_argmatch) {
 #else
         if (!copts.old_argmatch) {
@@ -597,7 +598,7 @@ defaultProc:
             break;
     }
 
-    if (param->name) {
+    if (param->name != NULL) {
         CTemplTool_InsertTemplateParameter(nspace, param);
     }
 
@@ -605,7 +606,7 @@ defaultProc:
 }
 
 static TemplParam* CTempl_ParseParamList(NameSpace* nspace, UInt8 nindex) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TemplParam** b69_dead;
 #endif
     TemplParam* params;
@@ -616,7 +617,7 @@ static TemplParam* CTempl_ParseParamList(NameSpace* nspace, UInt8 nindex) {
 
     params = NULL;
     index = 0;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = ptr = &params;
 #else
     ptr = &params;
@@ -654,8 +655,12 @@ static TemplParam* CTempl_ParseParamList(NameSpace* nspace, UInt8 nindex) {
     return params;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 186 // b137 asserts
+#endif
 TemplArg* CTempl_ParseUncheckTemplArgs(TemplParam* params, Boolean is_global) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     UInt16 b69_dead;
 #endif
     TemplArg* args;
@@ -672,7 +677,7 @@ TemplArg* CTempl_ParseUncheckTemplArgs(TemplParam* params, Boolean is_global) {
     }
 
     args = NULL;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = index = 0;
 #else
     index = 0;
@@ -691,7 +696,11 @@ TemplArg* CTempl_ParseUncheckTemplArgs(TemplParam* params, Boolean is_global) {
                 last->next = lalloc(sizeof(TemplArg));
                 last = last->next;
             } else {
+#if MWCCPSP
+                last = lalloc(sizeof(TemplArg));
+#else
                 last = galloc(sizeof(TemplArg));
+#endif
                 args = last;
             }
         }
@@ -717,6 +726,9 @@ TemplArg* CTempl_ParseUncheckTemplArgs(TemplParam* params, Boolean is_global) {
                 }
             } else {
                 last->data.paramdecl.expr = CTempl_ParseTemplArgExpr(NULL, 0);
+#if MWCCPSP
+                last->data.paramdecl.is_ref = FALSE;
+#endif
                 last->pid.type = TPT_NONTYPE;
             }
         } else {
@@ -728,6 +740,9 @@ TemplArg* CTempl_ParseUncheckTemplArgs(TemplParam* params, Boolean is_global) {
                     break;
                 case TPT_NONTYPE:
                     last->data.paramdecl.expr = CTempl_ParseTemplArgExpr(NULL, 0);
+#if MWCCPSP
+                    last->data.paramdecl.is_ref = FALSE;
+#endif
                     break;
                 case TPT_TEMPLATE:
                     if (!(last->data.ttargtype = CTempl_ParseTemplArgTempl(params))) {
@@ -754,13 +769,17 @@ TemplArg* CTempl_ParseUncheckTemplArgs(TemplParam* params, Boolean is_global) {
         }
 
         tk = lex();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = (index++);
 #else
         index++;
 #endif
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static TemplArg* CTempl_ParseTemplArgs(TemplClass** resultTempl, TemplArg** resultArgs) {
     TemplParam* param;
@@ -935,7 +954,7 @@ Type* CTempl_ParseTemplTemplParam(TypeTemplDep* type) {
     Type* newType;
 
     tk = lex();
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((args = CTempl_ParseUncheckTemplArgs(NULL, TRUE)) != NULL) {
         newType = TYPE(CDecl_NewTemplDepType(TEMPLDEP_QUALTEMPL));
         TYPE_TEMPLATE(newType)->u.qualtempl.type = type;
@@ -1021,7 +1040,7 @@ Type* CTempl_ClassGetType(TemplClass* templ) {
 // always inlined; b210 has no out-of-line copy
 inline
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     static void CTempl_SetupClassParamNameSpace(
         TemplateScopeState* templateScope, TypeClass* tclass
     ) {
@@ -1031,9 +1050,13 @@ static void CTempl_SetupClassParamNameSpace(TemplateScopeState* templateScope, T
     cscope_current = tclass->nspace;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (100)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 226 // b137 asserts
 #endif
 Boolean CTempl_IsQualifiedMember(DeclInfo* di, Type* type, NameSpace** resultnspace) {
     TemplClass* templ;
@@ -1042,8 +1065,7 @@ Boolean CTempl_IsQualifiedMember(DeclInfo* di, Type* type, NameSpace** resultnsp
         (templ =
              TEMPL_CLASS(CTemplTool_GetSelfRefTemplate(TYPE(TYPE_TEMPLATE(type)->u.qual.type))))) {
         *resultnspace = templ->theclass.nspace;
-#if MWCC_CORE != \
-    MWCC_CORE_B233 // 2.3.3's DeclInfo has no templateScope (unverified which pointer it lacks)
+#if !OLD_IS(OLD_233) // 2.3.3's DeclInfo has no templateScope (unverified which pointer it lacks)
 #if MWCCPSP
         CError_ASSERT(1048, di->templateScope && (*resultnspace)->theclass);
 #else
@@ -1058,7 +1080,11 @@ Boolean CTempl_IsQualifiedMember(DeclInfo* di, Type* type, NameSpace** resultnsp
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1114,7 +1140,7 @@ static void CTempl_ParseMember(
         CPrep_BrowserFilePosition(&file, &offset);
         gForceSourceLoc = saveForceLoc;
 
-        if (file && file->recordbrowseinfo && *startOffset >= 0 && offset > *startOffset) {
+        if (file && CPREP_RECORDSBROWSEINFO(file) && *startOffset >= 0 && offset > *startOffset) {
             CBrowse_NewFunction(object, file, file, *startOffset, offset + 1);
         }
     } else {
@@ -1173,6 +1199,10 @@ static void CTempl_ParseMember(
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -18 // b137 asserts
+#endif
 static TemplateFunction* CTempl_DeclareTemplateFunction(
     DeclInfo* di, TemplParam* params, TypeClass* tclass, AccessType access, Boolean isStatic
 ) {
@@ -1196,7 +1226,13 @@ static TemplateFunction* CTempl_DeclareTemplateFunction(
 
     templ->params = params;
     templ->name = di->name;
+#if MWCC_ARM
+    templ->deftoken.tokenfile = symdecltoken.tokenfile;
+    templ->deftoken.tokenoffset = symdecltoken.tokenoffset;
+    templ->deftoken.tokenline = symdecltoken.tokenline;
+#else
     templ->deftoken = symdecltoken;
+#endif
 
     object = CParser_NewFunctionObject(NULL);
     object->access = access;
@@ -1205,10 +1241,14 @@ static TemplateFunction* CTempl_DeclareTemplateFunction(
     object->type = di->thetype;
     object->qual = di->qual | Q_MANGLE_NAME;
     object->sclass = di->storageclass;
+#if MWCC_OLD_LATE
+    object->flags = di->exportflags; // 0x47D4AE
+#endif
     TYPE_FUNC(object->type)->flags |= FUNC_IS_TEMPL;
     object->u.func.u.templ = templ;
 
-#if !MWCCPSP // 3.0.1: an inline template has weak external linkage
+// 3.0.1 and b52: an inline template has weak external linkage
+#if MWCC_OLD_EARLY
     if (di->qual & Q_INLINE) {
         object->sclass = TK_STATIC;
     }
@@ -1219,6 +1259,10 @@ static TemplateFunction* CTempl_DeclareTemplateFunction(
 
     return templ;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static void CTempl_ParseTemplateFunction(
     TemplateFunction* templ, TypeClass* tclass, SInt32* startOffset
@@ -1259,7 +1303,7 @@ static void CTempl_ParseTemplateFunction(
             templ->srcfile = file;
             templ->startoffset = *startOffset;
             templ->endoffset = offset + 1;
-            if (cparamblkptr->browseoptions.recordTemplates && file->recordbrowseinfo) {
+            if (cparamblkptr->browseoptions.recordTemplates && CPREP_RECORDSBROWSEINFO(file)) {
                 CBrowse_NewTemplateFunc(templ);
             }
         }
@@ -1289,9 +1333,13 @@ static HashNameNode* CTempl_FindConversionFuncName(TypeClass* tclass, Type* type
     return object->name;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (225)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 755 // b137 asserts
 #endif
 static void CTempl_ParseConversionFunctionTemplate(
     DeclInfo* di,
@@ -1323,7 +1371,11 @@ static void CTempl_ParseConversionFunctionTemplate(
     templfunc = CTempl_DeclareTemplateFunction(di, params, tclass, access, FALSE);
     CTempl_ParseTemplateFunction(templfunc, tclass, startOffset);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1453,7 +1505,7 @@ static void CTempl_ParseFunctionOrMemberTemplate(
     CError_QualifierCheck(
         di.qual &
         ~(Q_CONST | Q_VOLATILE | Q_ASM | Q_PASCAL | Q_INLINE | Q_EXPLICIT | Q_IMPLICIT_WEAK |
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
           Q_WEAK | Q_ALIGNED_MASK)
 #else
           Q_WEAK | Q_ALIGNED_MASK | Q_INTERRUPT)
@@ -1637,7 +1689,7 @@ static void CTempl_ParseFunctionOrMemberTemplate(
     }
 
     di.templateParameters = params;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     di.templateScope = templateScope;
 #endif
     scandeclarator(&di);
@@ -1672,7 +1724,7 @@ skipPastStuff:
             return;
         }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         nsol = CScope_FindName(di.nspace, di.name);
 #else
         CScope_FindName(di.nspace, di.name);
@@ -1683,7 +1735,7 @@ skipPastStuff:
             return;
         }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         nsol = CScope_FindName(cscope_current, di.name);
 #else
         CScope_FindName(cscope_current, di.name);
@@ -1787,20 +1839,20 @@ static void CTempl_ExplicitInstantiation(void) {
         IS_TYPE_FUNC(di.thetype) &&
         (object = CDecl_GetFunctionObject(&di, di.nspace, NULL, TRUE)) &&
         IS_TYPE_FUNC(object->type) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         OBJ_FUNC_INST(object) &&
 #else
         object->u.func.inst &&
 #endif
         di.templateFunction) {
         if (!instantiate) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             OBJ_FUNC_INST(object)->is_extern = TRUE;
 #else
             object->u.func.inst->is_extern = TRUE;
 #endif
         } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CTempl_GenFuncInstance(di.templateFunction, OBJ_FUNC_INST(object), TRUE);
 #else
             CTempl_GenFuncInstance(di.templateFunction, object->u.func.inst, TRUE);
@@ -2083,7 +2135,11 @@ Boolean CTempl_GenFuncInstance(
 
     if (!templ->stream.tokens) {
         if (isExplicit) {
+#if MWCC_ARM
+            CError_SetErrorToken(TSTREAM_POS_TOKEN(&templ->deftoken));
+#else
             CError_SetErrorToken(&templ->deftoken);
+#endif
             CError_Error(ERR_CANNOT_INSTANTIATE, inst->object);
         }
         return FALSE;
@@ -2103,7 +2159,11 @@ Boolean CTempl_GenFuncInstance(
     symdecltoken = *CPrep_CurStreamElement();
 
     if (copts.filesyminfo) {
+#if MWCC_ARM
+        CPrep_NewFileOffsetInfo(&cparser_fileoffset, TSTREAM_POS_TOKEN(&templ->deftoken));
+#else
         CPrep_NewFileOffsetInfo(&cparser_fileoffset, &templ->deftoken);
+#endif
         symdecloffset = cparser_fileoffset.tokenline;
     }
 
@@ -2111,8 +2171,9 @@ Boolean CTempl_GenFuncInstance(
         if (isExplicit) {
             inst->object->sclass = TK_EXTERN;
         } else {
-#if MWCCPSP
-            inst->object->qual |= Q_IMPLICIT_WEAK; // 3.0.1
+#if !MWCC_OLD_011126_LINE && !OLD_IS(OLD_233)
+            // 3.0.1; b52 0x49FE31, 0x4A00B6; b69 0x477435 (011126: Q_WEAK)
+            inst->object->qual |= Q_IMPLICIT_WEAK;
 #else
             inst->object->qual |= Q_WEAK;
 #endif
@@ -2159,7 +2220,7 @@ Boolean CTempl_GenFuncInstance(
     CPrep_StreamRemove(&templ->stream, &streamState);
     copts.filesyminfo = saveDebugInfo;
 
-    if (di.file->recordbrowseinfo) {
+    if (CPREP_RECORDSBROWSEINFO(di.file)) {
         CBrowse_NewFunction(inst->object, di.file, di.file2, di.sourceoffset, templ->endoffset);
     }
 
@@ -2213,8 +2274,8 @@ void CTempl_InstantiateMember(
         if (isExplicit) {
             object->sclass = 0;
         } else {
-#if MWCCPSP
-            object->qual |= Q_IMPLICIT_WEAK; // 3.0.1
+#if MWCCPSP || MWCC_OLD_LATE
+            object->qual |= Q_IMPLICIT_WEAK; // 3.0.1 (b52 0x49FE31, 0x4A00B6)
 #else
             object->qual |= Q_WEAK;
 #endif
@@ -2239,7 +2300,7 @@ void CTempl_InstantiateMember(
             break;
 
         default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1796);
 #else
             CError_FATAL(2227);
@@ -2385,7 +2446,7 @@ Boolean CTempl_Instantiate(void) {
     return result;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-1260)
 #endif
@@ -2394,7 +2455,7 @@ Boolean CTempl_InlineFunctionCheck(Object* funcobj) {
     TemplateMember* member;
     Object* parent;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(1981, IS_TYPE_FUNC(funcobj->type) && (funcobj->qual & Q_IS_TEMPLATED));
 #else
     CError_ASSERT(2422, IS_TYPE_FUNC(funcobj->type) && (funcobj->qual & Q_IS_TEMPLATED));
@@ -2424,7 +2485,7 @@ Boolean CTempl_InlineFunctionCheck(Object* funcobj) {
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif

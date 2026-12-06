@@ -1,10 +1,10 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_IROCSE_H
 #define COMPILER_IROCSE_H
 
 #include "compiler/common.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #pragma pack(push, 2)
 #endif
 
@@ -12,14 +12,14 @@
 extern "C" {
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // 3.0.1: 0x34 bytes, natural alignment (IRO_AddExpression 0x575FE0)
 #else
 #pragma pack(push, 2)
 #endif
 struct IROExpr {
     Boolean flags;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     SInt32 index; // +4
 #else
     UInt16 index;
@@ -28,11 +28,11 @@ struct IROExpr {
     Object* temp;
     IRONode* node;
     BitVector* depends;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt32 x18;
 #endif
     IROExpr* use;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     Boolean x20;
 #endif
     Boolean couldError;
@@ -42,7 +42,7 @@ struct IROExpr {
     IROLinear* indOperand;
     IROExpr* next;
 };
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #pragma pack(pop)
 #endif
 
@@ -65,7 +65,7 @@ extern void IRO_CommonSubs(void);
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #pragma pack(pop)
 #endif
 #endif
@@ -80,6 +80,9 @@ extern "C" {
 #endif
 
 #if MWCCPSP
+#if MWCC_ARM // mwccarm 3.0: 2-byte packing again (0x30 bytes)
+#pragma pack(push, 2)
+#endif
 // 3.0.1: 0x34 bytes, natural alignment (IRO_AddExpression 0x575FE0)
 struct IROExpr {
     Boolean flags; // +0
@@ -98,6 +101,9 @@ struct IROExpr {
     IROLinear* indOperand; // +0x2C
     IROExpr* next; // +0x30
 };
+#if MWCC_ARM
+#pragma pack(pop)
+#endif
 #else
 #pragma pack(push, 2)
 struct IROExpr {

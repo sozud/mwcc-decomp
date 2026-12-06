@@ -38,6 +38,11 @@ typedef Boolean (*ENodeWalkFunc)(ENode** ep, int phase, void* arg);
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -58 // b145 asserts
 #line 39 "IroUtil.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroUtil.c"
+#endif
 void func_0054F380(ENode** ep, ENodeWalkFunc func, int flags, void* arg) {
     ENode* expr;
     ENodeList* list;
@@ -143,6 +148,11 @@ void func_0054F380(ENode** ep, ENodeWalkFunc func, int flags, void* arg) {
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 #line 142 "IroLogicalSelection.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroLogicalSelection.c"
+#endif
 
 // 0x552F00: func(operand, TRUE, arg) for each operand of an IROLinear
 #include "compiler/IroLinearForm.h"

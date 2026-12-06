@@ -13,7 +13,11 @@ enum {
     Register2 = 2,
     Register3 = 3,
     Register4 = 4,
+#if MWCC_ARM
+    RegisterMax = 16 // mwccarm b137: r0..r15
+#else
     RegisterMax = 32
+#endif
 };
 
 enum {

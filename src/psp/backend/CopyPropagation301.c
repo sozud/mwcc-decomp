@@ -101,9 +101,9 @@ void func_00545AB0(void) {
     RegUseOrDef301* newlist;
     MPCodeBlock* block;
     MPCode* pcode;
-    Candidate301* candidate;
     UseOrDef301* def;
     UseOrDef301* use;
+    Candidate301* candidate;
     UInt32* vec;
     int reg;
     int defID;
@@ -395,9 +395,10 @@ int func_00545170(int candidateID, int useID) {
         return FALSE;
     }
     for (op = use->args, i = use->argcount; i--; op++) {
-#if MWCCPSP_NATIVE && MWCCPS2 && !MWCC_CORE && MWCCPS2_BUILD < 210
-        // b198 (0x555270, unplaced; b145/b119 too) tests 0x8 on every operand, outside the
-        // register match: a memory operand's stack residue (VReg.c) can block a copy
+#if (MWCCPSP_NATIVE && PS2_BEFORE(205)) || PSP_BEFORE(205)
+        // b198 (0x555270, unplaced; b145/b119 too) and PSP b201 test 0x8 on every operand, outside
+        // the register match: a memory operand's stack residue (VReg.c) can block a copy (b205's,
+        // 0x555410, is b210's)
         if ((op->kind == 0 && op->rclass == rclass && op->reg == destReg && (op->flags & 3) == 3) ||
             (op->flags & 8)) {
 #else

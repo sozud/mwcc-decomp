@@ -150,7 +150,7 @@ void CSOM_Setup(Boolean isPrecompiler) {
     csom_selfname = GetHashNameNodeExport("__somself");
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (41)
 #endif
@@ -193,7 +193,7 @@ void CSOM_Cleanup(void) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -651,9 +651,8 @@ static SOMAncestor* CSOM_FindAddAncestor(
         }
     }
 
-    if (gen->ancestors) {
+    if ((ancestor = gen->ancestors) != NULL) {
         index = 1;
-        ancestor = gen->ancestors;
         while (ancestor->next) {
             index++;
             ancestor = ancestor->next;
@@ -733,7 +732,11 @@ static void CSOM_GenerateOverrideIntroLists(SOMGenerator* gen, TypeClass* tclass
                         ) != 0) {
 #endif
                         ancestor = CSOM_FindAddAncestor(gen, tclass, vbase->base, NULL);
+#if MWCCPSP
+                        if ((override = ancestor->overrides) != NULL) {
+#else
                         if ((override = ancestor->overrides)) {
+#endif
                             override = lalloc(sizeof(SOMOverride));
                             memclrw(override, sizeof(SOMOverride));
                             override->next = ancestor->overrides;
@@ -876,8 +879,12 @@ static void CSOM_GenerateOverrideProcs(SOMGenerator* gen, TypeClass* tclass) {
     char* buf;
 
     if (gen->overrideProcsCount) {
+#if MWCC_OLD_LATE
         size = gen->overrideProcsCount;
         size *= 4;
+#else
+        size = gen->overrideProcsCount * 4;
+#endif
         object = CSOM_MakeObject(tclass->classname->name, "OverrideProcs", size);
         object->sclass = TK_STATIC;
 
@@ -903,7 +910,7 @@ static void CSOM_GenerateOverrideProcs(SOMGenerator* gen, TypeClass* tclass) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CTool_EndianConvertWord16
 #define CTool_EndianConvertWord16(x) (x)
 
@@ -919,14 +926,14 @@ static Object* CSOM_GenerateOverrideData(SOMGenerator* gen) {
         if (ancestor->overrides) {
             SOMOverride* override;
             short overrideCount;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             short b69_dead;
 #endif
 
             AppendGListWord(&name_mangle_list, CTool_EndianConvertWord16(ancestorIndex));
 
             override = ancestor->overrides;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             b69_dead = overrideCount = 0;
 #else
             overrideCount = 0;
@@ -975,7 +982,7 @@ static Object* CSOM_GenerateMigrateData(SOMGenerator* gen) {
     COS_UnlockHandle(name_mangle_list.data);
     return object;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CTool_EndianConvertWord16
 #endif
 
@@ -1090,7 +1097,7 @@ static void CSOM_SetNibble(char* buf, SInt32 offset, UInt8 value) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-4)
 #endif
@@ -1119,7 +1126,7 @@ static Object* CSOM_GenerateSlotUsage(SOMGenerator* gen) {
 
     return CInit_DeclareString(buf, size, FALSE, FALSE);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1347,7 +1354,7 @@ static void CSOM_GenerateClassDataObject(SOMGenerator* gen, TypeClass* tclass) {
     SInt32 size;
 
     relocs = NULL;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     size = 24;
     for (method = gen->methods; method; method = method->next) {
 #else
@@ -1666,7 +1673,7 @@ static Object* CSOM_FindRTFunc(char* namestr, char* sig) {
 static ENode* CSOM_MakeTempCondition(ENode* left, ENode* cond, ENode* expr1, ENode* right) {
     ENode* expr;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
     expr = CExpr_NewENode(ECOND);
 #else
     expr = lalloc(sizeof(ENode));
@@ -1751,7 +1758,7 @@ void CSOM_InitAutoClass(Object* object) {
     Statement* stmt;
     Object* func;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((func = CSOM_FindRTFunc("somReleaseObjectReference", "pp")) != NULL) {
 #else
     if ((func = CSOM_FindRTFunc("somReleaseObjectReference", "pp"))) {
@@ -1766,10 +1773,12 @@ void CSOM_InitAutoClass(Object* object) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-11)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -11 // b95 asserts
 static void CSOM_FindIntroClassOffset(
     TypeClass* tclass, Object* func, TypeClass** resultClass, SInt32* resultOffset
 ) {
@@ -1836,7 +1845,9 @@ static void CSOM_FindIntroClassOffset(
 
     CError_FATAL(1731);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1885,18 +1896,18 @@ ENode* CSOM_SOMSelfObjectExpr(TypeClass* tclass) {
     return create_objectnode(obj);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-11)
 #endif
 void CSOM_InitSOMSelf(TypeClass* tclass, Statement* stmt) {
     ObjectList* list;
     HashNameNode* name;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     ENode* selfExpr;
 #endif
     Statement* newStmt;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ENode* selfExpr;
 #endif
 
@@ -1918,7 +1929,7 @@ void CSOM_InitSOMSelf(TypeClass* tclass, Statement* stmt) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -1956,7 +1967,7 @@ ENode* CSOM_EnvCheck(ENode* funccall, ENodeList* checkArg) {
 #if MWCCPSP
                 resultTemp = CEXPR_COPYENODE(checkArg->node);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 resultTemp = CExpr_CopyENode(checkArg->node);
 #else
                 resultTemp = lalloc(sizeof(ENode));
@@ -1980,7 +1991,7 @@ ENode* CSOM_EnvCheck(ENode* funccall, ENodeList* checkArg) {
 #if MWCCPSP
             objTemp = CEXPR_COPYENODE(arg2->node);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             objTemp = CExpr_CopyENode(arg2->node);
 #else
             objTemp = lalloc(sizeof(ENode));
@@ -1994,7 +2005,7 @@ ENode* CSOM_EnvCheck(ENode* funccall, ENodeList* checkArg) {
 #if MWCCPSP
         objTemp = CEXPR_COPYENODE(arg2->node);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         objTemp = CExpr_CopyENode(arg2->node);
 #else
         objTemp = lalloc(sizeof(ENode));
@@ -2014,7 +2025,7 @@ ENode* CSOM_EnvCheck(ENode* funccall, ENodeList* checkArg) {
 #if MWCCPSP
         checkExpr = CEXPR_COPYENODE(objTemp);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         checkExpr = CExpr_CopyENode(objTemp);
 #else
         checkExpr = lalloc(sizeof(ENode));

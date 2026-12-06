@@ -39,7 +39,7 @@ enum {
     linkOutputNone,
     linkOutputFile,
     linkOutputDirectory
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 };
 
 typedef struct CWBrowseOptions {
@@ -94,7 +94,7 @@ typedef struct CWBrowseOptions {
 #pragma pack(push, 2)
 typedef UInt32 CWDependencyTag;
 
-#if MWCCPSP && !MWCCPSP_DRIVER
+#if MWCCPSP && !MWCCPSP_DRIVER && !MWCC_ARM // b137's compiler side has the driver's record
 // 3.0.1's compiler side of the plugin API is older: the record ends at
 // compilecontext and is naturally aligned (0x28 bytes; CompilerLinkerParamBlk
 // .sourcetext at +0x24C). The driver's side has the newer packed record
@@ -173,7 +173,7 @@ typedef struct CWTargetInfoV7 {
     CWDataType debuggerCreator;
     CWDataType runHelperCreator;
     SInt32 reserved2[2];
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52's is 0x720 bytes, as 3.0.1's (CWCompilerLinkerContext.callbacks at
     // +0xE22, CWDisplayLines); the fields' places in it are not known yet
     UInt8 b52_unk[0x720 - 0x41E];
@@ -218,6 +218,14 @@ extern CW_CALLBACK CWCachePrecompiledHeader(
     CWPluginContext context, const CWFileSpec* filespec, CWMemHandle pchhandle
 );
 extern CW_CALLBACK CWIsPrecompiling(CWPluginContext context, Boolean* isPrecompiling);
+#if MWCC_ARM
+// mwccarm b137's own callbacks (names not known): flags of the compiler context
+extern CW_CALLBACK b137_func_00442D40(CWPluginContext context, Boolean* value);
+extern CW_CALLBACK b137_func_00442D80(CWPluginContext context, Boolean* value);
+extern CW_CALLBACK b137_func_00443670(CWPluginContext context, Boolean* value);
+extern CW_CALLBACK b137_func_004436B0(CWPluginContext context, Boolean* value);
+extern CW_CALLBACK b137_func_0041FA60(CWPluginContext context, Boolean* value);
+#endif
 extern CW_CALLBACK CWIsAutoPrecompiling(CWPluginContext context, Boolean* isAutoPrecompiling);
 extern CW_CALLBACK CWIsPreprocessing(CWPluginContext context, Boolean* isPreprocessing);
 extern CW_CALLBACK CWIsGeneratingDebugInfo(CWPluginContext context, Boolean* isGenerating);

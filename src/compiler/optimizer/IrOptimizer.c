@@ -1,5 +1,8 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/IrOptimizer.h"
+#if MWCC_ARM
+#include "compiler/CPrep.h" // cparamblkptr (IRO_Setup)
+#endif
 #include "compiler/IroCSE.h"
 #include "compiler/IroDump.h"
 #include "compiler/IroEmptyLoop.h"
@@ -9,9 +12,11 @@
 #include "compiler/IroJump.h"
 #include "compiler/IroLinearForm.h"
 #include "compiler/IroLoop.h"
+#include "compiler/IroLoopVector.h"
 #include "compiler/IroPointerAnalysis.h"
 #include "compiler/IroPropagate.h"
 #include "compiler/IroRangePropagation.h"
+#include "compiler/IroSerializeAssignments.h"
 #include "compiler/IroSubable.h"
 #include "compiler/IroTransform.h"
 #include "compiler/IroUnrollLoop.h"
@@ -30,7 +35,7 @@
 #include "compiler/InlineAsmPPC.h"
 #include "compiler/objects.h"
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // debug: the linear IR after each phase (src/psp/optimizer/IroTrace301.c)
 extern void IRO_TraceLinear(char* phase);
 #define IRO_DumpAfterPhase(str, graph) (IRO_TraceLinear(str), IRO_DumpAfterPhase(str, graph))
@@ -72,7 +77,7 @@ static void CountRefToObject(Object* object, int depth) {
     object->u.var.info->used = TRUE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1032)
 #endif
@@ -88,12 +93,17 @@ static void CountARef(IROLinear* node, int depth) {
             CountRefToObject(object, depth);
         }
 
+#if MWCC_ARM
+        // b137 (0x54CA58): a reference under an EINFO node takes no address
+        if (!(node->flags & (IROLF_Immind | IROLF_InInfo)) && !object->u.var.info->noregister) {
+#else
         if (!(node->flags & IROLF_Immind) && !object->u.var.info->noregister) {
+#endif
             object->u.var.info->noregister = 2;
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -161,7 +171,7 @@ static void CountUsage(void) {
     IRO_CheckForUserBreak();
 }
 
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // mwccarm: b137's driver is at the end of the file
 // 3.0.1's driver: every pass has its own copts switch (set from the
 // optimization level by IRO_SetOptimizerOptions, 0x4C4800), the pass loop
 // runs only when one of them is on, and the passes are new (decompose and
@@ -174,7 +184,6 @@ extern Statement* IRO_PreLinearize301(Statement* stmt);
 extern void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last);
 extern void IRO_DoTransformations301(IROLinear* first);
 extern void IRO_EvaluateStandardFunctionCalls(IROLinear* first);
-extern void IRO_SerializeAllAssignments(void);
 extern void IRO_DecomposeAssignments(void);
 extern void IRO_RangePropagateInFNodes(int unused);
 extern void IRO_UseDef301(void);
@@ -194,8 +203,8 @@ extern void IRO_TransformSelfAssignmentsToAssignments(IROLinear* first);
 extern void IRO_CountUsage(void);
 extern void IRO_ZapVarPtrs301(void);
 
-extern void* data_00624664;
-extern void* data_006242F4;
+extern SInt32 data_00624664; // how many definitions (IROUseDef301.c)
+extern SInt32 data_006242F4; // how many uses
 extern void* data_006242B8;
 extern void* data_00625304;
 extern void* data_00624C38;
@@ -232,7 +241,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     }
 
     IRO_Linearize(statements);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     IRO_TRACE("IRO_Linearize");
 #endif
 
@@ -245,8 +254,8 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     IRO_FirstNode = NULL;
     IRO_LastNode = NULL;
     IRO_NodeTable = NULL;
-    data_00624664 = NULL;
-    data_006242F4 = NULL;
+    data_00624664 = 0;
+    data_006242F4 = 0;
     data_006242B8 = NULL;
     data_00625304 = NULL;
     data_00624C38 = NULL;
@@ -256,13 +265,13 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     if (copts.opt_arithtransformation) {
         IRO_DoTransformations301(IRO_FirstLinear);
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     IRO_TRACE("IRO_DoTransformations");
 #endif
 
     IRO_BuildFlowgraph(IRO_FirstLinear);
     IRO_DumpAfterPhase("IRO_BuildflowGraph", FALSE);
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     IRO_EvaluateStandardFunctionCalls(IRO_FirstLinear);
     IRO_DumpAfterPhase("IRO_EvaluateStandardFunctionCalls", FALSE);
 #endif
@@ -271,7 +280,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
         IRO_SerializeAllAssignments();
         IRO_DumpAfterPhase("IRO_SerializeAllAssignments", FALSE);
     }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (copts.opt_decomposeaggregates) {
         IRO_DecomposeAssignments();
         IRO_DumpAfterPhase("IRO_DecomposeAssignments", FALSE);
@@ -312,7 +321,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     }
 
     if (!DisableDueToAsm &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         (copts.opt_arithtransformation ||
          copts.commonsubs ||
          copts.deadcode ||
@@ -373,7 +382,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
                 IRO_DumpAfterPhase("IRO_CopyAndConstantPropagation", FALSE);
                 IRO_ExpressionPropagation();
                 IRO_DumpAfterPhase("IRO_ExpressionPropagation", FALSE);
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 IRO_RangePropagateInFNodes(0);
 #endif
                 IRO_DumpAfterPhase("IRO_RangePropagateInFNodes", FALSE);
@@ -442,7 +451,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
                     IRO_LoopUnroller();
                     IRO_DumpAfterPhase("IRO_LoopUnroller", FALSE);
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (copts.loopinvariants ||
                     copts.opt_markcounterloops ||
                     copts.opt_marknonregtemps ||
@@ -459,7 +468,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
                     IRO_DoCommonLoopTransformations();
                     IRO_SetLoopDepth();
                     IRO_DumpAfterPhase("IRO_DoCommonLoopTransformations", FALSE);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 } else if (copts.opt_removeemptyloops ||
                            copts.opt_reverseloops ||
 #else
@@ -479,7 +488,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
                 if (copts.opt_optimizecontrolflow) {
                     IRO_EvaluateConditionals();
                     // b119 (0x4D0C07): no loop depth recount after the second pass's conditionals
-#if MWCC_CORE != MWCC_CORE_B52 && !(MWCCPS2 && MWCCPS2_BUILD == 119)
+#if V301_SINCE(120)
                     IRO_SetLoopDepth();
 #endif
                 }
@@ -566,7 +575,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
             IRO_SplitLifetimes();
             IRO_DumpAfterPhase("IRO_SplitLifetimes", FALSE);
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (copts.logopts /* 3.0.1 unknownEE */) {
 #else
         if (copts.unknownEE[0]) {
@@ -585,7 +594,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
         IRO_DumpAfterPhase("IRO_RewriteBitFieldTemps", FALSE);
     }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (copts.opt_recomposeaggregates) {
         IRO_RecomposeAssignments();
         IRO_DumpAfterPhase("IRO_RecomposeAssignments", FALSE);
@@ -621,7 +630,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
         IRO_DumpAfterPhase("IRO_DoTransformations", FALSE);
     }
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (copts.opt_optimizecontrolflow && copts.opt_repositioncode && !DisableDueToAsm) {
         IRO_BuildFlowgraph(IRO_FirstLinear);
         IRO_RepositionCode();
@@ -631,7 +640,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
 
     IRO_TransformSelfAssignmentsToAssignments(IRO_FirstLinear);
     IRO_CountUsage();
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     IRO_SetLoopDepth();
 #endif
     IRO_DumpBeforePhase("IRO_Delinearize", FALSE);
@@ -641,8 +650,8 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     freeoheap();
     return statements;
 }
-#else
-#if MWCC_CORE == MWCC_CORE_B233
+#elif !MWCC_ARM
+#if OLD_IS(OLD_233)
 Boolean IRO_B233RangeResult;
 #endif
 Statement* IRO_Optimizer(Object* func, Statement* statements) {
@@ -697,10 +706,10 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     IRO_DumpAfterPhase("IRO_BuildflowGraph", FALSE);
 
     IRO_FindAllVars();
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     IRO_CheckInit(); // 011126 (0x43AA30): no warn_uninitializedvar, always
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (COPTS_T.warn_uninitializedvar) {
 #else
     if (copts.warn_uninitializedvar) {
@@ -709,7 +718,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (!DisableDueToAsm && copts.optimizationlevel > 0 && COPTS_T.opt_pointer_analysis && func) {
 #else
     if (!DisableDueToAsm && copts.optimizationlevel > 0 && copts.opt_pointer_analysis && func) {
@@ -763,7 +772,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
                 IRO_ExpressionPropagation();
                 IRO_DumpAfterPhase("Copy and constant propagation", FALSE);
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3's IRO_RangePropagateInFNode (0x4CA2C0) never clears its
                 // result: it starts as the caller's bl, which holds the pass
                 // (0x43E89C), so the second pass always recomputes succ/pred
@@ -790,7 +799,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
             IRO_SimplifyConditionals();
 
 // 2.3.3's IRO_Optimizer (0x43E99C) has no empty-loop pass and no unroller
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             if (pass == 1 && copts.optimizationlevel > 2) {
                 IRO_RenumberInts();
                 IRO_DumpAfterPhase("Before IRO_FindEmptyLoops", FALSE);
@@ -893,7 +902,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
     IRO_RewriteBitFieldTemps();
     IRO_DumpAfterPhase("After IRO_RewriteBitFieldTemps", FALSE);
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x43EB9A): the usage counts are taken before the expressions
     // are regenerated
     CountUsage();
@@ -904,7 +913,7 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
         IRO_DumpAfterPhase("IRO_RegenerateExpressions", FALSE);
     }
 
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     CountUsage();
 #endif
 
@@ -912,121 +921,22 @@ Statement* IRO_Optimizer(Object* func, Statement* statements) {
 
     statements = IRO_Delinearize(IRO_FirstNode, NULL);
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B233
+#if MWCC_OLD && !OLD_IS(OLD_233)
     // b69 0x43AC68 (2.3.3 narrows at the end of IRO_TransformTree instead)
     IRO_NarrowExpressions(statements);
 
 #endif
     IRO_ZapVarPtrs();
+#if !MWCC_OLD_011126_LINE && !OLD_IS(OLD_B69)
+    // b69 (0x43AC6E) and 011126 (0x43AF1B) keep the register flags CountUsage set
     ResetVars();
+#endif
     freeoheap();
     return statements;
 }
 #endif
 
 #if MWCCPSP
-// 3.0.1 (0x4C40B0): a new table between IsSubableOp and AssignmentOp in
-// IRO_Setup's order; TRUE for the pure arithmetic operators (unary minus,
-// ~, !, * / % + - << >>, & ^ |, min/max). Name not known.
-Boolean IRO_IsArithmeticOp[IRO_MAXEXPR];
-
-void IRO_InitializeIsArithmeticOpArray(void) {
-    int i;
-
-    for (i = 0; i < IRO_MAXEXPR; i++) {
-        IRO_IsArithmeticOp[i] = FALSE;
-    }
-
-    IRO_IsArithmeticOp[EPOSTINC] = FALSE;
-    IRO_IsArithmeticOp[EPOSTDEC] = FALSE;
-    IRO_IsArithmeticOp[EPREINC] = FALSE;
-    IRO_IsArithmeticOp[EPREDEC] = FALSE;
-    IRO_IsArithmeticOp[EINDIRECT] = FALSE;
-    IRO_IsArithmeticOp[EMONMIN] = TRUE;
-    IRO_IsArithmeticOp[EBINNOT] = TRUE;
-    IRO_IsArithmeticOp[ELOGNOT] = TRUE;
-    IRO_IsArithmeticOp[EFORCELOAD] = FALSE;
-    IRO_IsArithmeticOp[EMUL] = TRUE;
-    IRO_IsArithmeticOp[EMULV] = TRUE;
-    IRO_IsArithmeticOp[EDIV] = TRUE;
-    IRO_IsArithmeticOp[EMODULO] = TRUE;
-    IRO_IsArithmeticOp[EADDV] = TRUE;
-    IRO_IsArithmeticOp[ESUBV] = TRUE;
-    IRO_IsArithmeticOp[EADD] = TRUE;
-    IRO_IsArithmeticOp[ESUB] = TRUE;
-    IRO_IsArithmeticOp[ESHL] = TRUE;
-    IRO_IsArithmeticOp[ESHR] = TRUE;
-    IRO_IsArithmeticOp[ELESS] = FALSE;
-    IRO_IsArithmeticOp[EGREATER] = FALSE;
-    IRO_IsArithmeticOp[ELESSEQU] = FALSE;
-    IRO_IsArithmeticOp[EGREATEREQU] = FALSE;
-    IRO_IsArithmeticOp[EEQU] = FALSE;
-    IRO_IsArithmeticOp[ENOTEQU] = FALSE;
-    IRO_IsArithmeticOp[EAND] = TRUE;
-    IRO_IsArithmeticOp[EXOR] = TRUE;
-    IRO_IsArithmeticOp[EOR] = TRUE;
-    IRO_IsArithmeticOp[ELAND] = FALSE;
-    IRO_IsArithmeticOp[ELOR] = FALSE;
-    IRO_IsArithmeticOp[EASS] = FALSE;
-    IRO_IsArithmeticOp[EMULASS] = FALSE;
-    IRO_IsArithmeticOp[EDIVASS] = FALSE;
-    IRO_IsArithmeticOp[EMODASS] = FALSE;
-    IRO_IsArithmeticOp[EADDASS] = FALSE;
-    IRO_IsArithmeticOp[ESUBASS] = FALSE;
-    IRO_IsArithmeticOp[ESHLASS] = FALSE;
-    IRO_IsArithmeticOp[ESHRASS] = FALSE;
-    IRO_IsArithmeticOp[EANDASS] = FALSE;
-    IRO_IsArithmeticOp[EXORASS] = FALSE;
-    IRO_IsArithmeticOp[EORASS] = FALSE;
-    IRO_IsArithmeticOp[ECOMMA] = FALSE;
-    IRO_IsArithmeticOp[EMIN] = TRUE;
-    IRO_IsArithmeticOp[EMAX] = TRUE;
-    IRO_IsArithmeticOp[EPMODULO] = FALSE;
-    IRO_IsArithmeticOp[EROTL] = FALSE;
-    IRO_IsArithmeticOp[EROTR] = FALSE;
-    IRO_IsArithmeticOp[EBCLR] = FALSE;
-    IRO_IsArithmeticOp[EBTST] = FALSE;
-    IRO_IsArithmeticOp[EBSET] = FALSE;
-    IRO_IsArithmeticOp[ETYPCON] = FALSE;
-    IRO_IsArithmeticOp[EBITFIELD] = FALSE;
-    IRO_IsArithmeticOp[EINTCONST] = FALSE;
-    IRO_IsArithmeticOp[EFLOATCONST] = FALSE;
-    IRO_IsArithmeticOp[ESTRINGCONST] = FALSE;
-    IRO_IsArithmeticOp[ECOND] = FALSE;
-    IRO_IsArithmeticOp[EFUNCCALL] = FALSE;
-    IRO_IsArithmeticOp[EFUNCCALLP] = FALSE;
-    IRO_IsArithmeticOp[EOBJREF] = FALSE;
-    IRO_IsArithmeticOp[ENULLCHECK] = FALSE;
-    IRO_IsArithmeticOp[EPRECOMP] = FALSE;
-    IRO_IsArithmeticOp[ELABEL] = FALSE;
-    IRO_IsArithmeticOp[ESCOPEBEGIN] = FALSE;
-    IRO_IsArithmeticOp[ESCOPEEND] = FALSE;
-    IRO_IsArithmeticOp[EMFPOINTER] = FALSE;
-    IRO_IsArithmeticOp[ETEMP] = FALSE;
-    IRO_IsArithmeticOp[ELOCOBJ] = FALSE;
-    IRO_IsArithmeticOp[EARGOBJ] = FALSE;
-    IRO_IsArithmeticOp[ESETCONST] = FALSE;
-    IRO_IsArithmeticOp[ENEWEXCEPTION] = FALSE;
-    IRO_IsArithmeticOp[ENEWEXCEPTIONARRAY] = FALSE;
-    IRO_IsArithmeticOp[EINITTRYCATCH] = FALSE;
-    IRO_IsArithmeticOp[EOBJACCESS] = FALSE;
-    IRO_IsArithmeticOp[ETEMPLDEP] = FALSE;
-    IRO_IsArithmeticOp[EPOINTERSTAR] = FALSE;
-    IRO_IsArithmeticOp[EDOTSTAR] = FALSE;
-    IRO_IsArithmeticOp[ECTORINIT] = FALSE;
-    IRO_IsArithmeticOp[ESTMT] = FALSE;
-    IRO_IsArithmeticOp[EINSTRUCTION] = FALSE;
-    IRO_IsArithmeticOp[EDEFINE] = FALSE;
-    IRO_IsArithmeticOp[EREUSE] = FALSE;
-    IRO_IsArithmeticOp[EASSBLK] = FALSE;
-    IRO_IsArithmeticOp[ECONDASS] = FALSE;
-}
-
-// The back end's default IsAddressMultiply hook (0x4C40A0).
-Boolean IRO_DefaultIsAddressMultiply(IROLinear* linear) {
-    return FALSE;
-}
-
 static Boolean ENodeArraysHaveBeenInitialized;
 
 void IRO_Setup(IROHooks* hooks) {
@@ -1069,7 +979,13 @@ void IRO_Setup(IROHooks* hooks) {
             IRO_Hook19 = hooks->hook19;
             IRO_Hook20 = hooks->hook20;
         }
+#if MWCC_ARM
+        if (!cparamblkptr->request) { // b137: only for a compile request
+            IRO_SetupDump();
+        }
+#else
         IRO_SetupDump();
+#endif
         stIsSetup = TRUE;
     }
 }
@@ -1098,11 +1014,80 @@ void IRO_Setup(void) {
 }
 #endif
 
-#if MWCCPSP
+#if MWCC_ARM
+// b137 (0x4F5000): the panel code hands it the parameter block; b137's own switches (the
+// options laid out as its CParser.h has them), then each level's passes from one test, chained
+void IRO_UpdateOptimizerOptions(CompilerLinkerParamBlk* params) {
+    CompilerLinkerOptions* o = (CompilerLinkerOptions*)params->options;
+
+    o->unk206[0] = 0;
+    o->opt_prelinearize = 1;
+    o->opt_generateconditionalassignments = 0;
+    o->opt_alwaysdumpopts = 0;
+    o->opt_movepostops = 0;
+    o->opt_findoptimalunrollfactor = 1;
+    o->opt_findoptimalvectorunrollfactor = 1;
+    o->opt_unrollpostloop = 1;
+    o->opt_unrollvectorpostloop = 1;
+    o->opt_createvectortemps = 1;
+    o->opt_unpromotetypes = 0;
+    o->opt_dumptypes = 0;
+    o->opt_scalarizebitfields = 1;
+    o->opt_propagatemultiplydivideassignments = 1;
+    o->opt_moveinvariantsinaddressexpr = 1;
+    o->opt_convertfpconsts = 1;
+    o->opt_transformcounterloops = 0;
+    o->opt_markcounterloops = 0;
+    o->opt_markvariablecounterloops = 0;
+    o->opt_pulloutconstants = 0;
+    o->opt_defineargorder = 0;
+    o->opt_useexpressioncostswhenlinearizingassignments = 0;
+    o->opt_intelcompareoplinearizationhack = 0;
+    o->opt_rearrangemultiplesubscripts = 0;
+    o->opt_returnloopdepthinstatementvalue = 0;
+    o->opt_marknonregtemps = 0;
+    o->opt_addgotounrolledlooptest = 0;
+    o->opt_addtogetherconstantpartsoftreeexpressions = 1;
+    o->opt_propagateequivalentscalartypes = 0;
+    o->opt_unpromoteenumtointconversions = 0;
+    o->opt_unpromotemultipliestochartype = 1;
+    o->opt_dospecialmultiplyunpromotion = 0;
+    o->opt_docrossconversionofinductionreference = 0;
+    o->opt_intrinsicfunctioncallscanhavesideeffects = 1;
+    o->opt_collapselogicalselectionintobittest_uselonglong = 0;
+    o->opt_serializeassignments = 0;
+    o->opt_branchlessexpensivethandiv = 0;
+    o->opt_econdsfromarithmeticexpressions = 1;
+    o->opt_altransformlandtoand = 1;
+    o->opt_removetailrecursions = 0;
+    o->strengthreductionstrict = 1;
+    o->opt_optimizecontrolflow = ((SInt8)o->optimization_level >= 1);
+    o->opt_repositioncode = o->opt_optimizecontrolflow;
+    o->opt_foldconstants = o->opt_repositioncode;
+    o->opt_rebuildlogicals = o->opt_foldconstants;
+    o->opt_rebuildconditionals = o->opt_rebuildlogicals;
+    o->opt_arithtransformation = o->opt_rebuildconditionals;
+    o->opt_treetransformation = o->opt_arithtransformation;
+    o->opt_scalarize = o->opt_treetransformation;
+    o->deadcode = o->opt_scalarize;
+    o->propagation = ((SInt8)o->optimization_level >= 2);
+    o->opt_obeyfunceffects = o->propagation;
+    o->opt_collapselogicalselectionintobittest = o->opt_obeyfunceffects;
+    o->commonsubs = o->opt_collapselogicalselectionintobittest;
+    o->deadstore = o->commonsubs;
+    o->vectorizeloops = ((SInt8)o->optimization_level >= 3);
+    o->unrolling = o->vectorizeloops;
+    o->lifetimes = o->unrolling;
+    o->strengthreduction = o->lifetimes;
+    o->loopinvariants = o->strengthreduction;
+    o->opt_removeemptyloops = o->loopinvariants;
+    o->opt_optimizenonregaccess = o->opt_removeemptyloops;
+    o->opt_rotateloops = o->opt_optimizenonregaccess;
+    o->unk20A[0] = ((SInt8)o->optimization_level >= 4);
+}
+#elif MWCCPSP
 // 3.0.1 (0x4C4800): each optimizer switch from the optimization level
-#if MWCCPSP && \
-    MWCC_CORE != \
-        MWCC_CORE_B52 // 3.0.1 (b219 0x4C4800, b210 0x4D0FF0, b198 0x4D0C80): the fixed settings, then
+#if !MWCC_OLD // 3.0.1 (b219 0x4C4800, b210 0x4D0FF0, b198 0x4D0C80): the fixed settings, then
 // each optimization level's passes set from one test, chained
 void IRO_UpdateOptimizerOptions(void) {
     copts.unknownEE[0] = 0;
@@ -1141,7 +1126,11 @@ void IRO_UpdateOptimizerOptions(void) {
     copts.opt_collapselogicalselectionintobittest_uselonglong = 0;
     copts.opt_serializeassignments = 0;
     copts.opt_branchlessexpensivethandiv = 0;
+#if PS2_BEFORE(103)
+    copts.strengthreductionstrict = 0; // b95 (0x4CEA3B); b119 sets 1
+#else
     copts.strengthreductionstrict = 1;
+#endif
 
     copts.opt_optimizecontrolflow = ((SInt8)copts.optimizationlevel >= 1);
     copts.opt_repositioncode = copts.opt_optimizecontrolflow;
@@ -1180,7 +1169,7 @@ void IRO_UpdateOptimizerOptions(void) {
     copts.propagation = copts.commonsubs;
     copts.deadstore = copts.commonsubs;
     copts.strengthreduction = copts.loopinvariants;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     copts.strengthreductionstrict = 0;
     copts.logopts /* 3.0.1 unknownEE */ = 0;
 #else
@@ -1262,4 +1251,449 @@ void CodeGen_UpdateOptimizerOptions(void) {
         copts.unrolling = copts.vectorizeloops = copts.optimizationlevel >= 3;
     copts.multiplepasses = copts.optimizationlevel >= 4;
 }
+#endif
+
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 10 // b137 asserts
+extern void IRO_ResetDumpTicks(void);
+extern void IRO_DumpBeforePhase(char* name, Boolean force);
+extern void IRO_CollapseLogicalSelections(Statement* stmt);
+extern Statement* IRO_PreLinearize301(Statement* stmt);
+extern void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last);
+extern void IRO_DoTransformations301(IROLinear* first);
+extern void IRO_EvaluateStandardFunctionCalls(IROLinear* first);
+extern void IRO_DecomposeAssignments(void);
+extern void IRO_RangePropagateInFNodes(int unused);
+extern void IRO_UseDef301(void);
+extern Boolean IRO_DeadStore(void);
+extern Boolean IRO_PropagateSelfAssignments(void);
+extern void IRO_SimplifyIfThenElse(void);
+extern Boolean IRO_PullOutInvariantAssignments(void);
+extern Boolean IRO_RemoveAllEmptyLoops(void);
+extern void IRO_LoopReversal(void);
+extern void IRO_DoCommonLoopTransformations(void);
+extern void func_0058EB60(void);
+extern void func_00594C60(void);
+extern void IRO_RecomposeAssignments(void);
+extern void IRO_UnpromoteTypesLinear(IROLinear* first, IROLinear* last, Boolean flag);
+extern void IRO_RepositionCode(void);
+extern void IRO_TransformSelfAssignmentsToAssignments(IROLinear* first);
+extern void IRO_CountUsage(void);
+extern void IRO_ZapVarPtrs301(void);
+extern Boolean IRO_IsOptimizable(Statement* stmt);
+extern void IRO_DoECONDTransformations(IROLinear* first);
+extern void ExpandIR_Dump(Statement* stmts, Object* func);
+
+extern SInt32 data_00624664; // how many definitions (IROUseDef301.c)
+extern SInt32 data_006242F4; // how many uses
+extern void* data_006242B8;
+extern void* data_00625304;
+extern void* data_00624C38;
+extern void* data_006242BC;
+
+// 0x4F4E60
+static Boolean IRO_DoUnrolling(void) {
+    return copts.unrolling && !copts.optimizesize;
+}
+
+// 0x4F4E40
+static Boolean IRO_DoStrengthReduction(void) {
+    return copts.strengthreduction && !copts.optimizesize;
+}
+
+// 0x4F4E10: the vectorizer needs the back end's hooks
+static Boolean IRO_DoVectorizing(void) {
+    return copts.vectorizeloops && IRO_Hook11 && IRO_Hook7 && IRO_Hook8;
+}
+
+// 0x4F4E80
+static void IRO_ForgetAddressedLabels(void) {
+    IRO_AddressedLabels = NULL;
+}
+
+// 0x4F4110: 3.0.1's driver as b137 orders it. A function the optimizer cannot follow (volatile or
+// aligned accesses, assembly it cannot model; IRO_IsOptimizable) is only linearized and put back.
+// Two of its passes are reached only through pragmas and are not here: tail recursion removal
+// (opt_removetailrecursions, 0x56DB30) and the loop vectorizer (vectorizeloops, 0x51ED30).
+Statement* IRO_Optimizer(Object* func, Statement* statements) {
+    Boolean changed;
+    Boolean c;
+    int passCount;
+    int pass;
+
+    CError_ASSERT(165, stIsSetup);
+
+    FunctionName = func;
+    IRO_Depends = NULL;
+
+    IRO_SetupForUserBreakChecking();
+    IRO_ResetDumpTicks();
+
+    IRO_Dump("Starting function %s\n", func ? func->name->name : "Init-code");
+    IRO_Dump("--------------------------------------------------------------------------------\n");
+
+    DisableDueToAsm = !IRO_IsOptimizable(statements);
+    if (copts.opt_collapselogicalselectionintobittest && !DisableDueToAsm) {
+        if (copts.opt_treetransformation) {
+            IRO_TransformTree(statements);
+        }
+        IRO_CollapseLogicalSelections(statements);
+    }
+    if (copts.opt_prelinearize) {
+        statements = IRO_PreLinearize301(statements);
+    }
+    if (copts.opt_treetransformation && !DisableDueToAsm) {
+        IRO_TransformTree(statements);
+    }
+
+    IRO_Linearize(statements);
+
+    CurStat = NULL;
+    IRO_FirstExpr = NULL;
+    IRO_LastExpr = NULL;
+    IRO_FirstAssign = NULL;
+    IRO_LastAssign = NULL;
+    IRO_NumNodes = 0;
+    IRO_FirstNode = NULL;
+    IRO_LastNode = NULL;
+    IRO_NodeTable = NULL;
+    data_00624664 = 0;
+    data_006242F4 = 0;
+    data_006242B8 = NULL;
+    data_00625304 = NULL;
+    data_00624C38 = NULL;
+    data_006242BC = NULL;
+
+    IRO_CollectAddressedLabels(IRO_FirstLinear, IRO_LastLinear);
+    if (copts.opt_arithtransformation && !DisableDueToAsm) {
+        IRO_DoTransformations301(IRO_FirstLinear);
+    }
+
+    IRO_BuildFlowgraph(IRO_FirstLinear);
+    IRO_DumpAfterPhase("IRO_BuildflowGraph", FALSE);
+    IRO_FindAllVars();
+    if (copts.warn_uninitializedvar) {
+        IRO_CheckInit();
+    }
+
+    if (!DisableDueToAsm) {
+        IRO_EvaluateStandardFunctionCalls(IRO_FirstLinear);
+        IRO_DumpAfterPhase("IRO_EvaluateStandardFunctionCalls", FALSE);
+        if (copts.opt_serializeassignments) {
+            IRO_SerializeAllAssignments();
+            IRO_DumpAfterPhase("IRO_SerializeAllAssignments", FALSE);
+        }
+        if (copts.opt_decomposeaggregates) {
+            IRO_DecomposeAssignments();
+            IRO_DumpAfterPhase("IRO_DecomposeAssignments", FALSE);
+        }
+
+        if (copts.opt_optimizecontrolflow || copts.deadcode) {
+            if (copts.opt_optimizecontrolflow) {
+                IRO_EvaluateConditionals();
+                IRO_DumpAfterPhase("IRO_EvaluateConditionals", FALSE);
+            }
+            if (copts.deadcode) {
+                IRO_RemoveUnreachable();
+                IRO_DumpAfterPhase("IRO_RemoveUnreachable", FALSE);
+            }
+            if (copts.opt_optimizecontrolflow) {
+                IRO_RemoveRedundantJumps();
+                IRO_DumpAfterPhase("IRO_RemoveRedundantJumps", FALSE);
+            }
+            if (copts.opt_optimizecontrolflow) {
+                IRO_DoJumpChaining();
+                IRO_DumpAfterPhase("IRO_DoJumpChaining", FALSE);
+            }
+            IRO_RemoveLabels();
+            IRO_DumpAfterPhase("IRO_RemoveLabels()", FALSE);
+        }
+
+        if (copts.opt_arithtransformation ||
+            copts.commonsubs ||
+            copts.deadcode ||
+            copts.deadstore ||
+            copts.opt_foldconstants ||
+            copts.unk206[0] ||
+            copts.loopinvariants ||
+            copts.opt_markcounterloops ||
+            copts.opt_marknonregtemps ||
+            copts.opt_optimizecontrolflow ||
+            copts.opt_optimizenonregaccess ||
+            copts.propagation ||
+            copts.opt_removeemptyloops ||
+            copts.opt_removetailrecursions ||
+            copts.opt_reverseloops ||
+            copts.opt_rotateloops ||
+            copts.opt_scalarize ||
+            copts.lifetimes ||
+            copts.opt_transformcounterloops ||
+            IRO_DoUnrolling() ||
+            IRO_DoStrengthReduction() ||
+            IRO_DoVectorizing()) {
+            passCount = copts.unk20A[0] ? 2 : 1;
+            IRO_DumpBeforePhase("IRO pass loop", FALSE);
+            for (pass = 0; pass < passCount; pass++) {
+                IRO_Dump("*****************\n");
+                IRO_Dump("Dumps for pass = %d\n", pass);
+                IRO_Dump("*****************\n");
+
+                if (pass == 0) {
+                    IRO_SetLoopDepth();
+                }
+                if (copts.opt_scalarize) {
+                    IRO_ScalarizeClassDataMembers();
+                    IRO_DumpAfterPhase("IRO_ScalarizeClassDataMembers", FALSE);
+                }
+                if (copts.propagation) {
+                    IRO_CopyAndConstantPropagation();
+                    IRO_DumpAfterPhase("IRO_CopyAndConstantPropagation", FALSE);
+                    IRO_ExpressionPropagation();
+                    IRO_DumpAfterPhase("IRO_ExpressionPropagation", FALSE);
+                    IRO_RangePropagateInFNodes(0);
+                    IRO_DumpAfterPhase("IRO_RangePropagateInFNodes", FALSE);
+                    IRO_UpdateFlagsOnInts(IRO_FirstLinear);
+                }
+                if (copts.deadstore || copts.propagation) {
+                    IRO_UseDef301();
+                    IRO_DumpAfterPhase("IRO_UseDef", FALSE);
+                    if (copts.deadstore) {
+                        IRO_DeadStore();
+                        IRO_DumpAfterPhase("IRO_DeadStore", FALSE);
+                    }
+                    if (copts.propagation) {
+                        IRO_PropagateSelfAssignments();
+                        IRO_DumpAfterPhase("IRO_PropagateSelfAssignments", FALSE);
+                    }
+                }
+
+                IRO_UpdateVars();
+                if (copts.opt_foldconstants) {
+                    IRO_ConstantFolding();
+                    IRO_DumpAfterPhase("IRO_ConstantFolding", FALSE);
+                }
+                if (copts.opt_optimizecontrolflow) {
+                    IRO_EvaluateConditionals();
+                    IRO_DumpAfterPhase("IRO_EvaluateConditionals", FALSE);
+                }
+                if (copts.deadcode) {
+                    IRO_RemoveUnreachable();
+                    IRO_DumpAfterPhase("IRO_RemoveUnreachable", FALSE);
+                }
+                if (copts.opt_optimizecontrolflow) {
+                    IRO_SimplifyConditionals();
+                    IRO_DumpAfterPhase("IRO_SimplifyConditionals", FALSE);
+                }
+                if (copts.opt_optimizecontrolflow) {
+                    IRO_SimplifyIfThenElse();
+                    IRO_DumpAfterPhase("IRO_SimplifyIfThenElse", FALSE);
+                }
+
+                if (pass == 0) {
+                    c = FALSE;
+                    if (copts.loopinvariants) {
+                        IRO_PullOutInvariantAssignments();
+                        IRO_DumpAfterPhase("IRO_PullOutInvariantAssignments", FALSE);
+                    }
+                    if (copts.opt_removeemptyloops) {
+                        c = IRO_RemoveAllEmptyLoops();
+                        IRO_DumpAfterPhase("IRO_RemoveAllEmptyLoops", FALSE);
+                    }
+                    while (c) {
+                        if (copts.loopinvariants) {
+                            c = IRO_PullOutInvariantAssignments();
+                            IRO_DumpAfterPhase("IRO_PullOutInvariantAssignments", FALSE);
+                        }
+                        if (c && copts.opt_removeemptyloops) {
+                            c = IRO_RemoveAllEmptyLoops();
+                            IRO_DumpAfterPhase("IRO_RemoveAllEmptyLoops", FALSE);
+                        }
+                    }
+                    if (copts.opt_reverseloops) {
+                        IRO_LoopReversal();
+                        IRO_DumpAfterPhase("IRO_LoopReversal", FALSE);
+                    }
+                    if (IRO_DoUnrolling()) {
+                        IRO_LoopUnroller();
+                        IRO_DumpAfterPhase("IRO_LoopUnroller", FALSE);
+                    }
+                    if (copts.loopinvariants ||
+                        copts.opt_transformcounterloops ||
+                        copts.opt_markcounterloops ||
+                        copts.opt_marknonregtemps ||
+                        copts.opt_optimizenonregaccess ||
+                        copts.opt_rotateloops ||
+                        IRO_DoStrengthReduction()) {
+                        IRO_DoCommonLoopTransformations();
+                        IRO_SetLoopDepth();
+                        IRO_DumpAfterPhase("IRO_DoCommonLoopTransformations", FALSE);
+                    } else if (copts.opt_removeemptyloops ||
+                               IRO_DoVectorizing() ||
+                               copts.opt_reverseloops ||
+                               IRO_DoUnrolling()) {
+                        IRO_SetLoopDepth();
+                    }
+                }
+
+                if (copts.propagation) {
+                    IRO_CopyAndConstantPropagation();
+                    if (copts.opt_foldconstants) {
+                        IRO_ConstantFolding();
+                    }
+                    if (copts.opt_optimizecontrolflow) {
+                        IRO_EvaluateConditionals();
+                        IRO_SetLoopDepth();
+                    }
+                    IRO_DumpAfterPhase(
+                        "Second pass:IRO_CopyAndConstantPropagation, IRO_ConstantFolding, IRO_EvaluateConditionals",
+                        FALSE
+                    );
+                }
+
+                if (copts.commonsubs) {
+                    if (pass == 0) {
+                        if (!copts.deadstore && !copts.propagation) {
+                            IRO_UseDef301();
+                        }
+                        func_0058EB60();
+                    }
+                    IRO_CommonSubs();
+                    IRO_DumpAfterPhase("IRO_CommonSubs", FALSE);
+                }
+
+                IRO_UpdateFlagsOnInts(IRO_FirstLinear);
+                IRO_UpdateVars();
+                if (copts.opt_arithtransformation) {
+                    IRO_DoTransformations301(IRO_FirstLinear);
+                    IRO_DumpAfterPhase("IRO_DoTransformations", FALSE);
+                }
+                if (copts.opt_foldconstants) {
+                    IRO_ConstantFolding();
+                    IRO_DumpAfterPhase("IRO_ConstantFolding", FALSE);
+                }
+
+                do {
+                    do {
+                        IRO_UpdateFlagsOnInts(IRO_FirstLinear);
+                        changed = FALSE;
+                        if (copts.deadcode) {
+                            IRO_RemoveUnreachable();
+                            IRO_DumpAfterPhase("IRO_RemoveUnreachable", FALSE);
+                        }
+                        if (copts.opt_optimizecontrolflow) {
+                            changed = IRO_RemoveRedundantJumps();
+                            IRO_DumpAfterPhase("IRO_RemoveRedundantJumps", FALSE);
+                        }
+                        changed |= IRO_RemoveLabels();
+                        IRO_DumpAfterPhase("IRO_RemoveLabels", FALSE);
+                        if (copts.opt_optimizecontrolflow) {
+                            changed |= IRO_DoJumpChaining();
+                            IRO_DumpAfterPhase("IRO_DoJumpChaining", FALSE);
+                        }
+                        if (copts.propagation) {
+                            changed |= IRO_CopyAndConstantPropagation();
+                            IRO_DumpAfterPhase("IRO_CopyAndConstantPropagation", FALSE);
+                            if (copts.opt_foldconstants) {
+                                IRO_ConstantFolding();
+                                IRO_DumpAfterPhase("IRO_ConstantFolding", FALSE);
+                            }
+                        }
+                        if (copts.deadstore || copts.propagation) {
+                            IRO_UseDef301();
+                            IRO_DumpAfterPhase("IRO_UseDef", FALSE);
+                            if (copts.deadstore) {
+                                changed |= IRO_DeadStore();
+                                IRO_DumpAfterPhase("IRO_DeadStore", FALSE);
+                            }
+                            if (copts.propagation) {
+                                changed |= IRO_PropagateSelfAssignments();
+                                IRO_DumpAfterPhase("IRO_PropagateSelfAssignments", FALSE);
+                            }
+                        }
+                        if (copts.opt_optimizecontrolflow) {
+                            changed |= IRO_EvaluateConditionals();
+                            IRO_DumpAfterPhase("IRO_EvaluateConditionals", FALSE);
+                        }
+                    } while (changed);
+                    if (copts.opt_removeemptyloops) {
+                        changed = IRO_RemoveAllEmptyLoops();
+                        IRO_DumpAfterPhase("IRO_RemoveAllEmptyLoops", FALSE);
+                    }
+                } while (changed);
+            }
+
+            if (copts.lifetimes) {
+                IRO_UseDef301();
+                IRO_SplitLifetimes();
+                IRO_DumpAfterPhase("IRO_SplitLifetimes", FALSE);
+            }
+            if (copts.unk206[0]) {
+                IRO_ComputeSuccPred();
+                func_00594C60();
+            }
+            if (copts.opt_arithtransformation) {
+                IRO_DoTransformations301(IRO_FirstLinear);
+                IRO_DumpAfterPhase("IRO_DoTransformations", FALSE);
+            }
+        }
+
+        if (copts.opt_scalarize) {
+            IRO_RewriteBitFieldTemps();
+            IRO_DumpAfterPhase("IRO_RewriteBitFieldTemps", FALSE);
+        }
+        if (copts.opt_recomposeaggregates) {
+            IRO_RecomposeAssignments();
+            IRO_DumpAfterPhase("IRO_RecomposeAssignments", FALSE);
+            if (copts.propagation) {
+                IRO_CopyAndConstantPropagation();
+                IRO_DumpAfterPhase("IRO_CopyAndConstantPropagation", FALSE);
+            }
+            if (copts.deadstore) {
+                IRO_UseDef301();
+                IRO_DumpAfterPhase("IRO_UseDef", FALSE);
+                IRO_DeadStore();
+                IRO_DumpAfterPhase("IRO_DeadStore", FALSE);
+            }
+        }
+        if (copts.opt_pointer_analysis && func) {
+            IRO_AnalyzePointers(func);
+        }
+        IRO_RegenerateExpressions();
+        IRO_DumpAfterPhase("IRO_RegenerateExpressions", FALSE);
+        if (copts.opt_rebuildconditionals && copts.opt_econdsfromarithmeticexpressions) {
+            IRO_DoECONDTransformations(IRO_FirstLinear);
+            IRO_DumpAfterPhase("IRO_DoECONDTransformations", FALSE);
+        }
+        if (copts.opt_unpromotetypes) {
+            IRO_UnpromoteTypesLinear(IRO_FirstLinear, IRO_LastLinear, TRUE);
+            IRO_DumpAfterPhase("IRO_UnpromoteTypesLinear", FALSE);
+        }
+        if (copts.opt_arithtransformation) {
+            IRO_DoTransformations301(IRO_FirstLinear);
+            IRO_DumpAfterPhase("IRO_DoTransformations", FALSE);
+        }
+        if (copts.opt_optimizecontrolflow && copts.opt_repositioncode) {
+            IRO_BuildFlowgraph(IRO_FirstLinear);
+            IRO_RepositionCode();
+            IRO_DumpAfterPhase("IRO_RepositionCode", FALSE);
+        }
+    }
+
+    IRO_TransformSelfAssignmentsToAssignments(IRO_FirstLinear);
+    IRO_CountUsage();
+    IRO_SetLoopDepth();
+    IRO_DumpBeforePhase("IRO_Delinearize", FALSE);
+
+    statements = IRO_Delinearize(IRO_FirstNode, NULL);
+    IRO_ForgetAddressedLabels();
+    IRO_ZapVarPtrs301();
+    freeoheap();
+    if (copts.dumpir_postiro) {
+        ExpandIR_Dump(statements, func);
+    }
+    return statements;
+}
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
 #endif

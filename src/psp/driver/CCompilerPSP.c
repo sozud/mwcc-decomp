@@ -322,7 +322,9 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
     copts.poolstrings = pFrontEnd.poolstrings;
     copts.dontinline = pFrontEnd.dontinline;
     copts.RTTI = pFrontEnd.useRTTI;
+#if !MWCC_ARM // b137: copts holds the name (CCompilerARM.c copies it)
     copts.oldprefixname = (StringPtr)pFrontEnd.prefixname;
+#endif
     copts.multibyteaware = pFrontEnd.multibyteaware;
     copts.unsigned_char = pFrontEnd.unsignedchars;
     copts.auto_inline = pFrontEnd.autoinline;
@@ -339,14 +341,14 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
         copts.warn_no_typename = TRUE;
     }
     copts.c9x = pFrontEnd.c99;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.inline_bottom_up = pFrontEnd.bottomupinline;
 #else
     copts.inline_bottom_up = pFrontEnd.bottomupinline;
 #endif
     copts.unknown52 = 15;
     copts.inline_bottom_up_once = TRUE;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.inlinemaxsize = 256;
     COPTS_T.inlinemaxtotalsize = 10000;
 #else
@@ -373,7 +375,7 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
 
     copts.optimizationlevel = pGlobalOptimizer.optimizationlevel;
     copts.optimizesize = (Boolean)(pGlobalOptimizer.optfor == 1);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.crippled = crippled;
 #else
     copts.crippled = crippled;
@@ -443,7 +445,9 @@ static Boolean setup_param_block(CWPluginContext context) {
 
     cparams.targetOS = tinfo.targetOS;
     cparams.targetCPU = tinfo.targetCPU;
+#if !MWCC_ARM // b137: the parameter block holds the name (CPrep.h)
     cparams.idetargetname = target_name;
+#endif
     if (CWGetTargetName(context, cparams.idetargetname, sizeof(target_name)) != cwNoErr) {
         return FALSE;
     }

@@ -1,6 +1,6 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #include <stdlib.h>
 #endif
 #endif
@@ -26,11 +26,12 @@
 #include <stdio.h>
 #include <string.h>
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 FILE* DumpFile; // b52: not in this unit's .bss (IRO_SetupDump 0x51F600 writes 0x5A3818)
 #else
 static FILE* DumpFile;
 #endif
+#if MWCC_OLD
 #if MWCCPSP
 static char* nodenames[IRO_MAXEXPR];
 #else
@@ -213,7 +214,7 @@ void IRO_InitializeNodeNamesArray(void) {
     nodenames[EDEFINE] = "EDEFINE";
     nodenames[EREUSE] = "EREUSE";
     nodenames[EASSBLK] = "EASSBLK";
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     nodenames[EVECTOR128CONST] = "EVECTOR128CONST";
 #endif
     nodenames[ECONDASS] = "ECONDASS";
@@ -223,8 +224,8 @@ void IRO_InitializeNodeNamesArray(void) {
 static void DumpENode(ENode* enode) {
     char buf[64];
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     if (IRO_Log) {
 #else
     if (!IRO_Log) {
@@ -245,10 +246,10 @@ static void DumpENode(ENode* enode) {
             case EFLOATCONST:
                 fprintf(DumpFile, "%g", enode->data.floatval.data.value);
                 break;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EVECTOR128CONST:
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
                 fprintf(
@@ -264,10 +265,10 @@ static void DumpENode(ENode* enode) {
                 break;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
@@ -281,8 +282,8 @@ static void DumpLinearNode(IROLinear* linear) {
     }
 
     fprintf(DumpFile, "%4d: ", linear->index);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     // MWCCPS2_IRODUMP=2: each node's result type (type, size) first
     if (getenv("MWCCPS2_IRODUMP") && getenv("MWCCPS2_IRODUMP")[0] == '2' && linear->rtype) {
         fprintf(
@@ -344,7 +345,7 @@ static void DumpLinearNode(IROLinear* linear) {
             fprintf(DumpFile, "Switch %d", linear->u.swtch.cond->index);
             break;
         case IROLinearOp3Arg:
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3's dump says "Cond %d %d %d" (only ECOND makes one)
+#if OLD_IS(OLD_233) // 2.3.3's dump says "Cond %d %d %d" (only ECOND makes one)
             fprintf(
                 DumpFile,
                 "Cond %d %d %d",
@@ -424,12 +425,19 @@ static void DumpLinearNode(IROLinear* linear) {
     if (linear->flags & IROLF_CounterLoop) {
         fprintf(DumpFile, " <counter loop>");
     }
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3's dump has neither flag name
+#if !OLD_IS(OLD_233) // 2.3.3's dump has neither flag name
     if (linear->flags & IROLF_BitfieldIndirect) {
         fprintf(DumpFile, " <bitfield_indirect>");
     }
     if (linear->flags & IROLF_CouldError) {
         fprintf(DumpFile, " <could_error>");
+    }
+#endif
+#if MWCC_PS2_SHARED && MWCCPSP_NATIVE
+    // the originals' dump has this flag too (" <inv_ass_cand>"); natively only, so that a native
+    // dump lines up with an original's (tools/mwccps2/b95/re/irolog.sh)
+    if (linear->flags & IROLF_Unk200000) {
+        fprintf(DumpFile, " <inv_ass_cand>");
     }
 #endif
 
@@ -474,8 +482,8 @@ void IRO_DumpLinearList(IROLinear* linear) {
 static void DumpList(int num, UInt16* list) {
     int i;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     if (IRO_Log) {
 #else
     if (!IRO_Log) {
@@ -490,14 +498,15 @@ static void DumpList(int num, UInt16* list) {
         }
         fprintf(DumpFile, "\n");
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
-#if !MWCCPS2 // PS2: in IrObitvect.c (IroBitVect.c), apart from func_00557340
+// PS2: in IrObitvect.c (IroBitVect.c), apart from func_00557340
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD
 void IRO_DumpBits(char* name, BitVector* bv) {
     SInt32 i;
     SInt32 rangeStart;
@@ -545,18 +554,61 @@ void IRO_DumpBits(char* name, BitVector* bv) {
     fprintf(DumpFile, "\n");
 }
 #endif
+#endif
 
 #if MWCCPSP
 // 3.0.1 logs each phase with the ticks since the function started; the flow
 // graph is dumped when asked or under copts.opt_alwaysdumpopts.
 static UInt32 IRO_DumpTicks;
 
-void IRO_ResetDumpTicks(void) {
-    IRO_DumpTicks = COS_GetTicks();
+void IRO_DumpBeforePhase(char* str, Boolean dumpGraph) {
+#if MWCC_PS2_SHARED
+    if (dumpGraph || copts.opt_alwaysdumpopts) {
+        IRO_Dump(
+            "Dumping function %s before %s (tick %u)\n",
+            FunctionName ? FunctionName->name->name : "Init-code",
+            str,
+            COS_GetTicks() - IRO_DumpTicks
+        );
+        IRO_Dump(
+            "--------------------------------------------------------------------------------\n"
+        );
+        IRO_DumpFlowgraph();
+    } else {
+        IRO_Dump(
+            "Optimizing function %s before %s (tick %u)\n",
+            FunctionName ? FunctionName->name->name : "Init-code",
+            str,
+            COS_GetTicks() - IRO_DumpTicks
+        );
+    }
+#else
+            if (!dumpGraph && !copts.opt_alwaysdumpopts) {
+                IRO_Dump(
+                    "Optimizing function %s before %s (tick %u)\n",
+                    FunctionName ? FunctionName->name->name : "Init-code",
+                    str,
+                    COS_GetTicks() - IRO_DumpTicks
+                );
+            } else {
+                IRO_Dump(
+                    "Dumping function %s before %s (tick %u)\n",
+                    FunctionName ? FunctionName->name->name : "Init-code",
+                    str,
+                    COS_GetTicks() - IRO_DumpTicks
+                );
+                IRO_Dump(
+                    "--------------------------------------------------------------------------------\n"
+                );
+                IRO_DumpFlowgraph();
+            }
+#endif
 }
 
 void IRO_DumpAfterPhase(char* str, Boolean dumpGraph) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || ((MWCC_PS2_SHARED || MWCC_ARM) && MWCCPSP_NATIVE)
+    // debugging aid: MWCCPS2_NUMTRACE prints each phase and the linear count (an original hooked
+    // the same way prints the same: tools/mwccps2/b95/re/hook.py)
     {
         extern char* getenv(const char*);
         static int on = -1;
@@ -574,7 +626,7 @@ void IRO_DumpAfterPhase(char* str, Boolean dumpGraph) {
         }
     }
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (dumpGraph || copts.opt_alwaysdumpopts) {
         IRO_Dump(
             "Dumping function %s after %s (tick %u)\n",
@@ -595,94 +647,55 @@ void IRO_DumpAfterPhase(char* str, Boolean dumpGraph) {
         );
     }
 #else
-    if (!dumpGraph && !copts.opt_alwaysdumpopts) {
-        IRO_Dump(
-            "Optimizing function %s after %s (tick %u)\n",
-            FunctionName ? FunctionName->name->name : "Init-code",
-            str,
-            COS_GetTicks() - IRO_DumpTicks
-        );
-    } else {
-        IRO_Dump(
-            "Dumping function %s after %s (tick %u)\n",
-            FunctionName ? FunctionName->name->name : "Init-code",
-            str,
-            COS_GetTicks() - IRO_DumpTicks
-        );
-        IRO_Dump(
-            "--------------------------------------------------------------------------------\n"
-        );
-        IRO_DumpFlowgraph();
-    }
-#endif
-}
-
-void IRO_DumpBeforePhase(char* str, Boolean dumpGraph) {
-#if MWCCPS2
-    if (dumpGraph || copts.opt_alwaysdumpopts) {
-        IRO_Dump(
-            "Dumping function %s before %s (tick %u)\n",
-            FunctionName ? FunctionName->name->name : "Init-code",
-            str,
-            COS_GetTicks() - IRO_DumpTicks
-        );
-        IRO_Dump(
-            "--------------------------------------------------------------------------------\n"
-        );
-        IRO_DumpFlowgraph();
-    } else {
-        IRO_Dump(
-            "Optimizing function %s before %s (tick %u)\n",
-            FunctionName ? FunctionName->name->name : "Init-code",
-            str,
-            COS_GetTicks() - IRO_DumpTicks
-        );
-    }
-#else
-    if (!dumpGraph && !copts.opt_alwaysdumpopts) {
-        IRO_Dump(
-            "Optimizing function %s before %s (tick %u)\n",
-            FunctionName ? FunctionName->name->name : "Init-code",
-            str,
-            COS_GetTicks() - IRO_DumpTicks
-        );
-    } else {
-        IRO_Dump(
-            "Dumping function %s before %s (tick %u)\n",
-            FunctionName ? FunctionName->name->name : "Init-code",
-            str,
-            COS_GetTicks() - IRO_DumpTicks
-        );
-        IRO_Dump(
-            "--------------------------------------------------------------------------------\n"
-        );
-        IRO_DumpFlowgraph();
-    }
-#endif
-}
-#else
-        void IRO_DumpAfterPhase(char* str, Boolean dumpGraph) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-            // native only: MWCCPS2_IRODUMP dumps every phase (compare a hybrid whose
-            // IRO_Setup sets IRO_Log and whose IRO_DumpAfterPhase ignores dumpGraph)
-            if (IRO_Log && getenv("MWCCPS2_IRODUMP")) {
-                dumpGraph = TRUE;
-            }
-#endif
-            if (dumpGraph) {
+            if (!dumpGraph && !copts.opt_alwaysdumpopts) {
                 IRO_Dump(
-                    "Dumping function %s after %s \n",
+                    "Optimizing function %s after %s (tick %u)\n",
                     FunctionName ? FunctionName->name->name : "Init-code",
-                    str
+                    str,
+                    COS_GetTicks() - IRO_DumpTicks
+                );
+            } else {
+                IRO_Dump(
+                    "Dumping function %s after %s (tick %u)\n",
+                    FunctionName ? FunctionName->name->name : "Init-code",
+                    str,
+                    COS_GetTicks() - IRO_DumpTicks
                 );
                 IRO_Dump(
                     "--------------------------------------------------------------------------------\n"
                 );
                 IRO_DumpFlowgraph();
             }
-        }
+#endif
+}
+
+void IRO_ResetDumpTicks(void) {
+    IRO_DumpTicks = COS_GetTicks();
+}
+#else
+void IRO_DumpAfterPhase(char* str, Boolean dumpGraph) {
+#if MWCC_OLD
+    // native only: MWCCPS2_IRODUMP dumps every phase (compare a hybrid whose
+    // IRO_Setup sets IRO_Log and whose IRO_DumpAfterPhase ignores dumpGraph)
+    if (IRO_Log && getenv("MWCCPS2_IRODUMP")) {
+        dumpGraph = TRUE;
+    }
+#endif
+    if (dumpGraph) {
+        IRO_Dump(
+            "Dumping function %s after %s \n",
+            FunctionName ? FunctionName->name->name : "Init-code",
+            str
+        );
+        IRO_Dump(
+            "--------------------------------------------------------------------------------\n"
+        );
+        IRO_DumpFlowgraph();
+    }
+}
 #endif
 
+#if MWCC_OLD
 void IRO_LogForFunction(char* name) {
     if (FunctionName) {
         if (!strcmp(FunctionName->name->name, name)) {
@@ -846,11 +859,6 @@ void IRO_DumpDf(void) {
 }
 
 #if MWCCPSP
-// 0x557340: logging is on
-Boolean func_00557340(void) {
-    return IRO_Log && DumpFile;
-}
-
 // 0x5754A0
 void IRO_DumpExprs(void) {
     IROExpr* expr;
@@ -860,7 +868,7 @@ void IRO_DumpExprs(void) {
     }
     IRO_Dump("Expressions\n\n");
     for (expr = IRO_FirstExpr; expr; expr = expr->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         IRO_Dump(
             "%4d: %d FN:%d CE:%d NS:%d ",
             expr->index,
@@ -909,6 +917,7 @@ void IRO_DumpExprs(void) {
             fprintf(DumpFile, "\n");
         }
 #endif
+#endif
 
 #if MWCCPSP
 // 3.0.1: the back end may name the log (IRO_GetLogFileNameHook); otherwise
@@ -916,13 +925,14 @@ void IRO_DumpExprs(void) {
 void IRO_SetupDump(void) {
     char name[256];
     int i;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     int len;
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || ((MWCC_PS2_SHARED || MWCC_ARM) && MWCCPSP_NATIVE)
     // debugging aid: MWCCPS2_IROLOG=1 writes the IRO log, =2 also every
-    // phase's dump (opt_alwaysdumpopts), as gdb used to set them
+    // phase's dump (opt_alwaysdumpopts), as gdb used to set them (an original
+    // patched to set IRO_Log writes the same log: tools/mwccps2/b95/re/irolog.sh)
     {
         extern char* getenv(const char*);
         char* e = getenv("MWCCPS2_IROLOG");
@@ -939,11 +949,10 @@ void IRO_SetupDump(void) {
             IRO_GetLogFileNameHook(name, sizeof(name));
         } else {
             COS_FileGetPathName(name, &cparams.sourcefile, NULL);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             // 0x569A00: the scan starts at the terminator and the room left
             // for ".log" comes from the length before the cut
-            len = strlen(name);
-            for (i = len; i >= 0; i--) {
+            for (i = len = strlen(name); i >= 0; i--) {
                 if (name[i] == '/' || name[i] == '\\') {
                     break;
                 }
@@ -954,13 +963,13 @@ void IRO_SetupDump(void) {
             }
             strncat(name, ".log", 255 - len);
 #else
-            for (i = strlen(name) - 1; i >= 0 && name[i] != '/' && name[i] != '\\'; i--) {
-                if (name[i] == '.') {
-                    name[i] = 0;
-                    break;
-                }
-            }
-            strncat(name, ".log", 255 - strlen(name));
+                    for (i = strlen(name) - 1; i >= 0 && name[i] != '/' && name[i] != '\\'; i--) {
+                        if (name[i] == '.') {
+                            name[i] = 0;
+                            break;
+                        }
+                    }
+                    strncat(name, ".log", 255 - strlen(name));
 #endif
         }
         if ((DumpFile = fopen(name, "wt")) == NULL) {
@@ -969,29 +978,29 @@ void IRO_SetupDump(void) {
     }
 }
 #else
-        void IRO_SetupDump(void) {
-            char name[256];
-            int i;
+void IRO_SetupDump(void) {
+    char name[256];
+    int i;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-            if (getenv("MWCCPS2_IRODUMP")) {
-                IRO_Log = TRUE;
-            }
+#if MWCC_OLD
+    if (getenv("MWCCPS2_IRODUMP")) {
+        IRO_Log = TRUE;
+    }
 #endif
-            if (IRO_Log) {
-                COS_FileGetPathName(name, &cparams.sourcefile, NULL);
-                for (i = strlen(name); i >= 0; i--) {
-                    if (name[i] == '.') {
-                        name[i] = 0;
-                        break;
-                    }
-                }
-                strcat(name, ".log");
-                if ((DumpFile = fopen(name, "wt")) == NULL) {
-                    IRO_Log = FALSE;
-                }
+    if (IRO_Log) {
+        COS_FileGetPathName(name, &cparams.sourcefile, NULL);
+        for (i = strlen(name); i >= 0; i--) {
+            if (name[i] == '.') {
+                name[i] = 0;
+                break;
             }
         }
+        strcat(name, ".log");
+        if ((DumpFile = fopen(name, "wt")) == NULL) {
+            IRO_Log = FALSE;
+        }
+    }
+}
 #endif
 
 void IRO_CleanupDump(void) {
@@ -1013,6 +1022,17 @@ void IRO_Dump(char* format, ...) {
     va_end(va);
 }
 
+#if MWCCPSP
+void IRO_FlushDump(void) {
+    fflush(DumpFile);
+}
+
+Boolean func_00557340(void) {
+    return IRO_Log && DumpFile;
+}
+#endif
+
+#if MWCC_OLD
 void IRO_DumpAddr(IROAddrRecord* rec) {
     IROElmList* list;
 
@@ -1042,7 +1062,7 @@ void IRO_DumpAddr(IROAddrRecord* rec) {
 static void IRO_DumpType(Type* type) {
     char buf[256];
     IRO_SpellType(type, buf);
-#if MWCCPS2 // b210/b198 (IroType.c) write through IRO_Dump
+#if MWCC_PS2_SHARED // b210/b198 (IroType.c) write through IRO_Dump
     IRO_Dump(" (%s)", buf);
 #else
             fprintf(DumpFile, " (%s)", buf);
@@ -1216,3 +1236,4 @@ void IRO_SpellType(Type* type, char* buf) {
             break;
     }
 }
+#endif

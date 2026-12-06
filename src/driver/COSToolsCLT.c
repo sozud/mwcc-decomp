@@ -22,6 +22,9 @@
 #include <stdlib.h>
 #include <string.h>
 #endif
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 static void COS_pstrcpy(StringPtr dst, ConstStringPtr src) {
     short cnt;
@@ -35,11 +38,26 @@ static void COS_pstrcpy(StringPtr dst, ConstStringPtr src) {
 #if MWCCPSP
 // 3.0.1 keeps its memory in the plugin shell's handles. A Handle is a record
 // whose first field is the locked block, so *h still reaches the data.
+#if MWCC_ARM
+// mwccarm: the record comes from the shell's memory (14 bytes) and keeps the shell handle
+// unlocked unless COS_LockHandle locked it (1, or 2 for COS_LockHandleHi)
+#pragma pack(push, 2)
+typedef struct COSHandleRec {
+    void* ptr;
+    SInt32 reserved;
+    CWMemHandle mh;
+    UInt8 locked;
+} COSHandleRec;
+#pragma pack(pop)
+
+extern CW_CALLBACK CWFreeMemory(CWPluginContext context, void* ptr, Boolean isPermanent);
+#else
 typedef struct COSHandleRec {
     void* ptr;
     SInt32 reserved;
     CWMemHandle mh;
 } COSHandleRec;
+#endif
 
 static Boolean cos_memerror; // 0x5E8DAC
 static HINSTANCE cos_instance; // 0x5E8DAE
@@ -50,6 +68,26 @@ static void COS_ClearMemError(void) {
     cos_memerror = FALSE;
 }
 
+#if MWCC_ARM
+static COSHandleRec* COS_NewHandleRec(void) {
+    COSHandleRec* rec;
+
+    if (!CWAllocateMemory(cos_context, sizeof(COSHandleRec), FALSE, (void**)&rec) && rec) {
+        return rec;
+    }
+    cos_memerror = TRUE;
+    return NULL;
+}
+
+static int COS_FreeHandleRec(COSHandleRec* rec) {
+    if (rec) {
+        CWFreeMemory(cos_context, rec, FALSE);
+        return 0;
+    }
+    cos_memerror = TRUE;
+    return 0;
+}
+#else
 // 0x439060
 static COSHandleRec* COS_NewHandleRec(void) {
     COSHandleRec* rec = (COSHandleRec*)calloc(sizeof(COSHandleRec), 1);
@@ -69,6 +107,7 @@ static int COS_FreeHandleRec(COSHandleRec* rec) {
     cos_memerror = TRUE;
     return 0;
 }
+#endif
 
 // 0x4390A0
 static Boolean COS_IsHandleRec(COSHandleRec* rec) {
@@ -107,9 +146,17 @@ Handle TempNewHandle301(SInt32 size, Boolean sys) {
         return NULL;
     }
     err = CWAllocMemHandle(cos_context, size, sys, &rec->mh);
+#if MWCC_ARM
+    if (!err) {
+        CWLockMemHandle(cos_context, rec->mh, FALSE, &rec->ptr);
+        err = CWUnlockMemHandle(cos_context, rec->mh);
+        rec->locked = 0;
+    }
+#else
     if (!err) {
         err = CWLockMemHandle(cos_context, rec->mh, FALSE, &rec->ptr);
     }
+#endif
     if (err) {
         if (rec->mh) {
             CWFreeMemHandle(cos_context, rec->mh);
@@ -150,7 +197,92 @@ Handle COS_NewOSHandle(SInt32 logicalSize) {
 }
 #endif
 
-#if MWCCPSP
+#if MWCC_ARM
+void COS_FreeHandle(Handle handle) {
+    COSHandleRec* rec = (COSHandleRec*)handle;
+
+    if (!rec) {
+        return;
+    }
+    if (!COS_IsHandleRec(rec)) {
+        cos_memerror = TRUE;
+    } else if (rec->mh) {
+        if ((rec->locked && CWUnlockMemHandle(cos_context, rec->mh)) ||
+            CWFreeMemHandle(cos_context, rec->mh)) {
+            cos_memerror = TRUE;
+        }
+        COS_FreeHandleRec(rec);
+    }
+}
+
+Boolean COS_ResizeHandle(Handle handle, SInt32 newSize) {
+    COSHandleRec* rec = (COSHandleRec*)handle;
+
+    if (!rec || !COS_IsHandleRec(rec)) {
+        cos_memerror = TRUE;
+        return FALSE;
+    }
+    if ((rec->locked && CWUnlockMemHandle(cos_context, rec->mh)) ||
+        CWResizeMemHandle(cos_context, rec->mh, newSize) ||
+        CWLockMemHandle(cos_context, rec->mh, FALSE, &rec->ptr)) {
+        cos_memerror = TRUE;
+        return FALSE;
+    }
+    if (rec->locked || !CWUnlockMemHandle(cos_context, rec->mh)) {
+        return TRUE;
+    }
+    cos_memerror = TRUE;
+    return FALSE;
+}
+
+void COS_LockHandle(Handle handle) {
+    COSHandleRec* rec = (COSHandleRec*)handle;
+
+    if (!rec || !COS_IsHandleRec(rec)) {
+        cos_memerror = TRUE;
+        return;
+    }
+    if (!rec->locked) {
+        if (CWLockMemHandle(cos_context, rec->mh, FALSE, &rec->ptr)) {
+            cos_memerror = TRUE;
+            return;
+        }
+        rec->locked = 1;
+    }
+}
+
+void COS_LockHandleHi(Handle handle) {
+    COSHandleRec* rec = (COSHandleRec*)handle;
+
+    if (!rec || !COS_IsHandleRec(rec)) {
+        cos_memerror = TRUE;
+        return;
+    }
+    if (!rec->locked) {
+        if (CWLockMemHandle(cos_context, rec->mh, TRUE, &rec->ptr)) {
+            cos_memerror = TRUE;
+            return;
+        }
+        rec->locked = 2;
+    }
+}
+
+void COS_UnlockHandle(Handle handle) {
+    COSHandleRec* rec = (COSHandleRec*)handle;
+
+    if (!rec || !COS_IsHandleRec(rec)) {
+        cos_memerror = TRUE;
+        return;
+    }
+    if (rec->locked) {
+        if (CWUnlockMemHandle(cos_context, rec->mh)) {
+            cos_memerror = TRUE;
+            return;
+        }
+        rec->locked = 0;
+    }
+}
+#elif MWCCPSP
 void COS_FreeHandle(Handle handle) {
     COSHandleRec* rec = (COSHandleRec*)handle;
 
@@ -193,23 +325,25 @@ Boolean COS_ResizeHandle(Handle handle, SInt32 newSize) {
 }
 #endif
 
+#if !MWCC_ARM
 void COS_LockHandle(Handle handle) {
-#if !MWCCPSP
+#if MWCC_OLD_EARLY
     HLock(handle);
 #endif
 }
 
 void COS_LockHandleHi(Handle handle) {
-#if !MWCCPSP
+#if MWCC_OLD_EARLY
     HLockHi(handle);
 #endif
 }
 
 void COS_UnlockHandle(Handle handle) {
-#if !MWCCPSP
+#if MWCC_OLD_EARLY
     HUnlock(handle);
 #endif
 }
+#endif
 #if MWCCPSP
 
 #endif
@@ -223,6 +357,18 @@ void* COS_AllocateMemory(SInt32 size) {
     cos_memerror |= (err != 0);
     return err ? NULL : ptr;
 }
+
+#if MWCC_ARM
+// b137 0x4409D0
+void COS_FreeMemory(void* ptr) {
+    CWResult err;
+
+    if (ptr) {
+        err = CWFreeMemory(cos_context, ptr, FALSE);
+        cos_memerror |= (err != 0);
+    }
+}
+#endif
 
 // 0x4392D0: hands the shell handle over and frees the record
 CWMemHandle COS_DetachHandle(Handle* handle) {
@@ -265,7 +411,7 @@ const char* COS_GetFileExtension(const char* path) {
 #endif
 
 SInt32 COS_GetTicks(void) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     return (GetTickCount() * 60) / 1000;
 #else
     return LMGetTicks();
@@ -444,6 +590,110 @@ OSErr COS_FileClose(SInt16 refNum) {
 
 #endif
 #if MWCCPSP
+static int COS_FileFixPath(const char* path, char* buffer) {
+    const char* src;
+    char* dst;
+    char drive;
+    char c;
+
+    if (strlen(path) > 260) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    if (buffer == NULL) {
+        buffer = (char*)path;
+    }
+    c = path[0];
+    src = path;
+    dst = buffer;
+    if (c == '/' &&
+        path[1] == '/' &&
+        isalpha(drive = path[2]) &&
+        (path[3] == '/' || path[3] == 0)) {
+        buffer[0] = drive;
+        dst += 2;
+        buffer[1] = ':';
+        src += 3;
+    } else if (isalpha(c) && path[1] == ':') {
+        buffer[0] = c & 0xDF;
+        dst += 2;
+        src += 2;
+        buffer[1] = ':';
+    }
+    while (*src) {
+        if (*src == '/') {
+            *dst++ = '\\';
+        } else {
+            *dst++ = *src;
+        }
+        src++;
+    }
+    *dst = 0;
+    return 0;
+}
+
+int COS_FileMakeSpec(COSFileSpec* spec, const char* path) {
+    char canon[260];
+    char full[260];
+    char* filePart;
+    const char* name;
+    char* end;
+    DWORD attr;
+    int err;
+    int dirlen;
+    int namelen;
+
+    spec->path[0] = 0;
+    if ((err = COS_FileFixPath(path, canon))) {
+        return err;
+    }
+    if (!GetFullPathNameA(canon, sizeof(full), full, &filePart)) {
+        return GetLastError();
+    }
+    end = full + strlen(full) - 1;
+    name = strrchr(path, '\\');
+    if (name != NULL) {
+        name++;
+    } else {
+        name = path;
+    }
+    if (strcmp(name, "..") && strcmp(name, ".") && name[strlen(name) - 1] == '.' && *end != '.') {
+        *++end = '.';
+        end[1] = 0;
+    }
+    attr = GetFileAttributesA(full);
+    if (attr == (DWORD)-1) {
+        attr = GetLastError();
+        if (attr && attr != ERROR_FILE_NOT_FOUND && attr != ERROR_PATH_NOT_FOUND) {
+            return attr;
+        }
+    } else if (attr & FILE_ATTRIBUTE_DIRECTORY) {
+        filePart = NULL;
+    }
+    if (filePart == NULL) {
+        filePart = end + 1;
+        if (filePart[-1] == '.') {
+            filePart--;
+        }
+        if (filePart[-1] != '\\') {
+            *filePart++ = '\\';
+            *filePart = 0;
+        }
+    }
+    dirlen = filePart - full;
+    if (dirlen >= sizeof(spec->path)) {
+        spec->path[0] = 0;
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    memcpy(spec->path, full, dirlen);
+    spec->path[dirlen] = 0;
+    namelen = strlen(filePart);
+    if (namelen >= 256) {
+        return ERROR_BUFFER_OVERFLOW;
+    }
+    memcpy(&spec->path[dirlen], filePart, namelen + 1);
+    return 0;
+}
+
 // 0x439A70: a directory's path gets its trailing backslash; the Win32 error
 // if the path does not exist
 int func_00439A70(char* path) {
@@ -463,6 +713,185 @@ int func_00439A70(char* path) {
     }
     return 0;
 }
+
+#if MWCC_ARM
+// 0x441140
+int COS_FileDelete(const COSFileSpec* spec) {
+    if (DeleteFileA((const char*)spec)) {
+        return 0;
+    }
+    return GetLastError();
+}
+#endif
+
+#if MWCC_ARM
+// 0x440AC0: path's extension replaced by ext (or ext appended), within size bytes and a name of at
+// most 256; 0x6F if it cannot fit
+static int COS_SetExtension(char* path, SInt32 size, const char* ext, Boolean append) {
+    SInt32 maxname;
+    const char* name;
+    char* dot;
+
+    maxname = size > 0x100 ? 0x100 : size;
+    if ((UInt32)size > 0x104) {
+        size = 0x104;
+    }
+    name = COS_GetFileName(path);
+    if (append) {
+        dot = (char*)name + strlen(name);
+    } else {
+        dot = (char*)COS_GetFileExtension(name);
+    }
+    if (strlen(ext) + (dot - path) + 1 >= (UInt32)size) {
+        dot = path + size - strlen(ext) - 1;
+    } else if (strlen(ext) + (dot - name) + 1 >= (UInt32)maxname) {
+        dot = (char*)name + maxname - strlen(ext) - 1;
+    }
+    if (dot < path) {
+        return 0x6F;
+    }
+    strcpy(dot, ext);
+    return 0;
+}
+
+// 0x440DF0
+int COS_FileChangeExtension(COSFileSpec* spec, const char* ext, Boolean append) {
+    char path[0x104];
+    int err;
+
+    COS_FileGetPathName(path, spec, NULL);
+    err = COS_SetExtension(path, sizeof(path), ext, append);
+    if (err) {
+        return err;
+    }
+    return COS_FileMakeSpec(spec, path);
+}
+
+// 0x441590: 0 if the file exists (5 for a directory), else the system's error
+int COS_FileTest(const COSFileSpec* spec) {
+    DWORD attrs;
+
+    attrs = GetFileAttributesA((const char*)spec);
+    if (attrs == (DWORD)-1) {
+        return GetLastError();
+    }
+    if (attrs & FILE_ATTRIBUTE_DIRECTORY) {
+        return 5;
+    }
+    return 0;
+}
+
+// 0x441740: the same path, ignoring case
+Boolean COS_EqualFileNames(const COSFileSpec* a, const COSFileSpec* b) {
+    const char* pa = (const char*)a;
+    const char* pb = (const char*)b;
+    int i;
+
+    for (i = 0; pa[i] && pb[i]; i++) {
+        if (toupper(pb[i]) != toupper(pa[i])) {
+            break;
+        }
+    }
+    return pa[i] == 0 && pb[i] == 0;
+}
+
+#endif
+
+int COS_FileGetModDate(const COSFileSpec* spec, COSFileTime* mdDat) {
+    COSFileTime writeTime;
+    FILETIME creationTime;
+    COSFileRef refNum;
+    int err;
+
+    if ((err = COS_FileOpen(spec, &refNum))) {
+        return err;
+    }
+    if (GetFileTime(refNum, &creationTime, NULL, (FILETIME*)&writeTime)) {
+        err = 0;
+    } else {
+        err = GetLastError();
+    }
+    COS_FileClose(refNum);
+    *mdDat = writeTime;
+    return err;
+}
+
+const char* COS_GetErrorText(int err) {
+    static char text[256];
+    char* p;
+
+    FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM, NULL, err, 0, text, sizeof(text), NULL);
+    p = &text[strlen(text) - 2];
+    if (p > text && p[0] == '\r' && p[1] == '\n') {
+        *p = 0;
+    }
+    //! @matching_workaround the original walks the text with a pointer
+    for (p = text; *p; p++) {
+        if (p[0] == '\r' && p[1] == '\n') {
+            *p = ' ';
+        }
+    }
+    return text;
+}
+
+#if MWCC_ARM
+// 0x441500: the file name in spec made as the file system spells it
+int COS_FileGetActualName(COSFileSpec* spec) {
+    WIN32_FIND_DATAA fd;
+    HANDLE h;
+    char* name;
+
+    name = (char*)COS_GetFileName((const char*)spec);
+    h = FindFirstFileA((const char*)spec, &fd);
+    if (h == INVALID_HANDLE_VALUE) {
+        return GetLastError();
+    }
+    strcpy(name, fd.cFileName);
+    FindClose(h);
+    return 0;
+}
+
+// 0x441860
+const char* COS_GetEnv(const char* name) {
+    return getenv(name);
+}
+
+// 0x441950: compared ignoring case
+int COS_stricmp(const char* a, const char* b) {
+    char ca;
+    char cb;
+
+    do {
+        cb = tolower(*b++);
+        ca = tolower(*a++);
+        if (ca != cb) {
+            return ca - cb;
+        }
+    } while (ca);
+    return 0;
+}
+
+// 0x440BD0: a full path: \\server, d:\ or //d/
+Boolean COS_IsFullPath(const char* path) {
+    Boolean result;
+    int unc;
+    int drive;
+
+    result = TRUE;
+    unc = 0;
+    drive = 1;
+    if (path[0] == '\\' && path[1] == '\\') {
+        unc = 1;
+    }
+    if (!unc && !(isalpha(path[0]) && path[1] == ':' && path[2] == '\\')) {
+        drive = 0;
+    }
+    if (!drive && !(path[0] == '/' && path[1] == '/' && isalpha(path[2]) && path[3] == '/')) {
+        result = FALSE;
+    }
+    return result;
+}
+#endif
 
 // 0x439CF0: the current time as a FILETIME
 unsigned long long func_00439CF0(void) {
@@ -497,11 +926,23 @@ void COS_FileGetFSSpecInfo(
 }
 
 // 0x4393A0: the spec's file name, in a static buffer
+#if MWCC_ARM
+// b137: an OSSpec path's file name
+char* func_004393A0(const COSFileSpec* spec) {
+    return (char*)COS_GetFileName((const char*)spec);
+}
+
+// 0x440DE0: the spec's path
+const char* COS_FileGetPath(const COSFileSpec* spec) {
+    return (const char*)spec;
+}
+#else
 char* func_004393A0(const COSFileSpec* spec) {
     static char name[260]; // 0x5E8CA8
     COS_FileGetFSSpecInfo(spec, NULL, 0, name, sizeof(name));
     return name;
 }
+#endif
 
 // 0x4393C0: reads count bytes at pos, keeping the file position; unused
 int COS_FileReadAt(COSFileRef refNum, SInt32 pos, void* buffer, SInt32 count) {
@@ -518,106 +959,6 @@ int COS_FileReadAt(COSFileRef refNum, SInt32 pos, void* buffer, SInt32 count) {
         return 0;
     }
     return err;
-}
-
-// 0x439710 (PS2 0x439510): a path in Windows form: "//c/dir" is "c:\dir", a
-// drive letter is upper case, '/' is '\'. dst NULL converts in place
-static int COS_FileFixPath(const char* src, char* dst) {
-    const char* s;
-    char* d;
-    char c;
-
-    if (strlen(src) > 260) {
-        return ERROR_BUFFER_OVERFLOW;
-    }
-    if (!dst) {
-        dst = (char*)src;
-    }
-    s = src;
-    d = dst;
-    c = src[0];
-    if (c == '/' && src[1] == '/' && isalpha(src[2]) && (src[3] == '/' || src[3] == 0)) {
-        dst[0] = src[2];
-        dst[1] = ':';
-        d += 2;
-        s += 3;
-    } else if (isalpha(c) && src[1] == ':') {
-        dst[0] = c & ~0x20;
-        dst[1] = ':';
-        d += 2;
-        s += 2;
-    }
-    for (; *s; s++) {
-        *d++ = *s == '/' ? '\\' : *s;
-    }
-    *d = 0;
-    return 0;
-}
-
-// 0x439800 (PS2 0x439600): the spec for a path (a #line file name). A name
-// ending in '.' keeps it (GetFullPathName drops it); a directory gets a
-// trailing '\'
-int COS_FileMakeSpec(COSFileSpec* spec, const char* path) {
-    char fixed[260];
-    char full[260];
-    char* filepart;
-    char* name;
-    char* end;
-    DWORD attr;
-    int len;
-    int n;
-    int err;
-
-    spec->path[0] = 0;
-    if ((err = COS_FileFixPath(path, fixed))) {
-        return err;
-    }
-    if (!GetFullPathNameA(fixed, 260, full, &filepart)) {
-        return GetLastError();
-    }
-    end = full + strlen(full) - 1;
-
-    // the original looks for '\' in the path as given, not the fixed one
-    name = strrchr(path, '\\');
-    name = name ? name + 1 : (char*)path;
-    if (strcmp(name, "..") && strcmp(name, ".") && name[strlen(name) - 1] == '.' && *end != '.') {
-        *++end = '.';
-        end[1] = 0;
-    }
-
-    attr = GetFileAttributesA(full);
-    if (attr == (DWORD)-1) {
-        err = GetLastError();
-        if (err && err != ERROR_FILE_NOT_FOUND && err != ERROR_PATH_NOT_FOUND) {
-            return err;
-        }
-    } else if (attr & FILE_ATTRIBUTE_DIRECTORY) {
-        filepart = NULL;
-    }
-    if (!filepart) {
-        filepart = end + 1;
-        if (filepart[-1] == '.') {
-            filepart--;
-        }
-        if (filepart[-1] != '\\') {
-            *filepart++ = '\\';
-            *filepart = 0;
-        }
-    }
-
-    len = filepart - full;
-    if ((unsigned int)len >= 260) {
-        spec->path[0] = 0;
-        return ERROR_BUFFER_OVERFLOW;
-    }
-    memcpy(spec->path, full, len);
-    spec->path[len] = 0;
-    n = strlen(filepart);
-    if (n >= 256) {
-        return ERROR_BUFFER_OVERFLOW;
-    }
-    memcpy(spec->path + len, filepart, n + 1);
-    return 0;
 }
 
 // 0x4394F0
@@ -723,7 +1064,7 @@ void COS_FileGetPathName(char* buffer, const FSSpec* spec, SInt32* mdDat) {
     COS_MakePath(spec->vRefNum, spec->parID, (StringPtr)buffer);
     p2cstr((StringPtr)buffer);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 
 #include <string.h>
 // b52 0x42D560: a Pascal string to a C string
@@ -748,10 +1089,10 @@ const char* COS_GetFileName(const char* path) {
 #endif
 #endif
 
-#if MWCC_CORE && !MWCCPSP
+#if !MWCCPSP
 #include <string.h>
 #include "driver/StringUtils.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 0x42D850 (3.0.1's COS_FileMakeSpec): the spec for a #line file name.
 // b52's specs are paths; natively they are FSSpecs, made as b69 makes them
 void COS_FileMakeSpec(FSSpec* spec, const char* path) {

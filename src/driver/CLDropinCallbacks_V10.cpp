@@ -1,4 +1,5 @@
 #include "compiler/mwcc_core.h"
+#include "compiler/winreg.h"
 #include "driver/CLDropinCallbacks_V10.h"
 #include "driver/CLAccessPaths.h"
 #include "driver/CLBrowser.h"
@@ -30,7 +31,7 @@
 #include "driver/StringUtils.h"
 #include <stdio.h>
 #if MWCCPSP_NATIVE
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 extern "C" FILE* win32_fopen(const char* path, const char* mode);
 #define fopen win32_fopen
 #endif
@@ -38,7 +39,7 @@ extern "C" FILE* win32_fopen(const char* path, const char* mode);
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern "C" FILE* win32_fopen(const char* path, const char* mode);
 #define fopen win32_fopen
 #endif
@@ -201,7 +202,7 @@ extern "C" void func_00428100(OSSpec* spec, const char* name) {
 static Boolean FindAndLoad_VirtualFile(
     CWPluginContext context,
     const char* filename,
-    ShellFileInfo* fileinfo,
+    CWFileInfo* fileinfo,
     OSSpec* spec,
     Boolean* loaded
 ) {
@@ -235,7 +236,7 @@ static Boolean FindAndLoad_VirtualFile(
 static Boolean FindAndLoad_AccessPathFile(
     CWPluginContext context,
     const char* filename,
-    ShellFileInfo* fileinfo,
+    CWFileInfo* fileinfo,
     OSSpec* spec,
     Boolean* loaded
 ) {
@@ -244,9 +245,11 @@ static Boolean FindAndLoad_AccessPathFile(
     SInt16 id;
     int ret;
     char fullpath[260];
+    shellContextType* sc;
 
+    sc = static_cast<shellContextType*>(context->shellContext);
     if (Incls_FindFileInPaths(
-            static_cast<shellContextType*>(context->shellContext)->pluginAPI,
+            sc->pluginAPI,
             &gTarg->incls,
             const_cast<char*>(filename),
             fileinfo->fullsearch || optsCompiler.noSysPath,
@@ -303,7 +306,7 @@ static Boolean FindAndLoad_AccessPathFile(
 static Boolean FindAndLoad_MissingFile(
     CWPluginContext context,
     const char* filename,
-    ShellFileInfo* fileinfo,
+    CWFileInfo* fileinfo,
     OSSpec* spec,
     Boolean* loaded
 ) {
@@ -353,9 +356,8 @@ static Boolean FindAndLoad_MissingFile(
 
 // 0x428470: the shell's file info; the found file is passed on as an OSSpec
 CW_CALLBACK UCBFindAndLoadFile(
-    CWPluginContext context, const char* infilename, CWFileInfo* cwfileinfo
+    CWPluginContext context, const char* infilename, CWFileInfo* fileinfo
 ) {
-    ShellFileInfo* fileinfo = reinterpret_cast<ShellFileInfo*>(cwfileinfo);
     OSSpec spec;
     Boolean loaded;
     char filename[260];
@@ -662,20 +664,26 @@ CW_CALLBACK UCBGetFileText(
     short* filedatatype
 ) {
     OSHandle* texthandle;
+    int err;
     Boolean precomp;
     OSSpec spec;
     VFile* vf;
-    char filename[260];
+    char filename[256];
 
     if (optsCmdLine.verbose > 3) {
         CLPrint("Callback: %s\n", "UCBGetFileText");
     }
 
     spec = *reinterpret_cast<const OSSpec*>(filespec);
-    if (LoadAndCacheFile(&spec, &texthandle, &precomp)) {
-        OS_NameSpecToString(
-            &reinterpret_cast<const OSSpec*>(filespec)->name, filename, sizeof(filename)
-        );
+#if MWCC_ARM
+    err = LoadAndCacheFile(
+        static_cast<shellContextType*>(context->shellContext)->plugin, &spec, &texthandle, &precomp
+    );
+#else
+    err = LoadAndCacheFile(&spec, &texthandle, &precomp);
+#endif
+    if (err) {
+        OS_NameSpecToString(&reinterpret_cast<const OSSpec*>(filespec)->name, filename, 260);
         vf = VFiles_Find(gTarg->virtualFiles, filename);
         if (!vf) {
             return cwErrFileNotFound;
@@ -683,29 +691,28 @@ CW_CALLBACK UCBGetFileText(
         CopyFileText(&vf->data, const_cast<char**>(text), textLength);
         *filedatatype = cwFileTypeText;
         OS_MakeFileSpec(filename, &spec);
-        return cwNoErr;
-    }
-
-    if (texthandle) {
-        if (!precomp) {
-            CopyFileText(texthandle, const_cast<char**>(text), textLength);
-            FreeIncludeFile(texthandle);
-        } else {
-            *text = static_cast<char*>(OS_LockHandle(texthandle));
-            if (OS_GetHandleSize(texthandle, reinterpret_cast<UInt32*>(textLength))) {
-                return cwErrRequestFailed;
+    } else {
+        if (texthandle) {
+            if (!precomp) {
+                CopyFileText(texthandle, const_cast<char**>(text), textLength);
+                FreeIncludeFile(texthandle);
+            } else {
+                *text = static_cast<char*>(OS_LockHandle(texthandle));
+                if (OS_GetHandleSize(texthandle, reinterpret_cast<UInt32*>(textLength))) {
+                    return cwErrRequestFailed;
+                }
             }
         }
-    }
 
-    if (texthandle) {
-        if (!precomp) {
-            *filedatatype = cwFileTypeText;
+        if (texthandle) {
+            if (!precomp) {
+                *filedatatype = cwFileTypeText;
+            } else {
+                *filedatatype = cwFileTypePrecompiledHeader;
+            }
         } else {
-            *filedatatype = cwFileTypePrecompiledHeader;
+            *filedatatype = cwFileTypeUnknown;
         }
-    } else {
-        *filedatatype = cwFileTypeUnknown;
     }
     return cwNoErr;
 }
@@ -1188,7 +1195,9 @@ CW_CALLBACK UCBStorePluginData(
         CLPrint("Callback: %s\n", "UCBStorePluginData");
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP
+    DO_INTERNAL_ERROR(1294, "UCBStorePluginData not implemented");
+#elif OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(1249, "UCBStorePluginData not implemented");
 #else
     DO_INTERNAL_ERROR(1267, "UCBStorePluginData not implemented");
@@ -1203,7 +1212,9 @@ CW_CALLBACK UCBGetPluginData(
         CLPrint("Callback: %s\n", "UCBGetPluginData");
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP
+    DO_INTERNAL_ERROR(1313, "UCBGetPluginData not implemented");
+#elif OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(1268, "UCBGetPluginData not implemented");
 #else
     DO_INTERNAL_ERROR(1286, "UCBGetPluginData not implemented");
@@ -1218,8 +1229,13 @@ CW_CALLBACK UCBSetModDate(
         CLPrint("Callback: %s\n", "UCBSetModDate");
     }
 
+#if MWCCPSP && !MWCCPSP_MAC_FILESPEC
+    OSTime mdtm;
+    OSSpec spec;
+#else
     OSSpec spec;
     OSTime mdtm;
+#endif
     int err;
     SInt32 idx;
     File* file;
@@ -1230,8 +1246,8 @@ CW_CALLBACK UCBSetModDate(
     OS_FSSpec_To_OSSpec(filespec, &spec);
 #endif
 #if MWCCPSP && !MWCCPSP_MAC_FILESPEC
-    // 3.0.1 (0x4291A0): CWSetModDate passes the shell's own time
     if (!moddate || !memcmp(moddate, "\0\0\0\0\0\0\0\0", 8)) {
+        OSTime mdtm;
         OS_GetTime(&mdtm);
     } else {
         mdtm = *(OSTime*)moddate;
@@ -1721,7 +1737,7 @@ CW_CALLBACK UCBCreateNewTextDocument(
             }
         }
     } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         DO_INTERNAL_ERROR(1737, "Cannot deal with unexpected document");
 #else
         DO_INTERNAL_ERROR(1755, "Cannot deal with unexpected document");
@@ -1755,10 +1771,12 @@ CW_CALLBACK UCBAllocateMemory(
         CLPrint("Callback: %s\n", "UCBAllocateMemory");
     }
 
-    if (!size) {
-        size = 1;
-    }
-    *ptr = malloc(size);
+#if MWCC_ARM
+    // b137 (0x438A30): from the Win32 heap, as UCBFreeMemory's xfree releases it
+    *ptr = xglobalalloc(size ? size : 1);
+#else
+    *ptr = malloc(size ? size : 1);
+#endif
     if (!*ptr) {
         return cwErrOutOfMemory;
     }
@@ -1772,7 +1790,7 @@ CW_CALLBACK UCBFreeMemory(CWPluginContext context, void* ptr, Boolean isPermanen
         CLPrint("Callback: %s\n", "UCBFreeMemory");
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (ShellHandles_Find(context, ptr, FALSE) != NULL) {
 #else
     if (ShellHandles_Find(context, ptr, FALSE)) {
@@ -1796,13 +1814,22 @@ CW_CALLBACK UCBAllocMemHandle(
     }
 
     *memhandle = NULL;
+#if MWCC_ARM
+    // b137 0x438B10: the handle record comes from the Win32 heap
+    handle = static_cast<OSHandle*>(xglobalalloc(sizeof(OSHandle)));
+#else
     handle = static_cast<OSHandle*>(malloc(sizeof(OSHandle)));
+#endif
     if (!handle) {
         return cwErrOutOfMemory;
     }
     if ((err = OS_NewHandle(size, handle))) {
         CWSetPluginOSError(context, err);
+#if MWCC_ARM
+        xfree(handle);
+#else
         free(handle);
+#endif
         return cwErrOutOfMemory;
     }
     *memhandle = reinterpret_cast<CWMemHandle>(handle);
@@ -1854,7 +1881,7 @@ CW_CALLBACK UCBAllocMemHandle(
 #if MWCCPSP
 // 0x42A0B0: the handles are OSHandles recorded in the request's table
 CW_CALLBACK UCBFreeMemHandle(CWPluginContext context, CWMemHandle memhandle) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ShellHandleEntry* entry;
     int err;
     void* handle = memhandle;
@@ -1890,7 +1917,7 @@ CW_CALLBACK UCBFreeMemHandle(CWPluginContext context, CWMemHandle memhandle) {
 
 // 0x42A130
 CW_CALLBACK UCBGetMemHandleSize(CWPluginContext context, CWMemHandle memhandle, SInt32* size) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ShellHandleEntry* entry;
     int err;
     void* handle = memhandle;
@@ -1923,7 +1950,7 @@ CW_CALLBACK UCBGetMemHandleSize(CWPluginContext context, CWMemHandle memhandle, 
 
 // 0x42A1A0
 CW_CALLBACK UCBResizeMemHandle(CWPluginContext context, CWMemHandle memhandle, SInt32 newSize) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ShellHandleEntry* entry;
     int err;
     void* handle = memhandle;
@@ -1959,7 +1986,7 @@ CW_CALLBACK UCBResizeMemHandle(CWPluginContext context, CWMemHandle memhandle, S
 CW_CALLBACK UCBLockMemHandle(
     CWPluginContext context, CWMemHandle handle, Boolean moveHi, void** ptr
 ) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ShellHandleEntry* entry;
     void* h = handle;
 
@@ -1991,7 +2018,7 @@ CW_CALLBACK UCBLockMemHandle(
 
 // 0x42A290
 CW_CALLBACK UCBUnlockMemHandle(CWPluginContext context, CWMemHandle handle) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ShellHandleEntry* entry;
     void* h = handle;
 
@@ -2104,7 +2131,9 @@ CW_CALLBACK UCBPreFileAction(CWPluginContext context, const CWFileSpec* theFile)
         CLPrint("Callback: %s\n", "UCBPreFileAction");
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP
+    DO_INTERNAL_ERROR(2136, "UCBPreFileAction not implemented");
+#elif OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(1945, "UCBPreFileAction not implemented");
 #else
     DO_INTERNAL_ERROR(1963, "UCBPreFileAction not implemented");
@@ -2117,7 +2146,9 @@ CW_CALLBACK UCBPostFileAction(CWPluginContext context, const CWFileSpec* theFile
         CLPrint("Callback: %s\n", "UCBPostFileAction");
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP
+    DO_INTERNAL_ERROR(2150, "UCBPostFileAction not implemented");
+#elif OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(1959, "UCBPostFileAction not implemented");
 #else
     DO_INTERNAL_ERROR(1977, "UCBPostFileAction not implemented");
@@ -2154,7 +2185,11 @@ CW_CALLBACK UCBCacheAccessPathList(CWPluginContext context) {
         for (x = 0; x < apl->userPathCount; x++) {
             ap = &apl->userPaths[x];
             path = Paths_GetPath(&gTarg->userPaths, x);
+#if MWCCPSP
+            OS_ASSERT(2183, path);
+#else
             OS_ASSERT(2010, path);
+#endif
 
             OS_MakeSpecWithPath(path->spec, NULL, FALSE, &spec);
 #if MWCCPSP
@@ -2178,7 +2213,7 @@ CW_CALLBACK UCBCacheAccessPathList(CWPluginContext context) {
                     xmalloc(NULL, sizeof(CWFileSpec) * ap->subdirectoryCount)
                 );
                 Paths_CopyRecurseFSS(
-                    context->shellContext,
+                    static_cast<shellContextType*>(context->shellContext)->plugin,
                     ap->subdirectories,
                     path->recursive,
                     ap->subdirectoryCount
@@ -2215,7 +2250,11 @@ CW_CALLBACK UCBCacheAccessPathList(CWPluginContext context) {
         for (x = 0; x < apl->systemPathCount; x++) {
             ap = &apl->systemPaths[x];
             path = Paths_GetPath(&gTarg->sysPaths, x);
+#if MWCCPSP
+            OS_ASSERT(2218, path);
+#else
             OS_ASSERT(2044, path);
+#endif
 
             OS_MakeSpecWithPath(path->spec, NULL, FALSE, &spec);
 #if MWCCPSP
@@ -2239,7 +2278,7 @@ CW_CALLBACK UCBCacheAccessPathList(CWPluginContext context) {
                     xmalloc(NULL, sizeof(CWFileSpec) * ap->subdirectoryCount)
                 );
                 Paths_CopyRecurseFSS(
-                    context->shellContext,
+                    static_cast<shellContextType*>(context->shellContext)->plugin,
                     ap->subdirectories,
                     path->recursive,
                     ap->subdirectoryCount
@@ -2326,8 +2365,9 @@ CW_CALLBACK UCBSecretDetachHandle(CWPluginContext context, CWMemHandle memHandle
 
     err = UCBSecretPeekHandle(context, memHandle, handle);
     if (!err) {
-        ShellHandles_Remove(context, memHandle, TRUE);
-        OS_FreeHandle(reinterpret_cast<OSHandle*>(memHandle));
+        OSHandle* oh = reinterpret_cast<OSHandle*>(memHandle);
+        ShellHandles_Remove(context, oh, TRUE);
+        OS_FreeHandle(oh);
     }
     return err;
 }
@@ -2424,19 +2464,247 @@ CW_CALLBACK UCBCheckinLicense(CWPluginContext context, SInt32 cookie) {
     return cwNoErr;
 }
 
+#if MWCCPSP
 CW_CALLBACK UCBResolveRelativePath(
     CWPluginContext context,
     const CWRelativePath* relativePath,
     CWFileSpec* fileSpec,
     Boolean create
 ) {
-#if MWCC_CORE == MWCC_CORE_B233
+    OSPathSpec cwd;
+    char path[260];
+    OSSpec spec;
+    SInt32 err;
+
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBResolveRelativePath");
+    }
+
+    if (relativePath->version > 1) {
+        DO_INTERNAL_ERROR(2461, "Unknown CWRelativePath version");
+        return cwErrInvalidParameter;
+    }
+
+    if (relativePath->pathFormat == format_Win) {
+        strncpy(path, relativePath->pathString, sizeof(path));
+    } else {
+        err = OS_CanonPath(relativePath->pathString, path) != 0;
+        if (err) {
+            CWSetPluginOSError(context, err);
+            return cwErrRequestFailed;
+        }
+    }
+
+    switch (relativePath->pathType) {
+        case type_Absolute:
+            if (!path[0]) {
+                err = OS_GetCWD(&spec.path);
+                OS_MakeNameSpec("", &spec.name);
+            } else {
+                err = OS_MakeSpec(path, &spec, NULL);
+            }
+            break;
+        case type_Project:
+            OS_GetCWD(&cwd);
+            err = OS_MakeSpecWithPath(&cwd, path, FALSE, &spec);
+            break;
+        case type_Compiler:
+            if (UCBFindLogicalDirectory(context, kCodeWarriorDirectorySelector, &spec)) {
+                CWGetCallbackOSError(context, &err);
+            }
+            break;
+        case type_System:
+            if (UCBFindLogicalDirectory(context, kSystemDirectorySelector, &spec)) {
+                CWGetCallbackOSError(context, &err);
+            }
+            break;
+        case type_UserDefined:
+            DO_INTERNAL_ERROR(2514, "Unhandled CWRelativePath pathType");
+            return cwErrInvalidParameter;
+    }
+
+    if (create) {
+        OS_Mkdir(&spec);
+    }
+    *fileSpec = spec;
+    CWSetPluginOSError(context, err);
+    return err == 0 ? cwNoErr : cwErrRequestFailed;
+}
+#else
+CW_CALLBACK UCBResolveRelativePath(
+    CWPluginContext context,
+    const CWRelativePath* relativePath,
+    CWFileSpec* fileSpec,
+    Boolean create
+) {
+#if OLD_IS(OLD_233)
     DO_INTERNAL_ERROR(2237, "UCBResolveRelativePath not implemented");
 #else
     DO_INTERNAL_ERROR(2255, "UCBResolveRelativePath not implemented");
 #endif
     return cwErrRequestFailed;
 }
+#endif
+
+#if MWCCPSP
+static char* sCodeWarriorVersions[] = {"4.3", "4.2", "4.1", "4.0", "3.3", "3.2", NULL};
+
+static Boolean fn_0042ACD0(OSPathSpec* path) {
+    char dirname[256];
+    OSSpec spec;
+    int i;
+
+    *path = clState.programSpec.path;
+    while (strstr(OS_GetDirName(path, dirname, sizeof(dirname)), "Tools") != NULL) {
+        if (OS_MakeSpecWithPath(path, "..\\", FALSE, &spec)) {
+            return FALSE;
+        }
+        *path = spec.path;
+    }
+
+    if (!OS_MakeSpecWithPath(path, "Bin", FALSE, &spec)) {
+        *path = spec.path;
+        if (OS_IsDir(&spec)) {
+            return TRUE;
+        }
+    }
+
+    for (i = 0; sCodeWarriorVersions[i] != NULL; i++) {
+        HKEY key;
+        char value[260];
+        DWORD size;
+        DWORD type;
+
+        sprintf(value, "Software\\Metrowerks\\Codewarrior\\%s", sCodeWarriorVersions[i]);
+        key = NULL;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, value, 0, KEY_READ, &key) == ERROR_SUCCESS) {
+            size = sizeof(value);
+            if (RegQueryValueExA(key, "Path", NULL, &type, (LPBYTE)value, &size) == ERROR_SUCCESS) {
+                value[size] = 0;
+                RegCloseKey(key);
+                if (!OS_MakeSpec(value, &spec, NULL) && OS_IsDir(&spec)) {
+                    *path = spec.path;
+                    return TRUE;
+                }
+            }
+            RegCloseKey(key);
+        }
+    }
+
+    return FALSE;
+}
+
+CW_CALLBACK UCBFindLogicalDirectory(CWPluginContext context, SInt32 selector, CWFileSpec* dirSpec) {
+    char sysdir[260];
+    OSSpec spec;
+    int err;
+
+    err = 0;
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBFindLogicalDirectory");
+    }
+
+    switch (selector) {
+        case kIDEDirectorySelector:
+            fn_0042ACD0(&spec.path);
+            err = OS_MakeSpecWithPath(&spec.path, "Bin", FALSE, &spec);
+            break;
+        case kCodeWarriorDirectorySelector:
+            if (!fn_0042ACD0(&spec.path)) {
+                err = cwErrInvalidParameter;
+            }
+            break;
+        case kSystemDirectorySelector:
+            GetWindowsDirectoryA(sysdir, sizeof(sysdir));
+            err = OS_MakePathSpec(NULL, sysdir, &spec.path);
+            break;
+        case kProjectDirectorySelector:
+            err = OS_GetCWD(&spec.path);
+            break;
+        case kProjectDataDirectorySelector:
+            err = OS_GetCWD(&spec.path);
+            break;
+        case kTargetDataDirectorySelector:
+            spec.path = gTarg->outputDirectory;
+            break;
+        case kTargetObjectCodeDirectorySelector:
+            spec.path = gTarg->outputDirectory;
+            break;
+        case kDebuggerCacheDirectorySelector:
+            err = OS_GetCWD(&spec.path);
+            break;
+        case kPluginParentDirectorySelector:
+            spec.path = clState.programSpec.path;
+            break;
+        case kHelperAppsDirectorySelector:
+            if (fn_0042ACD0(&spec.path)) {
+                err = OS_MakeSpecWithPath(&spec.path, "(Helper Apps)", FALSE, &spec);
+            } else {
+                err = cwErrInvalidParameter;
+            }
+            break;
+        case kPluginsDirectorySelector:
+            if (fn_0042ACD0(&spec.path)) {
+                err = OS_MakeSpecWithPath(&spec.path, "Bin\\Plugins", FALSE, &spec);
+            } else {
+                err = cwErrInvalidParameter;
+            }
+            break;
+        case kStationeryDirectorySelector:
+            if (fn_0042ACD0(&spec.path)) {
+                err = OS_MakeSpecWithPath(&spec.path, "Stationery", FALSE, &spec);
+            } else {
+                err = cwErrInvalidParameter;
+            }
+            break;
+        case kRADStationeryDirectorySelector:
+            if (fn_0042ACD0(&spec.path)) {
+                err = OS_MakeSpecWithPath(&spec.path, "RAD_Stationery", FALSE, &spec);
+            } else {
+                err = cwErrInvalidParameter;
+            }
+            break;
+        case kLocalizedResourcesDirectorySelector:
+            if (fn_0042ACD0(&spec.path)) {
+                err = OS_MakeSpecWithPath(&spec.path, "Bin\\resource", FALSE, &spec);
+            } else {
+                err = cwErrInvalidParameter;
+            }
+            break;
+        default:
+            return cwErrInvalidParameter;
+    }
+
+    OS_MakeNameSpec("", &spec.name);
+    *dirSpec = spec;
+    CWSetPluginOSError(context, err);
+    return err == 0 ? cwNoErr : cwErrRequestFailed;
+}
+#endif
+
+#if MWCCPSP
+CW_CALLBACK UCBOpenFileInEditor(CWPluginContext context, const CWFileSpec* fileSpec) {
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBOpenFileInEditor");
+    }
+
+    if (context->pluginType == CWDROPINCOMPILERTYPE || context->pluginType == CWDROPINLINKERTYPE) {
+        CWCompilerLinkerContext* clcontext = static_cast<CWCompilerLinkerContext*>(context);
+        if ((context->request == reqCompile && clcontext->preprocess) ||
+            context->request == reqMakeParse ||
+            context->request == reqCompDisassemble) {
+            File* file = Files_GetFile(&gTarg->files, clcontext->whichfile);
+            if (file != NULL) {
+                file->tempfss = *fileSpec;
+                return cwNoErr;
+            }
+        }
+    }
+
+    CLReportWarning(CLStr110, OS_SpecToString(fileSpec, STSbuf, sizeof(STSbuf)));
+    return cwNoErr;
+}
+#endif
 
 CW_CALLBACK UCBMacOSErrToCWResult(CWPluginContext context, OSErr err) {
     if (optsCmdLine.verbose > 4) {
@@ -2445,6 +2713,167 @@ CW_CALLBACK UCBMacOSErrToCWResult(CWPluginContext context, OSErr err) {
 
     return OSErrtoCWResult(err);
 }
+
+#if MWCC_ARM
+// MsDos.c (b137 0x412280, 0x412320)
+extern int __stdcall OS_MapFile(
+    void** mapping, void** view, int ref, UInt32 size, Boolean readonly, Boolean exec
+);
+extern int __stdcall OS_UnmapFile(void* mapping, void* view);
+
+// the record of a file's text in memory (CWGetFileTextExtended's handle): the file mapped, or the
+// text UCBGetFileText read (ref 0)
+typedef struct ShellFileText {
+    int ref;
+    void* mapping; // +4
+    void* view; // +8
+} ShellFileText;
+
+// 0x4373C0: the text starts with a UTF-16 or UTF-32 byte order mark
+static Boolean HasUnicodeBOM(const unsigned char* text) {
+    if (text[0] == 0xFF && text[1] == 0xFE) {
+        return TRUE;
+    }
+    if (text[0] == 0xFE && text[1] == 0xFF) {
+        return TRUE;
+    }
+    if (text[0] == 0 && text[1] == 0 && text[2] == 0xFF && text[3] == 0xFE) {
+        return TRUE;
+    }
+    if (text[0] == 0xFF && text[1] == 0xFE && text[2] == 0 && text[3] == 0) {
+        return TRUE;
+    }
+    return FALSE;
+}
+
+// 0x437430: more than half of the first 64 bytes are NUL or not ASCII (and no byte order mark)
+static Boolean LooksBinary(const char* text, SInt32 length) {
+    const unsigned char* p;
+    const unsigned char* end;
+    SInt32 count;
+
+    if (length <= 4) {
+        return FALSE;
+    }
+    if (HasUnicodeBOM((const unsigned char*)text)) {
+        return FALSE;
+    }
+    if (length >= 0x40) {
+        length = 0x40;
+    }
+    count = 0;
+    end = (const unsigned char*)text + length;
+    for (p = (const unsigned char*)text; p < end; p++) {
+        if (!*p || *p >= 0x80) {
+            count++;
+        }
+    }
+    return count > length / 2;
+}
+
+// 0x437760: a file's text, mapped into memory (handled: it is text, not a precompiled header)
+CW_CALLBACK UCBGetFileTextExtended(
+    CWPluginContext context,
+    const CWFileSpec* filespec,
+    const char** text,
+    SInt32* textLength,
+    Boolean* handled,
+    CWMemHandle* handle
+) {
+    OSSpec spec;
+    ShellFileText* rec;
+    UInt32 size;
+    short filedatatype;
+    int err;
+    CWResult result;
+
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBGetFileTextExtended");
+    }
+    if (optsEnvir.underIDE && optsEnvir.ideLocal) {
+        return cwErrRequestFailed;
+    }
+    spec = *reinterpret_cast<const OSSpec*>(filespec);
+    if ((result = UCBAllocateMemory(context, sizeof(ShellFileText), FALSE, (void**)&rec))) {
+        *handle = NULL;
+        return result;
+    }
+    if ((err = OS_Open(&spec, OSReadOnly, &rec->ref))) {
+        result = cwErrFileNotFound;
+    } else if ((err = OS_GetSize(rec->ref, &size))) {
+        result = cwErrFileNotFound;
+    } else if ((err = OS_MapFile(&rec->mapping, &rec->view, rec->ref, size, TRUE, FALSE))) {
+        OS_Close(rec->ref);
+        result = cwErrRequestFailed;
+    } else {
+        *text = static_cast<const char*>(rec->view);
+        *textLength = size;
+        *handled = TRUE;
+        *handle = reinterpret_cast<CWMemHandle>(rec);
+        *handled = !LooksBinary(*text, *textLength);
+        return cwNoErr;
+    }
+    if (optsCmdLine.verbose && optsEnvir.underIDE) {
+        CLPrint(
+            "### Warning: CWGetFileTextExtended using fallback (%s)\n",
+            OS_SpecToString(&spec, STSbuf, sizeof(STSbuf)),
+            OS_GetErrText(err)
+        );
+    }
+    if (UCBGetFileText(context, filespec, text, textLength, &filedatatype)) {
+        return result;
+    }
+    *handled = filedatatype == cwFileTypeText;
+    rec->ref = 0;
+    rec->mapping = NULL;
+    // the original keeps the address of the caller's text pointer, not the text
+    rec->view = (void*)text;
+    return cwNoErr;
+}
+
+// 0x4379A0: and released
+CW_CALLBACK UCBReleaseFileTextExtended(CWPluginContext context, CWMemHandle handle) {
+    ShellFileText* rec = reinterpret_cast<ShellFileText*>(handle);
+    CWResult result;
+
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBReleaseFileTextExtended");
+    }
+    if (rec->ref) {
+        if (OS_UnmapFile(rec->mapping, rec->view)) {
+            return cwErrInvalidParameter;
+        }
+        OS_Close(rec->ref);
+        result = cwNoErr;
+    } else {
+        result = UCBReleaseFileText(context, static_cast<const char*>(rec->view));
+    }
+    UCBFreeMemory(context, rec, FALSE);
+    return result;
+}
+
+// 0x439BD0
+CW_CALLBACK UCBRemoveProjectEntry(CWPluginContext context, const CWFileSpec* fileSpec) {
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBRemoveProjectEntry");
+    }
+    CLInternalError("CLDropinCallbacks_V10.cpp", 2912, "UCBRemoveProjectEntry not implemented");
+    return cwErrRequestFailed;
+}
+
+// 0x439C10
+CW_CALLBACK UCBGetNamedGlobalPreferences(
+    CWPluginContext context, const char* prefsname, CWMemHandle* prefsdata
+) {
+    if (optsCmdLine.verbose > 3) {
+        CLPrint("Callback: %s\n", "UCBGetNamedGlobalPreferences");
+    }
+    CLInternalError(
+        "CLDropinCallbacks_V10.cpp", 2921, "UCBGetNamedGlobalPreferences not implemented"
+    );
+    return cwErrRequestFailed;
+}
+#endif
 }
 
 // clang-format off
@@ -2484,7 +2913,23 @@ CW_BasePluginCallbacks sBasePluginCallbacks = {
     UCBPostFileAction,
     UCBCheckoutLicense,
     UCBCheckinLicense,
+#if MWCC_ARM
+    UCBResolveRelativePath,
+    UCBFindLogicalDirectory,
+    UCBOpenFileInEditor,
+    UCBRemoveProjectEntry,
+    UCBGetNamedGlobalPreferences,
+    NULL, // UCBSetFileDirty (0x439C50), not written yet
+    UCBGetFileTextExtended,
+    UCBReleaseFileTextExtended,
+    NULL // UCBLaunchFindFileList (0x439CF0), not written yet
+#elif MWCCPSP
+    UCBResolveRelativePath,
+    UCBFindLogicalDirectory,
+    UCBOpenFileInEditor
+#else
     UCBResolveRelativePath
+#endif
 };
 // clang-format on
 
@@ -2494,7 +2939,11 @@ static CWIDEInfo sIDEInfo = {4, 2, 0, 0, 13}; // b210 0x5DFE24
 static CWIDEInfo sIDEInfo = {3, 3, 0, 0, 10};
 #endif
 
+#if MWCCPSP
+void CWPluginPrivateContext::init(SInt32 thePluginType, SInt32 totalSize) {
+#else
 CWPluginPrivateContext::CWPluginPrivateContext(SInt32 thePluginType, SInt32 totalSize) {
+#endif
     if (totalSize <= 0) {
         totalSize = sizeof(CWPluginPrivateContext);
     }
@@ -2505,7 +2954,11 @@ CWPluginPrivateContext::CWPluginPrivateContext(SInt32 thePluginType, SInt32 tota
     callbacks = &sBasePluginCallbacks;
 }
 
+#if MWCCPSP
+void CWPluginPrivateContext::term() {
+#else
 CWPluginPrivateContext::~CWPluginPrivateContext() {
+#endif
     int x;
 
     if (accessPathList) {

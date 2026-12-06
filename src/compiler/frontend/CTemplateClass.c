@@ -144,7 +144,7 @@ void CTemplClass_RegisterFriend(TemplClass* tmclass, DeclInfo* di) {
     CTemplClass_AppendTemplateAction(tmclass, action);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-28)
 #endif
@@ -171,7 +171,7 @@ void CTemplClass_RegisterBaseClass(
 
     CTemplClass_InsertTemplateAction(tmclass, action);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -371,7 +371,7 @@ static TemplClassInst* CTemplClass_NewInstance(
 }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-3)
 #endif
@@ -413,7 +413,7 @@ TemplClassInst* CTemplClass_GetInstance(TemplClass* tmclass, TemplArg* inst_args
 
     return CTemplClass_NewInstance(tmclass, inst_args, oargs);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -702,14 +702,18 @@ static Boolean CTemplClass_TypeParamCompare(TemplArg* arg, Type* type, UInt32 qu
     return is_typesame(type, arg->data.typeparam.type) && arg->data.typeparam.qual == qual;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 133 // b137 asserts
 #endif
 static TemplArg* CTemplClass_PartialTemplateArgMatch(
     TemplPartialSpec* pspec, TemplArg* args, Boolean buildArgs
 ) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
 #endif
     TemplArg* argA;
@@ -724,7 +728,7 @@ static TemplArg* CTemplClass_PartialTemplateArgMatch(
 
     argA = pspec->args;
     argB = args;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = i = 0;
 #else
     i = 0;
@@ -825,19 +829,23 @@ static TemplArg* CTemplClass_PartialTemplateArgMatch(
 
         argA = argA->next;
         argB = argB->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = i++;
 #else
         i++;
 #endif
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
 #endif
@@ -955,7 +963,7 @@ static Boolean CTemplClass_PartialClassIsAtLeastAsSpecialized(
         argB = argB->next;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1092,6 +1100,10 @@ TemplClass* CTemplClass_DefineNestedClass(TemplClass* parent, HashNameNode* name
     return templ;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -6 // b137 asserts
+#endif
 static void CTemplClass_CopyNestedClass(TypeDeduce* deduce, TemplClass* templ) {
     ObjTypeTag* tag;
 
@@ -1164,6 +1176,10 @@ static void CTemplClass_CopyNestedClass(TypeDeduce* deduce, TemplClass* templ) {
     CScope_AddObject(deduce->inst->theclass.nspace, templ->theclass.classname, OBJ_BASE(tag));
 #endif
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static void CTemplClass_CopyBaseClasses(
     TypeDeduce* deduce, TemplClassInst* inst, TemplClass* templ
@@ -1230,7 +1246,7 @@ static void CTemplClass_CopyBaseClasses(
 #if MWCCPSP
                             CError_ASSERT(1271, base && instbase);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                             CError_ASSERT(1147, base && instbase);
 #else
                             CError_ASSERT(1233, base && instbase);
@@ -1341,7 +1357,7 @@ static void CTemplClass_CopyEnum(TypeDeduce* deduce, TemplateAction* action) {
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
 #endif
@@ -1432,7 +1448,7 @@ static void CTemplClass_CompleteEnumType(
 
     CDecl_ComputeUnderlyingEnumType(destenum);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1464,13 +1480,17 @@ static void CTemplClass_CopyObjMemberVarPath(TypeDeduce* deduce, ObjMemberVarPat
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (39)
 #endif
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 114 // b137 asserts
 #endif
 static void CTemplClass_CopyIVars(TypeDeduce* deduce, TemplClassInst* inst, TemplClass* templ) {
     ObjMemberVar* src;
@@ -1486,7 +1506,7 @@ static void CTemplClass_CopyIVars(TypeDeduce* deduce, TemplClassInst* inst, Temp
 #if MWCCPSP
         CError_ASSERT(1436, !src->has_path);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(1333, !src->has_path);
 #else
         CError_ASSERT(1408, !src->has_path);
@@ -1532,22 +1552,30 @@ static void CTemplClass_CopyIVars(TypeDeduce* deduce, TemplClassInst* inst, Temp
         src = src->next;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (63)
 #endif
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 116 // b137 asserts
 #endif
 static void CTemplClass_CopyObjType(TypeDeduce* deduce, ObjType* src, HashNameNode* name) {
 #if MWCCPS2
@@ -1590,7 +1618,7 @@ static void CTemplClass_CopyObjType(TypeDeduce* deduce, ObjType* src, HashNameNo
 #if MWCCPSP
         CError_ASSERT(1533, list->next == NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(1406, list->next == NULL);
 #else
         CError_ASSERT(1481, list->next == NULL);
@@ -1612,11 +1640,15 @@ static void CTemplClass_CopyObjType(TypeDeduce* deduce, ObjType* src, HashNameNo
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1635,9 +1667,13 @@ static void CTemplClass_CopyObjTypeTag(TypeDeduce* deduce, ObjTypeTag* src, Hash
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -18 // b137 asserts
 #endif
 static void CTemplClass_CopyMemberTemplate(TypeDeduce* deduce, Object* src) {
     TemplateFunction* desttempl;
@@ -1728,12 +1764,16 @@ static void CTemplClass_CopyMemberTemplate(TypeDeduce* deduce, Object* src) {
 #define CError_PS2_SHIFT 0
 #endif
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
 #endif
@@ -1927,12 +1967,12 @@ static void CTemplClass_CopyObject(TypeDeduce* deduce, Object* src) {
     CScope_AddObject(deduce->inst->theclass.nspace, dest->object.name, OBJ_BASE(dest));
 #endif
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (68)
 #endif
@@ -2062,7 +2102,7 @@ static void CTemplClass_CompleteObject(
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -2082,15 +2122,19 @@ static void CTemplClass_CompleteObjectInit(
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 213 // b137 asserts
 #endif
 static void CTemplClass_CopyNameSpace(TypeDeduce* deduce, TemplClassInst* inst, TemplClass* templ) {
     NameSpaceName* nsname;
     NameSpaceObjectList* list;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(1766, !templ->theclass.nspace->is_hash);
 #else
     CError_ASSERT(1841, !templ->theclass.nspace->is_hash);
@@ -2112,7 +2156,7 @@ static void CTemplClass_CopyNameSpace(TypeDeduce* deduce, TemplClassInst* inst, 
                 case OT_TYPETAG:
                     break;
                 case OT_NAMESPACE:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     CError_FATAL(1790);
 #else
                     CError_FATAL(1865);
@@ -2121,7 +2165,7 @@ static void CTemplClass_CopyNameSpace(TypeDeduce* deduce, TemplClassInst* inst, 
                     CTemplClass_CopyObject(deduce, OBJECT(list->object));
                     break;
                 default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     CError_FATAL(1797);
 #else
                     CError_FATAL(1872);
@@ -2130,15 +2174,19 @@ static void CTemplClass_CopyNameSpace(TypeDeduce* deduce, TemplClassInst* inst, 
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (79)
 #endif
@@ -2147,7 +2195,7 @@ static void CTemplClass_CopyUsingDecl(TypeDeduce* deduce, TypeTemplDep* type, Ac
     TypeClass* tclass;
     UInt32 qual = 0;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(1814, IS_TYPE_TEMPLATE(type) && type->dtype == TEMPLDEP_QUALNAME);
 #else
     CError_ASSERT(1889, IS_TYPE_TEMPLATE(type) && type->dtype == TEMPLDEP_QUALNAME);
@@ -2168,16 +2216,16 @@ static void CTemplClass_CopyUsingDecl(TypeDeduce* deduce, TypeTemplDep* type, Ac
     CScope_AddClassUsingDeclaration(TYPE_CLASS(deduce->inst), tclass, type->u.qual.name, access);
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
 #endif
@@ -2262,11 +2310,15 @@ static void CTemplClass_CopyFriend(TypeDeduce* deduce, TemplateFriend* tfriend) 
 #endif
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 336 // b137 asserts
+#endif
 Boolean CTempl_InstantiateTemplateClass(TypeClass* tclass) {
     TemplClassInst* inst;
     ParserTryBlock* tryBlock;
@@ -2336,7 +2388,7 @@ Boolean CTempl_InstantiateTemplateClass(TypeClass* tclass) {
 
     CError_ASSERT(2056, !templ->theclass.sominfo);
 #if !MWCCPSP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     CError_ASSERT(2058, !B69_OBJCINFO(&templ->theclass));
 #else
     CError_ASSERT(2058, !templ->theclass.objcinfo);
@@ -2381,7 +2433,7 @@ Boolean CTempl_InstantiateTemplateClass(TypeClass* tclass) {
     CTemplClass_CopyNameSpace(&deduce, inst, templ);
 
 #if !MWCCPSP
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     CError_ASSERT(2116, !templ->theclass.friends);
 #endif
 #endif
@@ -2467,3 +2519,7 @@ Boolean CTempl_InstantiateTemplateClass(TypeClass* tclass) {
 
     return TRUE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif

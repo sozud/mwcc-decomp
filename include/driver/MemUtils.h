@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3: cdecl (its callers pop the arguments: Path_Init 0x4280FA, ret without imm16)
 #define MEMUTILS_CC
 #else
@@ -19,6 +19,10 @@ extern void* MEMUTILS_CC xcalloc(const char* what, int size);
 extern void* MEMUTILS_CC xrealloc(const char* what, void* old, int size);
 extern char* MEMUTILS_CC xstrdup(const char* str);
 extern void MEMUTILS_CC xfree(void* ptr);
+#if MWCC_ARM
+extern void* __stdcall xglobalalloc(int size);
+extern void* __stdcall xglobalalloc2(int size);
+#endif
 
 #ifdef __cplusplus
 }

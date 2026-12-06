@@ -94,7 +94,7 @@ void (*data_005D0140[MAXEXPR])(void) = {
     func_00494940, // EBCLR (3.0.1 47)
     func_00494940, // EBTST (3.0.1 48)
     func_00494940, // EBSET (3.0.1 49)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     func_00494940, // EBTST (48)
     func_00494940, // EBSET (49)
 #endif
@@ -107,12 +107,12 @@ void (*data_005D0140[MAXEXPR])(void) = {
     func_00494AA0, // EFUNCCALL (3.0.1 56)
     func_00494940, // EFUNCCALLP (3.0.1 57)
     func_00494960, // EOBJREF (3.0.1 58)
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     func_00494940, // EMFPOINTER (3.0.1 64)
 #endif
     func_00493BB0, // ENULLCHECK (3.0.1 59)
     func_00493B50, // EPRECOMP (3.0.1 60)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     func_00494940, // ELABEL (61)
     func_00494940, // ESCOPEBEGIN (62)
     func_00494940, // ESCOPEEND (63)
@@ -127,7 +127,9 @@ void (*data_005D0140[MAXEXPR])(void) = {
     func_00494940, // ESETCONST (3.0.1 68)
     func_00494940, // ENEWEXCEPTION (3.0.1 69)
     func_00494940, // ENEWEXCEPTIONARRAY (3.0.1 70)
+#if !OLD_IS(OLD_233)
     func_00494940, // EINITTRYCATCH (3.0.1 71)
+#endif
     func_00494940, // EOBJLIST (not in 3.0.1's table)
     func_00494940, // EMEMBER (3.0.1 72)
     func_00494940, // ETEMPLDEP (3.0.1 73)
@@ -135,5 +137,8 @@ void (*data_005D0140[MAXEXPR])(void) = {
     func_0049C1E0, // EDEFINE (3.0.1 79)
     func_0049C160, // EREUSE (3.0.1 80)
     func_00496CB0, // EASSBLK (3.0.1 81)
+#if OLD_IS(OLD_233)
+    func_00494940, // EINITTRYCATCH (after EASSBLK in 2.3.3's numbering)
+#endif
     func_00494940, // ECONDASS (3.0.1 82)
 };

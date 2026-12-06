@@ -1,3 +1,7 @@
+#if defined(__MWERKS__) && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD >= 151
+#include "ansi_prefix.Win32.h"
+#include <time.c>
+#else
 #include "msl/time_win32.h"
 #define adjust time_g_adjust
 #define asciitime time_g_asciitime
@@ -9,3 +13,4 @@
 #define ISO8601Week time_g_ISO8601Week
 #include "ansi_prefix.Win32.h"
 #include <time.c>
+#endif

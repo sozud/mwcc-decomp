@@ -6,7 +6,7 @@
 #include "driver/oslib.h"
 
 void GetStaticTarget(OSType* cpu, OSType* os) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     *cpu = 'mips';
     *os = 'psx2';
 #else

@@ -10,7 +10,7 @@
 #include <stdarg.h>
 
 static void MIPSError_GetErrorString(char* str, short code) {
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     // 011126 (0x4BAB40): its codes are 100..109, the resource's strings from 1 (the
     // codes below 100 some shared call sites pass are b210's and stay as they were)
     if (code >= 100 && code < 110) {
@@ -18,7 +18,9 @@ static void MIPSError_GetErrorString(char* str, short code) {
         return;
     }
 #endif
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(103)
+    CError_ASSERT(45, code >= 1 && code < 31); // b95 has 30 messages
+#elif PS2_BEFORE(120)
     CError_ASSERT(45, code >= 1 && code < 32); // b119 has 31 messages
 #else
     CError_ASSERT(45, code >= 1 && code < 35);
@@ -26,7 +28,7 @@ static void MIPSError_GetErrorString(char* str, short code) {
     COS_GetString(str, 10001, code + 500);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void MIPSError_VAErrorMessage(
     int code, va_list list, Boolean isTerminal, Boolean isWarning
 ) {
@@ -38,7 +40,7 @@ static void MIPSError_VAErrorMessage(
     char format[256];
 
     MIPSError_GetErrorString(format, code);
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     if (code >= 100 && code < 110) {
         CError_ErrorMessageVA(code + 10001, format, list, isTerminal, isWarning); // 0x4BABBA
         return;
@@ -53,7 +55,7 @@ static void MIPSError_VAErrorMessage(
 void func_004C5890(int code, ...) {
     va_list list;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (trychain || COPTS_T.supress_warnings) {
 #else
     if (trychain || copts.supress_warnings) {
@@ -89,7 +91,7 @@ void func_004C5940(int code, ...) {
 void func_004C5890(int code, ...) {
     va_list list;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (trychain || COPTS_T.supress_warnings) {
 #else
     if (trychain || copts.supress_warnings) {

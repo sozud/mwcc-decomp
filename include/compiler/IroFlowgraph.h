@@ -1,12 +1,12 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_IROFLOWGRAPH_H
 #define COMPILER_IROFLOWGRAPH_H
 
 #include "compiler/common.h"
 #include "compiler/CError.h"
 #include "compiler/CompilerTools.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #pragma pack(push, 2)
 #endif
 
@@ -21,7 +21,7 @@ struct IRONode {
     UInt16* succ;
     UInt16 numpred;
     UInt16* pred;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt16 loopdepth; // +0x10
 #endif
     IROLinear* first;
@@ -30,33 +30,33 @@ struct IRONode {
     BitVector* out;
     BitVector* gen;
     BitVector* kill;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     UInt32 unused;
 #endif
     BitVector* copyOut;
     BitVector* dom;
     IRONode* nextnode;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     struct ObjectSet* addressed; // +0x38
 #endif
     Boolean reachable;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     Boolean visited;
 #endif
     Boolean mustreach;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     Boolean unk3F; // new in 3.0.1
 #endif
     Boolean referenced;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     UInt16 loopdepth;
 #endif
     Boolean marked;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     struct ObjectSet* addressed;
 #endif
     Boolean mustreach1;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     Boolean hasAsmBarrier; // +0x43 (IRO_FindAsmBarriers 0x576550)
     // b52: marked is at +0x3C (SomePredecessorHasBeenVisited), one byte below
     // the packed 3.0.1 order; which of reachable/visited/mustreach moves is
@@ -83,7 +83,7 @@ extern BitVector* IRO_FuncKills;
 extern BitVector* IRO_ExprKills;
 
 extern void IRO_BuildFlowgraph(IROLinear* linear);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void IRO_RebuildNodeTable(void);
 #endif
 extern void IRO_ComputeDom(void);
@@ -120,7 +120,7 @@ HEADER_INLINE void IRO_FNodeWorkStack_Add(IRONodes* nodes, UInt16 index) {
         nodes->indices[(nodes->base + nodes->num) % IRO_NumNodes] = index;
         nodes->num++;
     } else {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         CError_Internal("IroFlowgraph.h", 127); // 3.0.1's header
 #else
         CError_FATAL(93);
@@ -132,7 +132,7 @@ HEADER_INLINE void IRO_FNodeWorkStack_Add(IRONodes* nodes, UInt16 index) {
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #pragma pack(pop)
 #endif
 #endif
@@ -148,7 +148,7 @@ HEADER_INLINE void IRO_FNodeWorkStack_Add(IRONodes* nodes, UInt16 index) {
 extern "C" {
 #endif
 
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM // mwccarm 3.0: 2-byte packing again
 #pragma pack(push, 2)
 #endif
 #if MWCCPSP
@@ -214,7 +214,7 @@ typedef struct IRONodes {
     UInt16 num;
     UInt16 base;
 } IRONodes;
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 

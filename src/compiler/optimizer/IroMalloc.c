@@ -57,7 +57,7 @@ typedef struct FixSubBlock {
 #define fix_pool_sizes IRO_fix_pool_sizes
 
 static const size_t fix_pool_sizes[] = {0xC, 0x14, 0x24, 0x44};
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52's .bss (0x587B58..0x587B98, IRO_InitializeAllocator 0x4A0B90) holds
 // initialized_galloc, initialized_other, fix_start, start_other, start_galloc
 // in that order; start_ and initialized are not in it
@@ -71,13 +71,13 @@ static int initialized;
 #if MWCCPSP
 static Block* start_galloc;
 static Block* start_other;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static FixStart fix_start[4];
 #else
 static int initialized_galloc;
 #endif
 static int initialized_other;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static int initialized_galloc;
 #endif
 #endif
@@ -131,7 +131,7 @@ static SubBlock* Block_subBlock(Block* block, size_t size) {
 
     start = BLOCK_START(block);
     if (!start) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         block->max_size_ = 0;
 #endif
         return NULL;
@@ -361,7 +361,7 @@ static Block* link_new_block(size_t size, void* (*heap)(SInt32 size)) {
         size = 0x10000;
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((block = heap(size)) == NULL) {
 #else
     if (!(block = heap(size))) {
@@ -599,7 +599,7 @@ void* IRO_Alloc(size_t size) {
 #if MWCCPSP
 
 #endif
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2
 // mwccps2 (b210 0x506C90, b198 0x506910): IRO_malloc on the global heap, which the
 // pointer analysis allocates from (the PS2 b198 decompilation's IRO_malloc)
 void* IRO_gmalloc(size_t size) {

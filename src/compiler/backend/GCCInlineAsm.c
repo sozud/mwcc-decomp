@@ -25,19 +25,19 @@
 #if MWCCPSP
 // 3.0.1: GCC-style operands for the MIPS assembler
 Statement* first_ST_ASM;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 MLookupResult gcc_name_list[20];
 #else
 MLookupResult gcc_name_list[30];
 #endif
 int gcc_name_list_index;
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !V301_SINCE(151)
 // b145: the constraint keeps the letter itself ('i', 'r', 'f', 'j', 'm', 'o');
 // gcc_parse_name maps it to the table's kind (0 i/I, 1 r, 2 f, 3 j, 4 m, 5 o;
 // no 'n' or 'g'). The table is 6-byte records (b145 0x6363CC) and has no
 // 30-operand check
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(push, 2) // b69: 10 bytes, match at +6
 #endif
 typedef struct GCCConstraint {
@@ -48,19 +48,19 @@ typedef struct GCCConstraint {
 } GCCConstraint;
 
 typedef struct GCCOperandInfo {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     char kind; // plain char: b69 reloads the index after each store
 #else
     SInt8 kind;
 #endif
     SInt16 flags;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     char mode;
 #else
     SInt8 mode;
 #endif
 } GCCOperandInfo;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(pop)
 #endif
 
@@ -109,7 +109,7 @@ typedef struct GCCOperandInfo {
 #define GCC_END_FLAGS 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 GCCOperandInfo gcc_operands[20];
 #else
 GCCOperandInfo gcc_operands[30];
@@ -123,12 +123,11 @@ SInt32 data_006242D0;
 #define GCC_TYPEWORD SInt32
 #endif
 
-extern Boolean data_00625EC1;
 extern char data_00625FD6;
 extern void func_004C5890(SInt32 code, ...); // a warning
 extern void func_004C5940(SInt32 code, ...); // a warning
 extern char* func_00481FE0(MAsmInstruction* mi); // the instruction's mnemonic
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void func_00481EE0(
     Statement* stmt, Object* gpr, Object* fpr, Boolean tofloat, Boolean after
 ); // an int/float move around the asm
@@ -164,7 +163,7 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
     GCCConstraint c;
 
     c.flags = 0;
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !V301_SINCE(151)
     c.kind = 0;
 #else
     c.kind = 0xFF;
@@ -204,7 +203,7 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
                 break;
         }
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         while (tk == '$' || tk == '%') { // b69: no '&'
 #else
         while (tk == '$' || tk == '%' || tk == '&') {
@@ -216,7 +215,7 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
     }
 
     if (tk == ')') {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !V301_SINCE(151)
         c.flags = -1;
         c.kind = 0xFF;
         c.mode = 0xFF;
@@ -229,14 +228,14 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
         return c;
     }
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     // 011126 (0x50AB70): no matching constraints ("0"): a number is an illegal
     // token like anything else that is not a letter (match stays -1)
     if (0) {
 #else
     if (tk == TK_INTCONST) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         c.match = CInt64_GetULong(&tkintconst);
 #else
         c.match = tkintconst.lo;
@@ -245,13 +244,13 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
             CError_Error(ERR_ILLEGAL_OPERAND);
         }
     } else if (tk == TK_IDENTIFIER) {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !V301_SINCE(151)
         c.kind = tkidentifier->name[0];
         if (c.kind != 0xFF) {
             copts.cplusplus = data_00625FD6;
         }
         if (c.kind == 'j') {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             COPTS_T.enable_vu0_registers = 1;
 #else
             copts.enable_vu0_registers = 1;
@@ -280,7 +279,7 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
                 c.kind = 5;
                 break;
             case 'o':
-#if MWCCPS2
+#if V301_BEFORE(219) // b210 (PS2 and PSP): its own kind
                 c.kind = 6;
 #else
                 c.kind = 5;
@@ -296,7 +295,7 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
         }
         if (c.kind == 4) {
 #if MWCCPS2
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             COPTS_T.enable_vu0_registers = 1;
 #else
             copts.enable_vu0_registers = 1;
@@ -328,18 +327,19 @@ static GCCConstraint gcc_parse_attribute(Boolean isOutput) {
 extern Boolean ps2_IsQuadwordClass(Type* type);
 extern Boolean ps2_IsQuadwordClassPointer(Type* type);
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern Boolean InlineAsm_GCCLookupSymbol(
     HashNameNode* name, MLookupResult* result, Boolean* needtemp
 );
 #endif
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 // 011126 0x50AD60: a memory operand's address: the operand without its
 // indirection (a pointer read through twice is an error), or an object
 // reference as it is
 static ENode* gcc_mem_operand(ENode* expr) {
     if (expr && ENODE_IS(expr, EINDIRECT)) {
         expr = expr->data.monadic;
+#if OLD_IS(OLD_011126) // 020123 (0x50B240) takes it whatever it is
         if (ENODE_IS(expr, EINDIRECT)) {
             // 0x4BABE0 (b69's 0x50AAF0): PPCError_Error, the b69 line's codes
             // (our func_004C5940 is MIPSError.c's, 3.0.1's codes)
@@ -347,6 +347,7 @@ static ENode* gcc_mem_operand(ENode* expr) {
             PPCError_Error(0x6D);
             return NULL;
         }
+#endif
         return expr;
     }
     if (expr && ENODE_IS(expr, EOBJREF)) {
@@ -587,14 +588,14 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     MLookupResult* entry;
     SInt32 i;
     short next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Boolean needtemp = FALSE;
     Boolean found = FALSE;
 #else
     Boolean notmem = FALSE;
 #endif
     Boolean done = FALSE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Boolean saved;
 #endif
 
@@ -608,12 +609,12 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     next = lookahead();
 
     if (isOutput) {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !PS2_SINCE(151)
         ++gcc_name_list_index;
         gcc_operands[gcc_name_list_index].mode = c.mode;
         GCC_SET_KIND(gcc_name_list_index, c.kind);
         gcc_operands[gcc_name_list_index].flags = c.flags;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         // b52 (0x517C6F): every output that is not memory goes through a
         // temporary (no direct lookup of a plain name)
         if (gcc_operands[gcc_name_list_index].kind != GCC_KIND_MEM) {
@@ -629,7 +630,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
         gcc_operands[gcc_name_list_index].flags = c.flags;
         gcc_operands[gcc_name_list_index].kind = c.kind;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if ((next == '*' || next == '&') &&
                 gcc_operands[gcc_name_list_index].kind != GCC_KIND_MEM) {
             needtemp = TRUE;
@@ -647,7 +648,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
             notmem = TRUE;
 #endif
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         }
         if (!needtemp && !found && gcc_operands[gcc_name_list_index].kind != GCC_KIND_MEM) {
             saved = in_assembler;
@@ -658,13 +659,13 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
         }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (needtemp) {
 #else
         if (notmem) {
 #endif
             // the asm writes a temporary; copy it to the output after
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             {
                 extern ENode* assignment_expression(void);
                 extern ENode* pointer_generation(ENode * expr);
@@ -675,7 +676,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
             expr = expression();
 #endif
             done = TRUE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (!data_006242D0 && gcc_operands[gcc_name_list_index].kind == GCC_KIND_VU0) {
                 for (e = expr; ENODE_IS(e, EINDIRECT); e = e->data.monadic) {
 #else
@@ -693,14 +694,14 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
                     if (data_006242D0) {
                         break;
                     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     e = e->data.monadic;
                     if (!ENODE_IS(e, EINDIRECT)) {
                         break;
 #endif
                     }
                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             }
 #endif
             if (!expr) {
@@ -710,14 +711,14 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
                 if (ps2_IsQuadwordClass(expr->rtype)) {
                     expr->rtype = TYPE(&stint128);
                 } else if (!(expr->rtype->type == TYPEINT && expr->rtype->size == 16)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     CError_FATAL(376);
 #else
                     func_004C5940(0xB);
 #endif
                 }
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (ps2_IsQuadwordClass(expr->rtype) &&
                 gcc_operands[gcc_name_list_index].kind == GCC_KIND_REG) {
 #else
@@ -733,11 +734,11 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
             }
             gcc_name_list[gcc_name_list_index].object = tempobj;
             if (c.flags & 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 e = makediadicnode(tempexpr, gcc_copy_expression(expr), EASS);
 #endif
                 stmt = CFunc_InsertBeforeStatement(ST_EXPRESSION, first_ST_ASM);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 stmt->expr = e;
 #else
                 stmt->expr = makediadicnode(tempexpr, gcc_copy_expression(expr), EASS);
@@ -765,7 +766,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
                 stmt->expr = expr;
             } else {
                 if (next == '&') {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     func_004C5890(0x6E, "'m'");
 #else
                     func_004C5890(13, "'m'");
@@ -788,11 +789,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     } else {
         tk = lex();
         in_assembler = FALSE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
         cprep_nostring = FALSE;
-#else
-        data_00625EC1 = FALSE;
-#endif
         copts.cplusplus = TRUE;
 
         if (c.match != -1 && gcc_name_list_index != -1) {
@@ -806,11 +803,11 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
             gcc_operands[i].mode = 3;
         } else {
             entry = &gcc_name_list[++gcc_name_list_index];
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             memset(entry, 0, sizeof(MLookupResult));
 #endif
             gcc_operands[gcc_name_list_index].mode = c.mode;
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !PS2_SINCE(151)
             GCC_SET_KIND(gcc_name_list_index, c.kind);
             gcc_operands[gcc_name_list_index].flags = c.flags;
 #else
@@ -827,7 +824,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
             }
             entry->value = expr->data.intval;
             entry->has_value = TRUE;
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198
+#if PS2_SINCE(151)
         } else if (gcc_operands[i].kind == 1) {
             if (!ENODE_IS(expr, EINTCONST)) {
                 CError_Error(ERR_ILLEGAL_OPERAND);
@@ -841,7 +838,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
                     expr = expr->data.monadic;
                 } else {
                     if (next == '&') {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         func_004C5890(0x6E, "'m'");
 #else
                         func_004C5890(13, "'m'");
@@ -850,7 +847,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
                     gcc_name_list[i].object = NULL;
                     goto finish;
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             } else if (gcc_operands[i].kind == GCC_KIND_VU0 && !data_006242D0) {
                 for (e = expr; ENODE_IS(e, EINDIRECT); e = e->data.monadic) {
 #else
@@ -868,14 +865,14 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
                     if (data_006242D0) {
                         break;
                     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     e = e->data.monadic;
                     if (!ENODE_IS(e, EINDIRECT)) {
                         break;
 #endif
                     }
                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             }
 #endif
 
@@ -886,7 +883,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
                 if (ps2_IsQuadwordClass(expr->rtype)) {
                     expr->rtype = TYPE(&stint128);
                 } else if (!(expr->rtype->type == TYPEINT && expr->rtype->size == 16)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     CError_FATAL(539);
 #else
                     func_004C5940(9, "%", i);
@@ -922,11 +919,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     }
 
 finish:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
     cprep_nostring = TRUE;
-#else
-    data_00625EC1 = TRUE;
-#endif
     in_assembler = TRUE;
     if (tk != ')' && !done) {
         CError_Error(ERR_RPAREN_EXPECTED);
@@ -1024,7 +1017,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     } else {
         tk = lex();
         in_assembler = FALSE;
-        data_00625EC1 = FALSE;
+        cprep_nostring = FALSE;
         copts.cplusplus = TRUE;
 
         if (c.match != -1 && gcc_name_list_index != -1) {
@@ -1098,7 +1091,7 @@ static void gcc_parse_name(Boolean isOutput, GCCConstraint c) {
     }
 
 finish:
-    data_00625EC1 = TRUE;
+    cprep_nostring = TRUE;
     in_assembler = TRUE;
     if (tk != ')' && !done) {
         CError_Error(ERR_RPAREN_EXPECTED);
@@ -1112,7 +1105,7 @@ finish:
 // replace the GCC operands (%N) in an instruction
 #if MWCCPS2
 #define BE_NUM_OPCODES 0x40A // include/psp/BE.h's (b210 has no VFPU)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void ps2_gcc_quadmove(
     Statement* stmt, Object* var, Object* temp, Boolean in, Boolean after
 ); // b210 0x490E20
@@ -1122,7 +1115,7 @@ extern void ps2_gcc_quadmove(
 ); // b210 0x490E20
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 extern Boolean ps2_IsArgument_b011126_004992F0(Object* obj);
 
 // 011126 0x50B730: b69's, but the moves around the asm all go next to (or
@@ -1358,7 +1351,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
     SInt16 effect;
     SInt16 rclass;
     char xyzw;
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !PS2_SINCE(151)
     SInt8 kind;
 #else
     UInt8 kind;
@@ -1375,11 +1368,11 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                     break;
 
                 case MOpnd_GCCReg:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     def = &data_006115F8[mi->opcode];
 #endif
                     n = op->u.gcc.num;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     if (gcc_operands[n].kind == GCC_KIND_MEM &&
                         (def->flags & 6) &&
                         mi->opcode > BE_NUM_OPCODES) {
@@ -1401,7 +1394,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
 
 #endif
                     if (!gcc_name_list[n].object || !gcc_name_list[n].object->type) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                         if (gcc_name_list[n].has_value == TRUE) {
                             op->type = MOpnd_Imm;
                             op->u.imm = gcc_name_list[n].value;
@@ -1432,7 +1425,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                     op->u.reg.object = NULL;
 
                     if (n > gcc_name_list_index) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         func_004C5940(0x67, "%", n);
 #else
                         func_004C5940(4, "%", n);
@@ -1442,28 +1435,28 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
 
                     if (op->rclass != -1 && gcc_name_list[n].object) {
                         if (gcc_operands[n].kind == GCC_KIND_REG && op->rclass != 0) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             func_004C5940(0x6B, "%", n, func_00481FE0(mi));
 #else
                             func_004C5940(8, "%", n, func_00481FE0(mi));
 #endif
                         }
                         if (gcc_operands[n].kind == GCC_KIND_FPR && op->rclass != 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             func_004C5940(0x6B, "%", n, func_00481FE0(mi));
 #else
                             func_004C5940(8, "%", n, func_00481FE0(mi));
 #endif
                         }
                         if (gcc_operands[n].kind == GCC_KIND_VU0 && op->rclass != 5) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             func_004C5940(0x6B, "%", n, func_00481FE0(mi));
 #else
                             func_004C5940(8, "%", n, func_00481FE0(mi));
 #endif
                         }
                         if (gcc_operands[n].kind == GCC_KIND_MEM && op->rclass != 0) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             func_004C5940(0x6B, "%", n, func_00481FE0(mi));
 #else
                             func_004C5940(8, "%", n, func_00481FE0(mi));
@@ -1504,7 +1497,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                                     func_00481EE0(stmt, gcc_name_list[n].object, temp, TRUE, FALSE);
                                     stmt = stmt->next;
                                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             } else if (kind == GCC_KIND_REG &&
                                        obj->type->type == TYPEFLOAT &&
                                        obj->type->size == 4) {
@@ -1518,7 +1511,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                                     func_00481EE0(stmt, temp, gcc_name_list[n].object, TRUE, TRUE);
                                 }
                                 if (op->effect & 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                     func_00481EE0(
                                         stmt, temp, gcc_name_list[n].object, FALSE, FALSE
                                     );
@@ -1529,7 +1522,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
 #endif
                                     stmt = stmt->next;
                                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             } else if (kind == GCC_KIND_VU0 &&
                                        obj->u.var.info &&
                                        !obj->u.var.info->unk24[1]) {
@@ -1544,7 +1537,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                                         temp->u.var.info->unk24[1] = 1;
                                     }
                                     if (op->effect & 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                         ps2_gcc_quadmove(
                                             stmt, gcc_name_list[n].object, temp, TRUE, FALSE
                                         );
@@ -1556,7 +1549,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                                         stmt = stmt->next;
                                     }
                                     if (op->effect & 2) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                         ps2_gcc_quadmove(
                                             stmt, gcc_name_list[n].object, temp, FALSE, TRUE
                                         );
@@ -1567,7 +1560,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
 #endif
                                     }
                                 } else if (obj->type->type == TYPEPOINTER) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                     CError_FATAL(839);
 #else
                                     func_004C5940(9, "%", n);
@@ -1583,7 +1576,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                             temp->u.var.info->used = TRUE;
                         }
                         op->u.reg.object = temp;
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198
+#if PS2_SINCE(151)
                         if (gcc_operands[n].mode == 1) {
                             gcc_operands[n].mode = 3;
                             gcc_operands[n].flags |= 3;
@@ -1592,7 +1585,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                     } else if (gcc_operands[n].mode == 2) {
                         obj = gcc_name_list[n].object;
                         type = obj->type;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         if (type->type == TYPEFLOAT &&
                             type->size == 4 &&
                             gcc_operands[n].kind == GCC_KIND_REG) {
@@ -1608,7 +1601,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                             op->u.reg.object = temp;
                             func_00481EE0(stmt, temp, gcc_name_list[n].object, FALSE, FALSE);
                             stmt = stmt->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         } else if ((type->type == TYPEINT || type->type == TYPEPOINTER) &&
                                    type->size == 4 &&
                                    gcc_operands[n].kind == GCC_KIND_FPR) {
@@ -1625,7 +1618,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                             func_00481EE0(stmt, gcc_name_list[n].object, temp, TRUE, FALSE);
                             stmt = stmt->next;
                         } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             if (gcc_operands[n].kind == GCC_KIND_VU0 &&
                                 obj->u.var.info &&
                                 !obj->u.var.info->unk24[1]) {
@@ -1640,7 +1633,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                                         temp->u.var.info->unk24[1] = 1;
                                     }
                                     if (op->effect & 1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                         ps2_gcc_quadmove(
                                             stmt, gcc_name_list[n].object, temp, TRUE, FALSE
                                         );
@@ -1652,7 +1645,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                                         stmt = stmt->next;
                                     }
                                     if (op->effect & 2) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                         ps2_gcc_quadmove(
                                             stmt, gcc_name_list[n].object, temp, FALSE, TRUE
                                         );
@@ -1663,7 +1656,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
 #endif
                                     }
                                 } else if (type->type == TYPEPOINTER) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                     CError_FATAL(904);
 #else
                                     func_004C5940(0xB);
@@ -1678,7 +1671,7 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
                         }
                     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     op->effect = gcc_operands[n].flags;
 #endif
                     kind = gcc_operands[gcc_name_list_index].kind;
@@ -1910,12 +1903,12 @@ static void gcc_replace_arg_st_asm(Statement* stmt) {
 }
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 static inline void gcc_parse_output(void) {
     GCCConstraint c;
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // operand lists go through gcc_parse_expression (as GC's), and a '\' after
     // the outputs, the inputs or the clobbers is skipped
     static void gcc_clear_operands(void) {
@@ -1931,7 +1924,7 @@ if (tk == ':') {
         return;
 #endif
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     }
 
     static void gcc_parse_expression(Boolean isOutput) {
@@ -1939,7 +1932,7 @@ if (tk == ':') {
 
 #endif
         while (1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             c = gcc_parse_attribute(isOutput);
 #else
         c = gcc_parse_attribute(TRUE);
@@ -1947,7 +1940,7 @@ if (tk == ':') {
             if (c.flags == GCC_END_FLAGS && c.kind == 0xFF) {
                 break;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             gcc_parse_name(isOutput, c);
 #else
         gcc_parse_name(TRUE, c);
@@ -1957,15 +1950,15 @@ if (tk == ':') {
             }
             tk = lex();
         }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         copts.cplusplus = FALSE;
 #endif
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void gcc_parse_input(void) {
     if (tk != ':') {
 #else
@@ -1977,7 +1970,7 @@ static inline void gcc_parse_input(void) {
 #endif
         return;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if ((tk = lex()) == ':') {
         return;
 #else
@@ -1987,7 +1980,7 @@ static inline void gcc_parse_input(void) {
                 break;
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (tk == ')' || tk == '}') {
         return;
 #else
@@ -1996,21 +1989,21 @@ static inline void gcc_parse_input(void) {
                 break;
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     gcc_parse_expression(FALSE);
     if (tk == '\\') {
 #endif
         tk = lex();
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
 static void gcc_parse_output(void) {
     if (tk != ':') {
         return;
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if ((tk = lex()) == ':') {
         return;
     }
@@ -2025,7 +2018,7 @@ static void gcc_parse_output(void) {
 }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void gcc_parse_killed(void) {
     if (tk != ':') {
         return;
@@ -2036,7 +2029,7 @@ static inline void gcc_parse_killed(void) {
 #endif
     while (1) {
         if ((tk = lex()) != '"') {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             break;
 #else
                 return;
@@ -2051,7 +2044,7 @@ static inline void gcc_parse_killed(void) {
                     break;
                 }
                 tk = lex();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (tk == '\\') {
                     tk = lex();
                 }
@@ -2062,11 +2055,11 @@ static inline void gcc_parse_killed(void) {
         }
     }
 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static void gcc_replace_arg(void) {
 #else
     static inline void gcc_replace_arg(void) {
@@ -2081,18 +2074,18 @@ static void gcc_replace_arg(void) {
 }
 
 void InlineAsm_gcc_parse(void) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     int i;
 
 #endif
     gcc_name_list_index = -1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     gcc_clear_operands();
 #else
         for (i = 0; i < 30; i++) {
 #endif
-#if MWCCPS2 && MWCCPS2_BUILD < 198
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !V301_SINCE(151)
+#if !MWCC_OLD
     gcc_operands[i].mode = 0xFF;
     gcc_operands[i].kind = 0xFF;
     gcc_operands[i].flags = -1;
@@ -2102,7 +2095,7 @@ void InlineAsm_gcc_parse(void) {
             gcc_operands[i].kind = 0xFF;
             gcc_operands[i].flags = 0;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 data_006242D0 = 0;
@@ -2122,19 +2115,23 @@ gcc_replace_arg();
 #define CError_PS2_SHIFT -1 // mwccps2: its asserts are one line earlier
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -40 // b145 asserts
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT -90 // b69's asserts in gcc_copy_expression (1045, 1069)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (28)
 #endif
 #endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 25 // b151 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -1 // b210 asserts
 static ENode* gcc_copy_expression(ENode* expr) {
     ENode* copy;
 
     copy = lalloc(sizeof(ENode));
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     memset(copy, 0, sizeof(ENode));
 #endif
     *copy = *expr;
@@ -2185,11 +2182,11 @@ static ENode* gcc_copy_expression(ENode* expr) {
         case EXORASS:
         case EORASS:
         case ECOMMA:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
         case EMAX:
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EMIN:
         case EMAX:
 #endif
@@ -2199,7 +2196,7 @@ static ENode* gcc_copy_expression(ENode* expr) {
         case EBCLR:
         case EBTST:
         case EBSET:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EPOINTERSTAR:
         case EDOTSTAR:
 #endif
@@ -2215,7 +2212,7 @@ static ENode* gcc_copy_expression(ENode* expr) {
             copy->data.mfpointer.accessnode = gcc_copy_expression(copy->data.mfpointer.accessnode);
             copy->data.mfpointer.mfpointer = gcc_copy_expression(copy->data.mfpointer.mfpointer);
             break;
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
         // 011126 (0x50BD90): a call copies its function expression only (not
         // the arguments); ENULLCHECK and EPRECOMP are kept as they are
         case EFUNCCALL:
@@ -2238,7 +2235,7 @@ static ENode* gcc_copy_expression(ENode* expr) {
             break;
         case ENEWEXCEPTION:
         case ENEWEXCEPTIONARRAY:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             copy->data.newexception.initexpr =
                 gcc_copy_expression(copy->data.newexception.initexpr);
 #else
@@ -2269,7 +2266,11 @@ static ENode* gcc_copy_expression(ENode* expr) {
 
     return copy;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif

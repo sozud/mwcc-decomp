@@ -11,7 +11,7 @@
 #include "compiler/IroLinearForm.h"
 #include "compiler/IroVars.h"
 #include "compiler/BitVector.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(push, 2)
 #endif
 
@@ -31,14 +31,14 @@ typedef struct IRODef301 {
     BitVector* x24; // the aggregate pass: 0x57F400's result
     BitVector* x28;
     // the aggregate pass's records (0x48 bytes)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     struct IRODef301*
         linearnext; // +0x2C: the linear's next definition (IROLinear +0x24 holds the first)
 #else
     struct IRODef301*
         linearnext; // +0x2C: the linear's next definition (IROLinear +0x24 holds the first)
 #endif
-    SInt32 x30;
+    struct IRODef301* webnext; // +0x30
     SInt32 x34; // +0x34: how many uses it reaches (the aggregate pass)
     struct IROUse301* x38; // +0x38: the use, when one
     SInt32 bit; // +0x3C: the bit of the variable this record defines
@@ -59,7 +59,7 @@ typedef struct IROUse301 {
     BitVector* x24;
     BitVector* x28;
     // the aggregate pass's records (0x3C bytes)
-    SInt32 x2C;
+    struct IROUse301* webnext; // +0x2C
     SInt32 x30; // +0x30
     SInt32 x34; // +0x34
     Boolean x38; // +0x38
@@ -74,7 +74,7 @@ extern SInt32 data_006242F4; // how many
 
 extern void func_0057B300(void);
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

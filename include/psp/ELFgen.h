@@ -87,7 +87,7 @@ enum {
 };
 
 extern Elf32_Ehdr elf_ehdr;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 extern ELFSection** elf_sections;
 extern ELFSection* elf_symtab;
 extern ELFSection* elf_strtab;
@@ -99,7 +99,7 @@ extern void ELF_Init(UInt16 machine, UInt32 flags, SInt32 encoding);
 extern ELFSection* ELF_NewSection(char* name, SInt32 type, SInt32 flags);
 extern void ELF_SetRelSection(ELFSection* section, ELFSection* relsection);
 extern SInt32 ELF_AddString(ELFSection* section, char* str);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern ELFSymbol* ELF_NewUndefinedSymbol(
     char* name, UInt16 shndx, UInt8 bind, UInt8 type, UInt32 size, UInt32 value
 );
@@ -124,5 +124,26 @@ extern void ELF_AddReloc(UInt8 type, ELFSymbol* at, UInt32 offset, ELFSymbol* to
 extern void ELF_WriteRelocs(ELFSection* relsection);
 extern void ELF_BuildSymtab(void);
 extern void ELF_WriteShdr(GList* gl, Elf32_Shdr* shdr);
+#if MWCC_ARM
+// mwccarm b137 (src/arm/obj/ELFgen.c): the section and GList helpers ObjGen.c and DWARF2.c call
+extern void ELF_AlignGList(GList* gl, UInt32 align);
+extern void ELF_Put8(GList* gl, SInt32 offset, UInt8 value);
+extern void ELF_Put16(GList* gl, SInt32 offset, UInt16 value);
+extern void ELF_Put32(GList* gl, SInt32 offset, UInt32 value);
+extern void ELF_AlignSection(ELFSection* section, UInt32 align);
+extern SInt32 ELF_ReserveSpace(ELFSection* section, UInt32 size);
+extern SInt32 ELF_AppendData(ELFSection* section, const void* data, UInt32 size);
+extern SInt32 ELF_Append32(ELFSection* section, UInt32 value);
+extern SInt32 ELF_Append16(ELFSection* section, UInt16 value);
+extern SInt32 ELF_Append8(ELFSection* section, UInt8 value);
+extern SInt32 ELF_AppendZeros(ELFSection* section, UInt32 size);
+extern void ELF_Set32(ELFSection* section, SInt32 offset, UInt32 value);
+extern void ELF_Set16(ELFSection* section, SInt32 offset, UInt16 value);
+extern void ELF_Set8(ELFSection* section, SInt32 offset, UInt8 value);
+extern void ELF_WriteEhdr(GList* gl, Elf32_Ehdr* ehdr);
+extern SInt32 ELF_WriteSectionData(GList* gl, ELFSection* section);
+extern void ELF_WriteFile(GList* gl);
+extern void ELF_FreeSections(void);
+#endif
 
 #endif

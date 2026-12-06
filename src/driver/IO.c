@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 extern char RESPFILECHAR; // Arguments.c
 #endif
 
@@ -95,7 +95,7 @@ void ShowVersion(Boolean decorate) {
     HPrintF(txt, "\n");
 
     if (decorate) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // mwccps2 (b198, b210): the usage line first
         HPrintF(
             txt,

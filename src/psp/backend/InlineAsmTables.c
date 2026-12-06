@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 // a mnemonic and the opcodes with that name (0x1C bytes)
 typedef struct AsmMnemonic {
     struct AsmMnemonic* next;
@@ -38,16 +38,16 @@ static AsmRegister* asm_registers[0x200]; // 0x606070
 void* func_0053E980(char* name) {
 #endif
 #if MWCCPS2
-#if MWCC_CORE && MWCC_CORE > MWCC_CORE_B52
+#if 0
     int h;
 #endif
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     AsmMnemonic* m;
 
 #endif
 #if MWCCPS2
-#if !MWCC_CORE
+#if !MWCC_OLD
     // mwccps2 (b198 0x54E930, b210): a while loop over the masked hash (the PS2
     // b198 decompilation's gcc_find_name)
     m = asm_mnemonics[CHash(name) & 0xFF];
@@ -57,7 +57,7 @@ void* func_0053E980(char* name) {
         }
         m = m->next;
     }
-#elif MWCC_CORE > MWCC_CORE_B52
+#elif 0
     h = CHash(name);
     for (m = asm_mnemonics[(UInt8)h]; m; m = m->next) {
         if (!strcmp(m->name, name)) {
@@ -72,7 +72,7 @@ for (m = asm_mnemonics[CHash(name) & 0xFF]; m; m = m->next) {
     }
 }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     return NULL;
 }
 
@@ -125,8 +125,8 @@ void func_0053EB40(void) {
 void* func_0053EBB0(char* name) {
     AsmRegister* r;
 #endif
-#if MWCCPS2
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if MWCC_PS2_SHARED
+#if !MWCC_OLD
     char** pname;
 
     for (r = asm_registers[CHash(name) & 0x1FF]; r != NULL; r = r->next) {
@@ -146,7 +146,7 @@ for (r = asm_registers[CHash(name) & 0x1FF]; r; r = r->next) {
 }
 return NULL;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 
 void func_0053EC00(char* name, SInt16 rclass, SInt16 num, void* extra) {

@@ -8,7 +8,7 @@
 #include "driver/COSToolsCLT.h"
 #include <ctype.h>
 #include <string.h>
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void IRO_InitializeAllocator(void* (*heap)(SInt32 size));
 extern void IRO_TerminateAllocator(void* (*heap)(SInt32 size));
 #endif
@@ -53,7 +53,7 @@ HashNameNode** name_hash_nodes;
 void (*GListErrorProc)(void);
 
 void CompilerGetCString(short index, char* string) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     COS_GetString(string, 10100, (SInt16)(int)index);
 #else
     COS_GetString(string, 10100, index);
@@ -343,13 +343,13 @@ SInt16 CHash(const char* string) {
     SInt16 i;
     SInt16 hashval;
     UInt8 u;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     UInt8 b69_dead;
 #endif
 
     if ((hashval = (strlen(string) & 0xFF))) {
         i = hashval;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = u = 0;
 #else
         u = 0;
@@ -736,7 +736,8 @@ short initheaps(heaperror_t heaperrorproc) {
     memclrw(&oheap, sizeof(HeapMem));
     memclrw(&bheap, sizeof(HeapMem));
 
-#if MWCCPS2 // b145 and b210: larger first blocks, and every heap's block size set again
+// b145 and b210: larger first blocks, and every heap's block size set again
+#if MWCC_PS2_SHARED
     gheap.allocsize = 0x80000;
     lheap.allocsize = 0x40000;
 #else
@@ -753,7 +754,7 @@ short initheaps(heaperror_t heaperrorproc) {
     MoreHeapSpace(&oheap, 0);
     MoreHeapSpace(&bheap, 0);
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     gheap.allocsize = 0x40000;
     lheap.allocsize = 0x20000;
     aheap.allocsize = 0x4000;
@@ -843,7 +844,7 @@ void releaseoheap(void) {
 void* galloc(SInt32 size) {
     char* cp;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     size = (size + 7) & ~7;
 #else
     size = (size & ~7) + 8;
@@ -858,10 +859,110 @@ void* galloc(SInt32 size) {
     return cp;
 }
 
+#if MWCC_ARM
+// b137: memory of the system's, on a list (0x606752); the IR stream's blocks
+typedef struct CToolBlock {
+    struct CToolBlock* next;
+    struct CToolBlock* prev;
+} CToolBlock;
+
+static CToolBlock* ctool_blocks;
+
+extern void* COS_AllocateMemory(SInt32 size);
+extern void COS_FreeMemory(void* ptr);
+
+// 0x4422D0
+void* CTool_Alloc(SInt32 size) {
+    CToolBlock* block;
+
+    if ((block = COS_AllocateMemory(size + sizeof(CToolBlock)))) {
+        block->prev = NULL;
+        block->next = ctool_blocks;
+        if (block->next) {
+            block->next->prev = block;
+        }
+        ctool_blocks = block;
+        return block + 1;
+    }
+    if (heaperror) {
+        heaperror();
+    }
+    return NULL;
+}
+
+// 0x442350
+static void CTool_FreeBlock(CToolBlock* block) {
+    if (block->prev) {
+        block->prev->next = block->next;
+        if (block->prev->next) {
+            block->next->prev = block->prev;
+        }
+    } else {
+        ctool_blocks = block->next;
+        if (ctool_blocks) {
+            ctool_blocks->prev = NULL;
+        }
+    }
+    COS_FreeMemory(block);
+}
+
+// 0x442330
+void CTool_Free(void* ptr) {
+    if (ptr) {
+        CTool_FreeBlock((CToolBlock*)ptr - 1);
+    }
+}
+#endif
+
+#if MWCC_ARM
+// b137: small blocks of the global heap kept on a free list per 8-byte size (0x6064E8)
+static void* ctool_pools[0x80];
+
+// 0x4423C0
+void* CTool_PoolAlloc(SInt32 size) {
+    char* cp;
+    void** p;
+    SInt32 index;
+
+    size = (size + 7) & ~7;
+    index = (size >> 3) - 1;
+    if (index < 0x80) {
+        if ((p = ctool_pools[index])) {
+            ctool_pools[index] = *p;
+            return p;
+        }
+    } else if (heaperror) {
+        heaperror();
+    }
+    if (gheap.curfree < size) {
+        MoreHeapSpace(&gheap, size);
+    }
+    gheap.curfree -= size;
+    cp = gheap.curfreep;
+    gheap.curfreep += size;
+    return cp;
+}
+
+// 0x442440
+void CTool_PoolFree(void* ptr, SInt32 size) {
+    SInt32 index;
+
+    index = (((size + 7) & ~7) >> 3) - 1;
+    if (index >= 0x80) {
+        if (heaperror) {
+            heaperror();
+        }
+        return;
+    }
+    *(void**)ptr = ctool_pools[index];
+    ctool_pools[index] = ptr;
+}
+#endif
+
 void* lalloc(SInt32 size) {
     char* cp;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     size = (size + 7) & ~7;
 #else
     size = (size & ~7) + 8;
@@ -879,7 +980,7 @@ void* lalloc(SInt32 size) {
 void* aalloc(SInt32 size) {
     char* cp;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     size = (size + 7) & ~7;
 #else
     size = (size & ~7) + 8;
@@ -897,7 +998,7 @@ void* aalloc(SInt32 size) {
 void* oalloc(SInt32 size) {
     char* cp;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     size = (size + 7) & ~7;
 #else
     size = (size & ~7) + 8;
@@ -1002,7 +1103,7 @@ void freeoheap(void) {
         blockp->blockfree = blockp->blocksize - sizeof(HeapBlock);
         blockp = blockp->next;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x4343D4): the 3.0 optimizer's pools on oheap go with it
     IRO_TerminateAllocator(oalloc);
     IRO_InitializeAllocator(oalloc);
@@ -1351,7 +1452,7 @@ UInt16 CTool_EndianConvertWord16(UInt16 theword) {
     return out.w;
 }
 
-#if !MWCCPSP // 3.0.1: an identity inline (CompilerTools.h)
+#if !MWCCPSP || MWCC_ARM // 3.0.1: an identity inline (CompilerTools.h)
 UInt32 CTool_EndianConvertWord32(UInt32 theword) {
     union {
         UInt32 w;
@@ -1399,7 +1500,7 @@ void CTool_EndianConvertWord64(CInt64 ci, char* result) {
     buf[1] = ci.mid[1];
     memcpy(result, buf, 8);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     UInt32 hi;
     UInt32 lo;
     UInt32 b69_dead;

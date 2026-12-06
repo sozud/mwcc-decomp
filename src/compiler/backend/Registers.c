@@ -43,11 +43,20 @@ void init_registers(void) {
     coloring = TRUE;
 }
 
+#if MWCC_ARM
+// b137 reads a local's VarInfo in place
+#define LOCAL_VARINFO(obj) ((obj)->datatype == DLOCAL ? (obj)->u.var.info : NULL)
+#endif
+
 void assign_register_to_variable(Object* obj, RegClass rclass) {
     VarInfo* vi;
     short reg;
 
+#if MWCC_ARM
+    vi = LOCAL_VARINFO(obj);
+#else
     vi = Registers_GetVarInfo(obj);
+#endif
     if (optimizing) {
         reg = used_virtual_registers[rclass]++;
     } else {
@@ -59,6 +68,34 @@ void assign_register_to_variable(Object* obj, RegClass rclass) {
     vi->rclass = rclass;
     vi->reg = reg;
 }
+
+#if MWCC_ARM
+// b137 keeps retain_register here (the GameCube tree: RegisterInfo.c)
+void retain_register(Object* obj, RegClass rclass, short reg) {
+    VarInfo* vi;
+
+    if (reg >= RegisterMax) {
+        CError_Internal("Registers.c", 168);
+    }
+
+    if (reg_state[rclass][reg] == RegState_Free) {
+        if (assignable_registers[rclass] > 0) {
+            assignable_registers[rclass] = assignable_registers[rclass] - 1;
+        }
+        reg_state[rclass][reg] = RegState_Retained;
+        if (reg == nonvolatile_registers[rclass][used_nonvolatile_registers[rclass]]) {
+            used_nonvolatile_registers[rclass]++;
+        }
+    }
+
+    if (obj) {
+        vi = LOCAL_VARINFO(obj);
+        vi->rclass = rclass;
+        vi->flags |= VarInfoFlag_InReg;
+        vi->reg = reg;
+    }
+}
+#endif
 
 int available_registers(RegClass rclass) {
     int i;
@@ -87,6 +124,22 @@ UInt32 volatile_registers(RegClass rclass) {
 
     return mask;
 }
+
+#if MWCC_ARM
+// whether reg is one of the class's scratch (volatile) registers
+int is_scratch_register(RegClass rclass, int reg) {
+    int i;
+
+    if (reg < n_real_registers[rclass]) {
+        for (i = 0; i < n_scratch_registers[rclass]; i++) {
+            if (reg == scratch_registers[rclass][i]) {
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+#endif
 
 short obtain_nonvolatile_register(RegClass rclass) {
     int best = -1;

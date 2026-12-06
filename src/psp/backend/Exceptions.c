@@ -169,7 +169,10 @@ void func_0049DD90(MPCode* instr, ExceptionAction* actions) {
         if (actions->type == EAT_CATCHBLOCK) {
             pcbranch(instr->block, (MPCodeLabel*)actions->data.catch_block.catch_label->pclabel, 2);
         } else if (actions->type == EAT_SPECIFICATION) {
-            pcbranch(instr->block, (MPCodeLabel*)actions->data.catch_block.catch_label->pclabel, 2);
+            // the same 32-bit offset as catch_label, a different one natively
+            pcbranch(
+                instr->block, (MPCodeLabel*)actions->data.specification.unexp_label->pclabel, 2
+            );
         }
         actions = actions->prev;
     }
@@ -267,7 +270,7 @@ extern GList data_005F0C18; // exceptmodule: the table being built
 
 // 0x49F1F0: value in one to four bytes, big-endian, its length in the low
 // bits of the first
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-57)
 #endif
@@ -297,7 +300,7 @@ int func_0049F1F0(UInt32 value, UInt8* p) {
     CError_FATAL(166);
     return 0;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -324,7 +327,7 @@ extern EANode* data_00608DF8[20]; // DAG: the nodes made, by action type
 EANode* func_0049F130(ExceptionAction* ea) {
     EANode* prev;
     EANode* node;
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x4AA850, b210): the parent compared through a copy (the PS2 b198
     // decompilation's)
     EANode* parent;
@@ -340,7 +343,7 @@ EANode* func_0049F130(ExceptionAction* ea) {
     } else {
         prev = NULL;
     }
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     parent = prev;
     for (node = data_00608DF8[ea->type]; node; node = node->dagListNext) {
         if (node->prev == parent && CExcept_ActionCompare(node->action, ea)) {
@@ -445,7 +448,11 @@ void func_00540710(GList* list) {
     func_0049F100(((data_00624FCC + (data_0062421C - 1)) & ~(data_0062421C - 1)) + data_0062597C);
     func_0049F100(data_006242B4);
     if ((copts.fp_library & 1) && data_00625478[1]) {
+#if OLD_IS(OLD_233)
+        func_0049F100(data_00625478[1] << 1); // 2.3.3 (0x4ECE1B): twice the count
+#else
         func_0049F100(data_00625478[1]);
+#endif
     }
 }
 #ifdef __MWERKS__
@@ -528,7 +535,7 @@ static inline UInt32 CodeOffset(CLabel* label) {
 // to a chain written before
 void func_0049E330(EANode* node) {
     ExceptionAction* ea;
-#if MWCCPS2 // b210/b198: the flag byte kept as an int
+#if MWCC_PS2_SHARED // b210/b198: the flag byte kept as an int
     int flags;
 #else
     char flags;
@@ -561,7 +568,7 @@ void func_0049E330(EANode* node) {
                 break;
             case EAT_DESTROYLOCALOFFSET:
                 AppendGListByte(&data_005F0C18, flags | 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 PutSigned(
                     func_004A4530(ea->data.destroy_local_offset.local) +
                     ea->data.destroy_local_offset.offset
@@ -696,7 +703,7 @@ void func_0049E330(EANode* node) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void func_004624F0(
     Object* func, SInt32 size, void* data, SInt32 datasize, OLinkList* refs
 ); // ObjGen_DeclareExceptionTables
@@ -709,7 +716,7 @@ extern void func_004624F0(
 // the pc of an instruction for the table: branches (0x37E..0x3E5) count
 // from their delay slot
 static inline SInt32 TablePC(MPCode* pc) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->op >= OPC(0x37E) && pc->op <= OPC(0x3E5)) {
 #else
     if (pc->op >= PS2_OP(0x37E) && pc->op <= PS2_OP(0x3E5)) {

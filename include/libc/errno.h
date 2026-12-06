@@ -10,14 +10,14 @@ extern "C" {
 
 typedef struct _ThreadLocalData {
 // 2.3.3's MSL: errno at +0 (_InitializeThreadData 0x402020, malloc(0x254))
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     struct _ThreadLocalData* next;
 #endif
     int errno;
     unsigned long random_next;
     unsigned char* strtok_n;
     unsigned char* strtok_s;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     void* thread_handle;
     struct tm gmtime_tm;
     char asctime_result[26];

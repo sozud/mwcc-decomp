@@ -4,11 +4,11 @@
 
 #include "compiler/common.h"
 #include "compiler/enode.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(push, 2)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -24,7 +24,7 @@ extern "C" {
 #if MWCCPSP
 // natively the pointers must stay aligned: 3.0.1's records (IROUse301) are
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(push, 2)
 #elif !MWCCPSP_NATIVE
 #pragma pack(push, 2)
@@ -53,14 +53,14 @@ struct IRODef {
     Boolean definite;
     Boolean removable;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #pragma pack(pop)
 #elif !MWCCPSP_NATIVE
 #pragma pack(pop)
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
 extern ENodeType IRO_NonAssignmentOp[IRO_MAXEXPR];
 #else
 extern ENodeType IRO_NonAssignmentOp[MAXEXPR];
@@ -83,7 +83,7 @@ extern void IRO_SplitLifetimes(void);
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

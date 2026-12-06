@@ -23,7 +23,7 @@ static PFrontEndC pFrontEnd;
 static Boolean using_license_manager;
 Boolean crippled;
 SInt32 license_cookie;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 CompilerLinkerParamBlk cparams;
 
 __declspec(dllimport) int __stdcall GetSystemDefaultLangID(void);
@@ -154,19 +154,19 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
     CWSecretGetNamedPreferences(cparams.context, "C/C++ Compiler", &prefsdata);
     pFrontEnd = *((PFrontEndC*)*prefsdata);
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 0x420100: no Objective-C, and no little-endian reset
 #else
     copts.littleendian = FALSE;
 #endif
     copts.cplusplus = TRUE;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     copts.objective_c = pFrontEnd.objective_c;
 #endif
     get_extension(params->sourcefile.name, extension);
     if (!strcmp(extension, ".c") || !strcmp(extension, ".h") || !strcmp(extension, ".pch")) {
         copts.cplusplus = pFrontEnd.cplusplus;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     } else if (!strcmp(extension, ".m")) {
         copts.cplusplus = pFrontEnd.cplusplus;
         copts.objective_c = TRUE;
@@ -202,8 +202,8 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
     copts.wchar_type = pFrontEnd.wchar_type;
     copts.ecplusplus = pFrontEnd.ecplusplus;
     copts.defer_codegen = pFrontEnd.defer_codegen;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD
+#if OLD_IS(OLD_233)
     COPTS_T.inlinemaxsize = 256;
     COPTS_T.inlinemaxtotalsize = 10000;
 #else
@@ -211,7 +211,7 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
     copts.inlinemaxtotalsize = 10000;
 #endif
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.inlinemaxsize = 512;
     COPTS_T.inlinemaxtotalsize = 7000;
 #else
@@ -236,7 +236,7 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
     copts.warn_notinlined = pWarningC.warn_notinlined;
     copts.warn_structclass = pWarningC.warn_structclass;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     CWSecretGetNamedPreferences(cparams.context, "PS2 Global Optimizer", &prefsdata);
 #else
     CWSecretGetNamedPreferences(cparams.context, "EPPC Global Optimizer", &prefsdata);
@@ -246,7 +246,7 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
     copts.optimizationlevel = pGlobalOptimizer.optimizationlevel;
     copts.optimizesize = (Boolean)(pGlobalOptimizer.optfor == 1);
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     COPTS_T.crippled = crippled;
 #else
     copts.crippled = crippled;
@@ -258,7 +258,7 @@ static void initialize_compiler_options(CompilerLinkerParamBlk* params) {
     copts.headtype = 'MMCH';
     copts.texttype = 'TEXT';
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
 // b69 0x43A310..0x43A3E5 (placed outside this unit): the PS2 license, "3"
 // on a Japanese system, else "1" and then "3"; crippled is left alone
@@ -268,7 +268,7 @@ static Boolean IsJapaneseSystem(void) {
 
 static void GetLicense(void) {
     if (!license_cookie) {
-#if MWCC_CORE == MWCC_CORE_B011126
+#if OLD_IS(OLD_011126)
         crippled = FALSE; // 011126 (0x43A089)
 #endif
         if (IsJapaneseSystem()) {
@@ -357,7 +357,7 @@ CWPLUGIN_ENTRY(MWC_main)(CWPluginContext context) {
             break;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     result = CWDonePluginRequest(context, result);
     return result;
 #else

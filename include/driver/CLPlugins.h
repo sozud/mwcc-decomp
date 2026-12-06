@@ -21,12 +21,16 @@ struct Plugin {
     CWPluginContext context;
     char* cached_ascii_version;
     struct Plugin* next;
+#if MWCC_ARM
+    void* library; // +0x18: the plugin DLL's module (OS_FreeLibrary), NULL when built in
+    OSSpec spec; // +0x1C: where it came from (the program for a built-in one)
+#endif
 };
 
 extern const ToolVersionInfo* Plugin_GetToolVersionInfo(void);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-extern const char* Plugin_GetDropInName(Plugin* pl);
-extern DropInFlags* Plugin_GetDropInFlags(Plugin* pl);
+#if MWCC_OLD
+extern const char* Plugin_GetDropInName(const Plugin* pl);
+extern DropInFlags* Plugin_GetDropInFlags(const Plugin* pl);
 extern OSType Plugin_GetPluginType(Plugin* pl);
 extern const CWObjectFlags* Plugin_CL_GetObjectFlags(Plugin* pl);
 extern Boolean Plugin_CL_MatchesTarget(Plugin* pl, OSType cpu, OSType os, Boolean exact);
@@ -34,8 +38,8 @@ extern Boolean Plugin_CL_WriteObjectFile(
     Plugin* pl, FSSpec* srcfss, FSSpec* outfss, OSType creator, OSType type, Handle data
 );
 #else
-extern const char* Plugin_GetDropInName(Plugin* pl);
-extern DropInFlags* Plugin_GetDropInFlags(Plugin* pl);
+extern const char* Plugin_GetDropInName(const Plugin* pl);
+extern DropInFlags* Plugin_GetDropInFlags(const Plugin* pl);
 extern OSType Plugin_GetPluginType(Plugin* pl);
 extern const CWObjectFlags* Plugin_CL_GetObjectFlags(Plugin* pl);
 extern Boolean Plugin_CL_MatchesTarget(Plugin* pl, OSType cpu, OSType os, Boolean exact);
@@ -57,11 +61,21 @@ extern Boolean Plugin_CL_WriteObjectFile(
 extern Boolean Plugin_CL_GetCompilerMapping(
     Plugin* pl, OSType type, const char* ext, UInt32* flags
 );
+#if MWCC_ARM
+extern Plugin* Plugin_New(
+    const BasePluginCallbacks* cb,
+    const CompilerLinkerPluginCallbacks* cl_cb,
+    const ParserPluginCallbacks* pr_cb,
+    const OSSpec* spec,
+    void* library
+);
+#else
 extern Plugin* Plugin_New(
     const BasePluginCallbacks* cb,
     const CompilerLinkerPluginCallbacks* cl_cb,
     const ParserPluginCallbacks* pr_cb
 );
+#endif
 extern Boolean Plugin_VerifyPanels(Plugin* pl);
 extern void Plugins_Init(void);
 extern void Plugins_Term(void);
@@ -81,6 +95,9 @@ extern Plugin* Plugins_GetPluginForFile(
 extern Plugin* Plugins_GetLinker(Plugin* list, OSType cpu, OSType os);
 extern Plugin* Plugins_GetPreLinker(Plugin* list, OSType cpu, OSType os);
 extern Plugin* Plugins_GetPostLinker(Plugin* list, OSType cpu, OSType os);
+#if MWCCPSP
+extern Plugin* Plugins_GetDisassembler(Plugin* list, OSType cpu, OSType os);
+#endif
 extern Plugin* Plugins_GetParserForPlugin(
     Plugin* list,
     OSType style,

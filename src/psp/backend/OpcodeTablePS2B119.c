@@ -1,4 +1,6 @@
-#if MWCCPS2 && MWCCPS2_BUILD == 119 // b119; b145/b210: OpcodeTablePS2.c
+#include "compiler/mwcc_core.h"
+// b119; b95: OpcodeTablePS2B95.c; b103: OpcodeTablePS2B103.c; b145/b210: OpcodeTablePS2.c
+#if MWCC_PS2 && V301_IS(119)
 #include "compiler/common.h"
 #include <string.h>
 #include "compiler/CParser.h"

@@ -37,7 +37,7 @@ FileOffsetInfo member_fileoffset;
 static void scandirectdecl1(DeclInfo* declinfo);
 void CheckDefaultArgs(FuncArg* args);
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (30)
 #endif
@@ -52,12 +52,12 @@ Type* CDecl_NewStructType(SInt32 size, SInt16 align) {
 
     return (Type*)tstruct;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (34)
 #endif
@@ -85,13 +85,13 @@ Type* CDecl_NewArrayType(Type* type, SInt32 size) {
 
     return (Type*)tarray;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
 // b69 0x443080, defined after its first caller: a pointer's size is a call
 static SInt32 CDecl_PointerSize(Type* type);
 #define CDECL_POINTER_SIZE(type) CDecl_PointerSize(type)
@@ -102,7 +102,7 @@ Type* CDecl_NewPointerType(Type* type) {
     memclrw(tptr, sizeof(TypePointer));
 
     tptr->type = TYPEPOINTER;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
     tptr->size = CDECL_POINTER_SIZE(type);
 #else
     tptr->size = 4;
@@ -112,7 +112,7 @@ Type* CDecl_NewPointerType(Type* type) {
     return (Type*)tptr;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static SInt32 CDecl_PointerSize(Type* type) {
     return 4;
 }
@@ -125,7 +125,7 @@ Type* CDecl_NewRefPointerType(Type* type) {
     memclrw(tptr, sizeof(TypePointer));
 
     tptr->type = TYPEPOINTER;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
     tptr->size = CDECL_POINTER_SIZE(type);
 #else
     tptr->size = 4;
@@ -135,7 +135,7 @@ Type* CDecl_NewRefPointerType(Type* type) {
 
     return (Type*)tptr;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -208,7 +208,11 @@ void CDecl_NewConvFuncType(DeclInfo* declinfo) {
     tfunc->type = TYPEFUNC;
     tfunc->functype = declinfo->thetype;
     tfunc->qual = declinfo->qual & (Q_CONST | Q_VOLATILE);
+#if MWCC_ARM
+    tfunc->flags = FUNC_CONVERSION | FUNC_FLAGS_ARM_40000000;
+#else
     tfunc->flags = FUNC_CONVERSION;
+#endif
     declinfo->isType = FALSE;
     CDecl_SetFuncFlags(tfunc, 1);
     CDecl_ParseCPPFuncDecl(tfunc);
@@ -249,7 +253,7 @@ void CDecl_CompleteType(Type* type) {
 
 Boolean IsCompleteType(Type* type) {
     switch (type->type) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         // 3.0.1 names the type, for functions too
         case TYPEVOID:
         case TYPEFUNC:
@@ -288,14 +292,17 @@ Boolean IsCompleteType(Type* type) {
 #if MWCCPSP
 
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 extern void func_00500E90(void* list); // walks the list (0x500ED0 per entry)
-extern TemplClass* CTemplTool_GetTemplClass(TypeClass* tclass);
+#if MWCC_ARM
+extern Boolean CLibrary_CheckFunction(Object* obj); // CLibrary.c (0x491310)
+#endif
+extern TemplClass* CTemplTool_GetTemplClass(const TypeClass* tclass);
 #endif
 
 Boolean CanAllocObject(Type* type) {
     switch (type->type) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         case TYPEVOID:
         case TYPEFUNC:
             CError_Error(ERR_ILLEGAL_USE_VOID, type, 0); // 3.0.1 names the type
@@ -329,7 +336,7 @@ Boolean CanCreateObject(Type* type) {
             return FALSE;
         }
 #if !MWCCPSP // no Objective-C in 3.0.1
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (B69_OBJCINFO(TYPE_CLASS(type))) {
 #else
         if (TYPE_CLASS(type)->objcinfo) {
@@ -362,12 +369,12 @@ static Boolean CanCreateHandleMemberObject(Type* type) {
     return TRUE;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (34)
 #endif
 void makethetypepointer(DeclInfo* declinfo, UInt32 qual) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (IS_TYPE_REFERENCE(declinfo->thetype)) {
         CError_Error(ERR_ILLEGAL_AMPERSAND_REFERENCE);
     }
@@ -375,7 +382,7 @@ void makethetypepointer(DeclInfo* declinfo, UInt32 qual) {
     declinfo->thetype = CDecl_NewPointerType(declinfo->thetype);
     TYPE_POINTER(declinfo->thetype)->qual = qual;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -472,6 +479,71 @@ static Boolean checkfuncintegr(Type* type) {
     return CanCreateObject(type);
 }
 
+#if MWCC_ARM
+void CDecl_ParseDirectFuncDecl(DeclInfo* declinfo) {
+    FuncArg* list;
+    TypeFunc* tfunc;
+    Boolean is_oldstyle;
+
+    if (tk == ')') {
+        is_oldstyle = FALSE;
+        if (!copts.cplusplus) {
+            list = &oldstyle;
+        } else {
+            list = NULL;
+        }
+        tk = lex();
+    } else {
+        list = parameter_type_list(declinfo);
+        is_oldstyle = list == &oldstyle;
+        if (tk != ')') {
+            CError_ErrorSkip(ERR_RPAREN_EXPECTED);
+        } else {
+            tk = lex();
+        }
+    }
+
+    tfunc = galloc(sizeof(TypeFunc));
+    memclrw(tfunc, sizeof(TypeFunc));
+    tfunc->type = TYPEFUNC;
+    tfunc->args = list;
+    if (is_oldstyle) {
+        tfunc->flags |= 0x2000000;
+    }
+    if (copts.cplusplus && !declinfo->is_extern_c) {
+        tfunc->flags |= FUNC_FLAGS_ARM_40000000;
+    }
+    tfunc->unk1C |= declinfo->unk7C;
+    if (declinfo->qual & Q_PASCAL) {
+        declinfo->qual &= ~Q_PASCAL;
+        tfunc->flags |= FUNC_PASCAL;
+    }
+
+    if (copts.cplusplus) {
+        CDecl_ParseCPPFuncDecl(tfunc);
+        if (declinfo->storageclass == TK_TYPEDEF && tfunc->exspecs) {
+            CError_Error(ERR_ILLEGAL_EXCEPTION_SPECIFICATION);
+        }
+    }
+
+    scandirectdecl1(declinfo);
+    if (!checkfuncintegr(declinfo->thetype)) {
+        declinfo->thetype = &stvoid;
+    }
+    if (declinfo->unk73) {
+        tfunc->flags |= 0x20000;
+    }
+    if (declinfo->unk74) {
+        tfunc->flags |= 0x80000;
+    }
+
+    tfunc->functype = declinfo->thetype;
+    tfunc->qual = declinfo->qual & 0x1F000003;
+    declinfo->thetype = (Type*)tfunc;
+    declinfo->qual &= ~0x1F000003;
+    declinfo->isType = FALSE;
+}
+#else
 void CDecl_ParseDirectFuncDecl(DeclInfo* declinfo) {
     FuncArg* list;
     TypeFunc* tfunc;
@@ -519,8 +591,9 @@ void CDecl_ParseDirectFuncDecl(DeclInfo* declinfo) {
     declinfo->qual &= ~(Q_CONST | Q_VOLATILE);
     declinfo->isType = FALSE;
 }
+#endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -615,7 +688,7 @@ static void scandirectdecl1(DeclInfo* declinfo) {
             return;
         }
 
-#if MWCCPSP
+#if V301_SINCE(119) // b95 multiplies in 32 bits, unchecked (0x4CCA55)
         {
             // 3.0.1: the array size is computed in 64 bits and checked
             CInt64 size;
@@ -652,7 +725,7 @@ static void scandirectdecl1(DeclInfo* declinfo) {
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
@@ -783,7 +856,7 @@ static Boolean CDecl_ParseOperatorDecl(DeclInfo* declinfo) {
     if (!declinfo->operator_token) {
         conversion_type_name(declinfo);
         tkidentifier = CMangler_ConversionFuncName(declinfo->thetype, declinfo->qual);
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         declinfo->isConversionOperator = TRUE;
 #endif
     }
@@ -1010,7 +1083,7 @@ static void scandirectdeclarator(DeclInfo* declinfo, NameSpace* nspace) {
 
     if (tk == '(') {
         if ((tk = lex()) == ')') {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (DI_ISTYPEID(declinfo)) {
 #else
             if (declinfo->isTypeID) {
@@ -1071,7 +1144,7 @@ static void scandirectdeclarator(DeclInfo* declinfo, NameSpace* nspace) {
                 return;
             }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (DI_ISCONVERSIONOPERATOR(declinfo)) {
 #else
             if (declinfo->isConversionOperator) {
@@ -1180,7 +1253,7 @@ void makememberpointertype(DeclInfo* declinfo, TypeClass* tclass, UInt32 qual) {
     declinfo->thetype = (Type*)tmemp;
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 (3.0.1): a repeated qualifier (or one on a reference) is reported as
 // ERR_ILLEGAL_USE with the keyword; 'Template::*' outside a template
 // declaration makes a member pointer to the template.
@@ -1956,7 +2029,6 @@ static void CDecl_FuncRedeclCheck(Object* obj, DeclInfo* declinfo, Boolean isNew
 }
 
 #if MWCCPSP
-extern Boolean oldstylecompatible(FuncArg* arg);
 extern void func_004E0C30(
     TypeFunc* a, UInt32* aqual, TypeFunc* b, UInt32* bqual
 ); // exception specs (3.0.1)
@@ -1985,8 +2057,10 @@ static inline void CDecl_AddThisPointerArgumentInline(TypeFunc* tfunc, TypeClass
 // 0x4C08F0: is a C redeclaration of a function the same function? An
 // old-style definition with parameter names matches a prototype with the
 // same number of (promotion-compatible) parameters. Name not known.
-static Boolean CDecl_IsSameCFunction(TypeFunc* a, TypeFunc* b, FuncArg* names, Boolean hasNames) {
-    FuncArg* args;
+static Boolean CDecl_IsSameCFunction(
+    const TypeFunc* a, const TypeFunc* b, const FuncArg* names, Boolean hasNames
+) {
+    const FuncArg* args;
 
     if (!IS_TYPE_FUNC(b) || !IS_TYPE_FUNC(a)) {
         return FALSE;
@@ -2015,7 +2089,7 @@ static Boolean CDecl_IsSameCFunction(TypeFunc* a, TypeFunc* b, FuncArg* names, B
             if (names) {
                 return FALSE;
             }
-            return oldstylecompatible(b->args);
+            break;
         }
         if (!names) {
             return FALSE;
@@ -2023,8 +2097,13 @@ static Boolean CDecl_IsSameCFunction(TypeFunc* a, TypeFunc* b, FuncArg* names, B
         args = args->next;
         names = names->next;
     }
+    return oldstylecompatible(b->args);
 }
 
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 561 // b137 asserts
 #endif
 Object* CDecl_GetFunctionObject(
     DeclInfo* declinfo, NameSpace* nspace, Boolean* firstDecl, Boolean matchTemplate
@@ -2386,6 +2465,9 @@ Object* CDecl_GetFunctionObject(
             }
 
             CheckDefaultArgs(TYPE_FUNC(obj->type)->args);
+#if MWCC_ARM
+            CLibrary_CheckFunction(obj); // b137 0x481355
+#endif
             CScope_AddObject(nspace2, declinfo->name, OBJ_BASE(obj));
 #if MWCCPSP
             func_00500E90(declinfo->unk44list);
@@ -2395,11 +2477,17 @@ Object* CDecl_GetFunctionObject(
 
     return obj;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-65)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -36 // b95 asserts
 #if MWCCPSP
 void CDecl_TypedefDeclarator(DeclInfo* declinfo, AccessType access) {
 #else
@@ -2508,7 +2596,7 @@ void CDecl_TypedefDeclarator(DeclInfo* declinfo) {
             }
         }
 
-        if (cparamblkptr->browseoptions.recordTypedefs && declinfo->file->recordbrowseinfo) {
+        if (cparamblkptr->browseoptions.recordTypedefs && CPREP_RECORDSBROWSEINFO(declinfo->file)) {
             CBrowse_NewTypedef(
                 nspace,
                 declinfo->name,
@@ -2520,15 +2608,19 @@ void CDecl_TypedefDeclarator(DeclInfo* declinfo) {
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-65)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -36 // b95 asserts
 static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean isMember) {
     NameSpaceObjectList* list;
     Object* obj;
@@ -2627,7 +2719,53 @@ static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean 
     }
 #endif
 
+#if MWCC_ARM
+    // b137 (0x481B93): an object a block declared extern (CFunc_LocalDataDeclarator) becomes this
+    // scope's
+    if (!obj) {
+        CI_Action** link;
+        CI_Action* action;
+
+        for (action = cinline_tactionlist; action; action = action->next) {
+            if (action->obj->name == declinfo->name && action->obj->nspace == nspace) {
+                obj = action->obj;
+                for (link = &cinline_tactionlist; *link && (*link)->obj != obj;
+                     link = &(*link)->next) {}
+                CError_ASSERT(3417, *link);
+                *link = (*link)->next;
+                CScope_AddObject(nspace, declinfo->name, OBJ_BASE(obj));
+                break;
+            }
+        }
+    }
+#endif
     if (obj) {
+#if MWCC_ARM
+        // b137 (0x49C1B0): the object keeps the type it was first declared with, unless that was an
+        // array of unknown size; the declaration then takes it (its parameter names among others)
+        if ((obj->qual & (Q_PASCAL | Q_VOLATILE | Q_CONST)) !=
+            (declinfo->qual & (Q_PASCAL | Q_VOLATILE | Q_CONST))) {
+            sametype = FALSE;
+        } else if (IS_TYPE_ARRAY(declinfo->thetype) && IS_TYPE_ARRAY(obj->type)) {
+            if (declinfo->thetype->size && obj->type->size) {
+                sametype = is_typesame(declinfo->thetype, obj->type);
+            } else {
+                sametype = is_typesame(
+                    TYPE_POINTER(declinfo->thetype)->target, TYPE_POINTER(obj->type)->target
+                );
+            }
+            if (sametype && !obj->type->size) {
+                obj->type = declinfo->thetype;
+            }
+        } else {
+            sametype = is_typesame(declinfo->thetype, obj->type);
+        }
+        if (sametype) {
+            declinfo->thetype = obj->type;
+        }
+
+        if (!sametype) {
+#else
         if ((!obj->type->size || !declinfo->thetype->size) &&
             IS_TYPE_ARRAY(declinfo->thetype) &&
             IS_TYPE_ARRAY(obj->type)) {
@@ -2641,6 +2779,7 @@ static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean 
         if (!sametype ||
             (obj->qual & (Q_PASCAL | Q_VOLATILE | Q_CONST)) !=
                 (declinfo->qual & (Q_PASCAL | Q_VOLATILE | Q_CONST))) {
+#endif
             CError_Error(
                 ERR_IDENTIFIER_REDECLARED_WAS_DECLARED_AS_NOW,
                 CError_GetObjectName(obj),
@@ -2678,7 +2817,11 @@ static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean 
             isMember = TRUE;
         }
     } else {
+#if MWCCPSP
+        if (declinfo->nspace != NULL) {
+#else
         if (declinfo->nspace) {
+#endif
             CError_Error(ERR_NAME_NOT_BEEN_DECLARED_NAMESPACE_CLASS);
         }
         if (IS_TYPE_CLASS(declinfo->thetype) && TYPE_CLASS(declinfo->thetype)->sominfo) {
@@ -2714,6 +2857,20 @@ static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean 
         }
     }
 
+#if MWCC_ARM
+    // b137 (0x48194E): an array of unknown size without an initializer is extern; only C's
+    // static one without -gccext (and C++'s) is an error
+    if (IS_TYPE_ARRAY(declinfo->thetype) && !declinfo->thetype->size && !isMember && tk != '=') {
+        if (declinfo->storageclass != TK_EXTERN && !declinfo->is_extern_c) {
+            if (copts.cplusplus) {
+                CError_Error(ERR_DATA_TYPE_INCOMPLETE);
+            } else if (declinfo->storageclass && !copts.gcc_extensions) {
+                CError_Error(ERR_DATA_TYPE_INCOMPLETE);
+            }
+        }
+        obj->sclass = TK_EXTERN;
+    }
+#endif
     if (!isMember) {
         if (declinfo->nspace) {
             CScopeSave save;
@@ -2730,7 +2887,7 @@ static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean 
             CInit_InitializeData(obj);
         }
 
-        if (declinfo->file->recordbrowseinfo && obj->sclass != TK_EXTERN) {
+        if (CPREP_RECORDSBROWSEINFO(declinfo->file) && obj->sclass != TK_EXTERN) {
             CBrowse_NewData(
                 obj,
                 declinfo->file,
@@ -2761,7 +2918,9 @@ static void CDecl_DataDeclarator(DeclInfo* declinfo, AccessType access, Boolean 
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2791,7 +2950,7 @@ Boolean CDecl_FunctionDeclarator(
                     (copts.ANSIstrict && TYPE_FUNC(obj->type)->functype != (Type*)&stsignedint)) {
                     CError_Error(ERR_MAIN_NOT_DEFINED_AS_EXTERNAL_INT);
                 }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             } else if (copts.checkprotos && (firstDecl || DI_FIRSTDECLARATION(declinfo))) {
 #else
             } else if (copts.checkprotos && (firstDecl || declinfo->firstDeclaration)) {
@@ -2804,7 +2963,16 @@ Boolean CDecl_FunctionDeclarator(
             }
 
             CFunc_ParseFuncDef(obj, declinfo, NULL, FALSE, FALSE, NULL);
-            if (declinfo->file->recordbrowseinfo) {
+#if MWCC_ARM // b137: CBrowse_NewFunction checks the files itself
+            CBrowse_NewFunction(
+                obj,
+                declinfo->file,
+                declinfo->file2,
+                declinfo->sourceoffset,
+                CPrep_BrowserFileOffset()
+            );
+#else
+            if (CPREP_RECORDSBROWSEINFO(declinfo->file)) {
                 CBrowse_NewFunction(
                     obj,
                     declinfo->file,
@@ -2813,6 +2981,7 @@ Boolean CDecl_FunctionDeclarator(
                     CPrep_BrowserFileOffset()
                 );
             }
+#endif
 
             if (copts.cplusplus && lookahead() == ';') {
                 tk = lex();
@@ -2824,10 +2993,12 @@ Boolean CDecl_FunctionDeclarator(
     return TRUE;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-65)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -36 // b95 asserts
 static void CDecl_ParseSpecialMember(DeclInfo* declinfo, Boolean parseDeclarator) {
     Object* obj;
     NameSpace* savedNSpace;
@@ -2950,7 +3121,9 @@ static void CDecl_ParseSpecialMember(DeclInfo* declinfo, Boolean parseDeclarator
 
     CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2998,12 +3171,14 @@ void CDecl_ScanDeclarator(DeclInfo* declinfo) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-65)
 #endif
 #if MWCCPSP
 // 3.0.1 marks a function followed by its body and passes the typedef access
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -36 // b95 asserts
 void scandeclaratorlist(DeclInfo* declinfo) {
     CScopeSave savescope;
     Type* type;
@@ -3065,7 +3240,11 @@ void scandeclaratorlist(DeclInfo* declinfo) {
         CError_Error(ERR_SEMICOLON_EXPECTED);
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #else
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -36 // b87 asserts
 void scandeclaratorlist(DeclInfo* declinfo) {
     CScopeSave savescope;
     Type* type;
@@ -3078,7 +3257,7 @@ void scandeclaratorlist(DeclInfo* declinfo) {
     }
 
     CScope_GetScope(&savescope);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(2624, declinfo->thetype);
 #else
     CError_ASSERT(2772, declinfo->thetype);
@@ -3128,7 +3307,9 @@ void scandeclaratorlist(DeclInfo* declinfo) {
         CError_Error(ERR_SEMICOLON_EXPECTED);
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3444,7 +3625,7 @@ static TypeEnum* CDecl_OldParseEnumList(TypeEnum* tenum, HashNameNode* name) {
 
             if (cparamblkptr->browseoptions.recordEnums) {
                 CPrepFileInfo* f = CPrep_BrowserCurrentFile();
-                if (f->recordbrowseinfo) {
+                if (CPREP_RECORDSBROWSEINFO(f)) {
                     CBrowse_NewEnumConstant(
                         cscope_current, oec->name, f, fileinfo, offset, CPrep_BrowserFileOffset()
                     );
@@ -3500,26 +3681,26 @@ static Type* CDecl_MaxType(Type* a, Type* b) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
 #endif
 void CDecl_ComputeUnderlyingEnumType(TypeEnum* tenum) {
     ObjEnumConst* oec;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD_EARLY
     ObjEnumConst* oec2;
 #endif
     Type* basetype;
     CInt64 minimum;
     CInt64 maximum;
     int iter;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD_EARLY
     CInt64 val;
 #endif
 
     if (!copts.enumsalwaysint) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
         for (oec = tenum->enumlist; oec; oec = oec->next) {
             if (CInt64_IsNegative(&oec->val) && !is_unsigned(oec->type)) {
 #else
@@ -3530,7 +3711,7 @@ void CDecl_ComputeUnderlyingEnumType(TypeEnum* tenum) {
             }
         }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
         if (oec) {
 #else
         if (oec2) {
@@ -3574,14 +3755,14 @@ void CDecl_ComputeUnderlyingEnumType(TypeEnum* tenum) {
                 }
             } while (1);
         } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
             maximum = cint64_zero;
 #else
             val = cint64_zero;
 #endif
 
             for (oec = tenum->enumlist; oec; oec = oec->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
                 if (CInt64_GreaterU(oec->val, maximum)) {
                     maximum = oec->val;
 #else
@@ -3599,7 +3780,7 @@ void CDecl_ComputeUnderlyingEnumType(TypeEnum* tenum) {
                     CError_Error(ERR_NUMBER_OUT_RANGE);
                     break;
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
                 if (CInt64_IsInURange(maximum, basetype->size)) {
 #else
                 if (CInt64_IsInURange(val, basetype->size)) {
@@ -3618,7 +3799,7 @@ void CDecl_ComputeUnderlyingEnumType(TypeEnum* tenum) {
         oec->type = TYPE(tenum);
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
@@ -3683,7 +3864,7 @@ static Type* CDecl_FindUnderlyingType(short size, CInt64* minimum, CInt64* maxim
     return NULL;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -3888,7 +4069,7 @@ static TypeEnum* CDecl_ParseEnumList(TypeEnum* tenum, HashNameNode* name) {
 
         if (cparamblkptr->browseoptions.recordEnums) {
             CPrepFileInfo* f = CPrep_BrowserCurrentFile();
-            if (f->recordbrowseinfo) {
+            if (CPREP_RECORDSBROWSEINFO(f)) {
                 CBrowse_NewEnumConstant(
                     cscope_current, oec->name, f, fileinfo, offset, CPrep_BrowserFileOffset()
                 );
@@ -3918,12 +4099,12 @@ static TypeEnum* CDecl_ParseEnumList(TypeEnum* tenum, HashNameNode* name) {
     AccessType access;
     TemplClass* tmclass;
     ObjEnumConst* oec;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     Boolean has_template_value;
 #endif
     Boolean overflowed;
     Boolean is_first;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Boolean has_template_value;
     Boolean b69_dead;
 #endif
@@ -3965,7 +4146,7 @@ static TypeEnum* CDecl_ParseEnumList(TypeEnum* tenum, HashNameNode* name) {
     access = cscope_current->theclass ? global_access : ACCESSPUBLIC;
     last = NULL;
     is_first = TRUE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = FALSE; // b69 clears a dead register here (fake)
 #endif
     has_template_value = FALSE;
@@ -4058,7 +4239,7 @@ static TypeEnum* CDecl_ParseEnumList(TypeEnum* tenum, HashNameNode* name) {
                         tenum->size = underlying->size;
                         tenum->enumtype = underlying;
                     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         // b69 shares the other branch's overflow store
                         goto overflow;
 #else
@@ -4073,7 +4254,7 @@ static TypeEnum* CDecl_ParseEnumList(TypeEnum* tenum, HashNameNode* name) {
                         tenum->size = underlying->size;
                         tenum->enumtype = underlying;
                     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 overflow:
 #endif
                         overflowed = TRUE;
@@ -4099,7 +4280,7 @@ overflow:
 
         if (cparamblkptr->browseoptions.recordEnums) {
             CPrepFileInfo* f = CPrep_BrowserCurrentFile();
-            if (f->recordbrowseinfo) {
+            if (CPREP_RECORDSBROWSEINFO(f)) {
                 CBrowse_NewEnumConstant(
                     cscope_current, oec->name, f, fileinfo, offset, CPrep_BrowserFileOffset()
                 );
@@ -4121,14 +4302,14 @@ overflow:
 
     return tenum;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-65)
 #endif
@@ -4180,7 +4361,8 @@ define_enum:
                 }
                 declinfo->thetype = TYPE(CDecl_ParseEnumList(TYPE_ENUM(type), NULL));
 browse:
-                if (cparamblkptr->browseoptions.recordEnums && declinfo->file->recordbrowseinfo) {
+                if (cparamblkptr->browseoptions.recordEnums &&
+                    CPREP_RECORDSBROWSEINFO(declinfo->file)) {
                     CBrowse_NewEnum(
                         cscope_current,
                         TYPE_ENUM(declinfo->thetype)->enumname,
@@ -4244,7 +4426,8 @@ define_enum:
                 declinfo->thetype = TYPE(CDecl_ParseEnumList(NULL, name));
             }
 
-            if (cparamblkptr->browseoptions.recordEnums && declinfo->file->recordbrowseinfo) {
+            if (cparamblkptr->browseoptions.recordEnums &&
+                CPREP_RECORDSBROWSEINFO(declinfo->file)) {
                 CBrowse_NewEnum(
                     cscope_current,
                     TYPE_ENUM(declinfo->thetype)->enumname,
@@ -4286,7 +4469,7 @@ define_enum:
 
     declinfo->thetype = TYPE(&stsignedint);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -4555,7 +4738,7 @@ parse_width:
     tbitfield->size = bde->declinfo2.thetype->size;
     tbitfield->bitfieldtype = bde->declinfo2.thetype;
     tbitfield->bitlength = val;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     tbitfield->suppressAlignment = is_bitfield;
 #endif
     bde->declinfo2.thetype = TYPE(tbitfield);
@@ -4569,6 +4752,8 @@ not_a_bitfield:
 }
 #endif
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -36 // b95 asserts
 static void CDecl_LayoutStruct(TypeStruct* tstruct) {
     StructMember* member;
     SInt32 unionSize;
@@ -4606,11 +4791,41 @@ static void CDecl_LayoutStruct(TypeStruct* tstruct) {
             removeNoNames = TRUE;
         }
 
+#if MWCC_ARM
+        // b137 0x4839E0: an anonymous struct or union stays a member (named __anon<N> below), and
+        // each of its members follows it as a weak copy at its offset (0x449610, 0x483750)
+        if (!member->name) {
+            CError_ASSERT(4211, IS_TYPE_STRUCT(member->type));
+            innerbase = member->offset;
+            for (innermember = TYPE_STRUCT(member->type)->members; innermember;
+                 innermember = innermember->next) {
+                if (ismember(tstruct, innermember->name)) {
+                    CError_Error(ERR_STRUCT_UNION_CLASS_MEMBER_REDEFINED, innermember->name->name);
+                }
+                newmember = galloc(sizeof(StructMember));
+                memclrw(newmember, sizeof(StructMember));
+                newmember->next = member->next;
+                newmember->type = innermember->type;
+                newmember->name = innermember->name;
+                newmember->qual = innermember->qual | Q_WEAK;
+                newmember->offset = innerbase + innermember->offset;
+                member->next = newmember;
+                member = newmember;
+                if (copts.reverse_bitfields && IS_TYPE_BITFIELD(member->type)) {
+                    bf = galloc(sizeof(TypeBitfield));
+                    *bf = *TYPE_BITFIELD(member->type);
+                    CABI_ReverseBitField(bf);
+                    member->type = TYPE(bf);
+                }
+            }
+            removeNoNames = TRUE;
+        }
+#else
         if (!member->name) {
 #if MWCCPSP
             CError_ASSERT(4211, IS_TYPE_STRUCT(member->type));
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(3483, IS_TYPE_STRUCT(member->type));
 #else
             CError_ASSERT(4129, IS_TYPE_STRUCT(member->type));
@@ -4650,16 +4865,29 @@ static void CDecl_LayoutStruct(TypeStruct* tstruct) {
             }
             removeNoNames = TRUE;
         }
+#endif
     }
 
     if (removeNoNames) {
         memberp = &tstruct->members;
         while (*memberp) {
+#if MWCC_ARM
+            // b137 0x4838A0: unnamed padding goes; an anonymous member is named
+            if ((*memberp)->name == no_name_node) {
+                *memberp = (*memberp)->next;
+            } else {
+                if (!(*memberp)->name) {
+                    (*memberp)->name = CParser_AppendUniqueName("__anon");
+                }
+                memberp = &(*memberp)->next;
+            }
+#else
             if ((*memberp)->name == no_name_node || !(*memberp)->name) {
                 *memberp = (*memberp)->next;
             } else {
                 memberp = &(*memberp)->next;
             }
+#endif
         }
     }
 
@@ -4706,6 +4934,8 @@ static void CDecl_LayoutStruct(TypeStruct* tstruct) {
         }
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 #if MWCCPSP
 // 3.0.1: members are read while the next token is not '}' (an empty struct
@@ -4935,6 +5165,18 @@ static TypeStruct* CDecl_DefineStruct(HashNameNode* name, short stype) {
     return tstruct;
 }
 
+#if MWCC_ARM
+// b137 0x49B6F0: the alignment in a qualifier's alignment bits; packed alone is 1
+static SInt16 CDecl_QualAlign(UInt32 qual) {
+    UInt32 n = (qual >> 24) & 0xF;
+
+    if (n) {
+        return 1 << (n - 1);
+    }
+    return (qual & 0x10000000) ? 1 : 0;
+}
+#endif
+
 void scanstruct(DeclInfo* declinfo, short structtype) {
     Type* type;
     HashNameNode* name;
@@ -4942,11 +5184,28 @@ void scanstruct(DeclInfo* declinfo, short structtype) {
     Boolean add_to_browse;
     GList gl;
     SInt32 offset;
+#if MWCC_ARM
+    DeclInfo attr_di;
+    UInt32 align = 0;
+#endif
 
     if (copts.cplusplus) {
         CDecl_ParseClass(declinfo, structtype, TRUE, 0);
         return;
     }
+
+#if MWCC_ARM
+    // b137 0x483FA0: struct __attribute__((aligned(n))) or ((packed)) before the tag
+    while (tk == TK_UU_ATTRIBUTE_UU) {
+        memclrw(&attr_di, sizeof(attr_di));
+        CParser_ParseAttribute(NULL, &attr_di);
+        if (!(attr_di.qual & 0x1F000000) || (align & 0x1F000000)) {
+            CError_Error(0x103);
+        } else {
+            align |= attr_di.qual & 0x1F000000;
+        }
+    }
+#endif
 
     if (tk == TK_IDENTIFIER) {
         name = tkidentifier;
@@ -4996,13 +5255,21 @@ void scanstruct(DeclInfo* declinfo, short structtype) {
         type = (Type*)CDecl_DefineStruct(NULL, structtype);
     }
 
-    if ((add_to_browse =
-             cparamblkptr->browseoptions.recordClasses && declinfo->file->recordbrowseinfo)) {
+    if ((add_to_browse = cparamblkptr->browseoptions.recordClasses &&
+             CPREP_RECORDSBROWSEINFO(declinfo->file))) {
         CBrowse_BeginStruct(declinfo, TYPE_STRUCT(type), &gl);
     }
 
 #if MWCCPSP
     declinfo->defines_tag = TRUE;
+#endif
+#if MWCC_ARM
+    if (align) {
+        if (align & 0x10000000) {
+            TYPE_STRUCT(type)->flags |= 4;
+        }
+        TYPE_STRUCT(type)->align = CDecl_QualAlign(align);
+    }
 #endif
     typecopy = *TYPE_STRUCT(type);
     tk = lex();
@@ -5024,7 +5291,7 @@ static void InlineFunctionObject(Object* obj, TypeClass* tclass) {
 
     CPrep_StreamGetBlock(&stream, NULL, 1);
     if (stream.tokens) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         if (!copts.parse_mfunc_templ &&
             IS_TYPEFUNC_METHOD(TYPE_FUNC(obj->type)) &&
             (TYPE_METHOD(obj->type)->theclass->flags & CLASS_IS_TEMPL)) {
@@ -5050,7 +5317,7 @@ static void InlineFunctionObject(Object* obj, TypeClass* tclass) {
     }
 
     file = CPrep_BrowserCurrentFile();
-    if (file->recordbrowseinfo) {
+    if (CPREP_RECORDSBROWSEINFO(file)) {
         CBrowse_NewFunction(
             obj,
             file,
@@ -5308,6 +5575,10 @@ void CDecl_PackDeclInfo(PackedDeclInfo* packed, DeclInfo* declinfo) {
     packed->has_expltargs = declinfo->has_expltargs;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 24 // b137 asserts
+#endif
 void CDecl_UnpackDeclInfo(DeclInfo* declinfo, PackedDeclInfo* packed) {
     memclrw(declinfo, sizeof(DeclInfo));
     declinfo->thetype = packed->thetype;
@@ -5320,15 +5591,19 @@ void CDecl_UnpackDeclInfo(DeclInfo* declinfo, PackedDeclInfo* packed) {
     declinfo->exportflags = packed->exportflags;
     declinfo->has_expltargs = packed->has_expltargs;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 #if !MWCCPSP // 3.0.1: CClass_AddFriend
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 void CDecl_AddFriend(TypeClass* tclass, Object* friendfunc, TypeClass* friendclass) {
     ClassFriend* scan;
     ClassFriend* newfriend;
 #endif
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (friendfunc) {
         for (scan = tclass->friends; scan; scan = scan->next) {
             if (!scan->isclass && scan->u.obj == friendfunc) {
@@ -5363,7 +5638,7 @@ void CDecl_AddFriend(TypeClass* tclass, Object* friendfunc, TypeClass* friendcla
 }
 #endif
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 
 #endif
 static void CDecl_ParseFriendDecl(TypeClass* tclass) {
@@ -5476,7 +5751,7 @@ static void CDecl_ParseFriendDecl(TypeClass* tclass) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-65)
 #endif
@@ -5546,14 +5821,18 @@ static ObjMemberVar* CDecl_InstanceDataDeclarator(
 
     return ivar;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
 Boolean CDecl_CheckCtorIntegrity(FuncArg* args, TypeClass* tclass) {
     if (args && args->type == TYPE(tclass)) {
+#if MWCCPSP
+        if (!args->next || args->next->dexpr || args->next->is_deferred) {
+#else
         if (!args->next || args->next->dexpr) {
+#endif
             args->type = &stvoid;
             return FALSE;
         }
@@ -6047,9 +6326,13 @@ after_various_things:
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 14 // b137 asserts
+#endif
 static VClassList* AddVBaseToList(TypeClass* tclass, TypeClass* baseclass) {
-    VClassList* scan;
     VClassList* vbase;
+    VClassList* scan;
 
     for (vbase = tclass->vbases; vbase; vbase = vbase->next) {
         if (vbase->base == baseclass) {
@@ -6072,27 +6355,33 @@ static VClassList* AddVBaseToList(TypeClass* tclass, TypeClass* baseclass) {
 
     return vbase;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CDecl_MakeVBaseList(TypeClass* tclass) {
     ClassList* base;
     VClassList* vbase;
     VClassList* new_vbase;
     SInt32 offset;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt32 b69_dead;
 #endif
 
+#if !MWCC_ARM // b137 does not test vbase_ctor_offset here
     if (copts.vbase_ctor_offset) {
         tclass->flags |= CLASS_VBASE_CTOR_OFFSET;
     }
+#endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (base = tclass->bases, b69_dead = offset = tclass->size; base; base = base->next) {
 #else
     for (base = tclass->bases, offset = tclass->size; base; base = base->next) {
 #endif
         for (vbase = base->base->vbases; vbase; vbase = vbase->next) {
-            if ((new_vbase = AddVBaseToList(tclass, vbase->base))) {
+            if ((new_vbase = AddVBaseToList(tclass, vbase->base)) != NULL) {
                 new_vbase->offset = offset + CMach_MemberAlignValue(TYPE(vbase->base), offset);
                 offset = new_vbase->offset + vbase->base->size;
             }
@@ -6108,6 +6397,12 @@ void CDecl_MakeVBaseList(TypeClass* tclass) {
 Boolean CDecl_CheckNewBase(TypeClass* tclass, TypeClass* baseclass, Boolean is_virtual) {
     ClassList* scan;
 
+#if MWCCPSP || MWCC_OLD_LATE
+    if (baseclass->mode == CLASS_MODE_UNION) {
+        CError_Warning(0x131);
+    }
+
+#endif
     if (tclass == baseclass) {
         CError_Error(ERR_ILLEGAL_STRUCT_UNION_ENUM_CLASS_DEFINITION);
         return FALSE;
@@ -6179,6 +6474,10 @@ Boolean CDecl_CheckNewBase(TypeClass* tclass, TypeClass* baseclass, Boolean is_v
     return TRUE;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
+#endif
 static void CDecl_ParseBaseClassList(TypeClass* tclass, short mode, Boolean is_templ) {
     Boolean is_virtual;
     AccessType access;
@@ -6319,6 +6618,10 @@ special_parsing:
         );
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static AccessType getaccesstype(AccessType a, AccessType b, AccessType c) {
     if (a == ACCESSNONE || b == ACCESSNONE || b == ACCESSPRIVATE) {
@@ -6371,7 +6674,7 @@ static void CDecl_AddDefaultConstructor(ClassLayout* decle, TypeClass* tclass) {
     ObjMemberVar* ivar;
     Boolean has_ctor;
 
-    if (CClass_Constructor(tclass)) {
+    if (CClass_Constructor(tclass) != NULL) {
         CDecl_AddDefArgConstructor(tclass);
         return;
     }
@@ -6442,7 +6745,7 @@ static void CDecl_AddDefaultCopyConstructor(ClassLayout* decle, TypeClass* tclas
     Boolean is_const;
     FuncArg* arg;
 
-    if (CClass_CopyConstructor(tclass)) {
+    if (CClass_CopyConstructor(tclass) != NULL) {
         return;
     }
 
@@ -6450,7 +6753,7 @@ static void CDecl_AddDefaultCopyConstructor(ClassLayout* decle, TypeClass* tclas
     is_const = TRUE;
     has_copyctor = FALSE;
 
-    if (CClass_Constructor(tclass)) {
+    if (CClass_Constructor(tclass) != NULL) {
         has_copyctor = TRUE;
     }
     if ((tclass->flags & CLASS_HAS_VBASES) || decle->has_vtable) {
@@ -6531,7 +6834,7 @@ static void CDecl_AddDefaultAssignmentOperator(ClassLayout* decle, TypeClass* tc
     access = ACCESSPUBLIC;
 
     if (!CClass_AssignmentOperator(tclass)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (!COPTS_T.old_argmatch) {
 #else
         if (!copts.old_argmatch) {
@@ -6603,7 +6906,7 @@ static void CDecl_AddDefaultDestructor(ClassLayout* decle, TypeClass* tclass) {
     Boolean is_virtual;
     DeclInfo declinfo;
 
-    if (CClass_Destructor(tclass)) {
+    if (CClass_Destructor(tclass) != NULL) {
         return;
     }
 
@@ -6645,6 +6948,12 @@ static void CDecl_AddDefaultDestructor(ClassLayout* decle, TypeClass* tclass) {
     }
 }
 
+#if MWCCPS2
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 160
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -36 // b95 asserts
 static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBase** objbuf) {
     SInt32 index;
     SInt32 i;
@@ -6683,13 +6992,31 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
         if ((i = TYPE_METHOD(obj->type)->vtbl_index) > 0) {
             --i;
             CError_ASSERT(6432, i < decle->lex_order_count && !objbuf[i]);
+#if MWCCPS2
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 170
+#endif
             objbuf[i] = OBJ_BASE(obj);
             index++;
+#if MWCCPS2
+            if (obj->datatype != DVFUNC) {
+                if (!TYPE_METHOD(obj->type)->is_static &&
+                    CClass_OverridesBaseMember(tclass, obj->name, obj)) {
+                    if (copts.warn_no_explicit_virtual) {
+                        CError_Warning(ERR_OVERRIDE_WITHOUT_VIRTUAL, obj);
+                    }
+                    CDecl_MakeFunctionVirtual(tclass, obj);
+                }
+            } else {
+                CClass_OverridesBaseMember(tclass, obj->name, obj);
+            }
+#else
             if (obj->datatype != DVFUNC &&
                 !TYPE_METHOD(obj->type)->is_static &&
                 CClass_OverridesBaseMember(tclass, obj->name, obj)) {
                 CDecl_MakeFunctionVirtual(tclass, obj);
             }
+#endif
 
             if (obj->datatype == DVFUNC) {
                 decle->has_vtable = TRUE;
@@ -6714,7 +7041,11 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
         }
     }
 
+#if MWCCPS2
+    if (tclass->action == CLASS_ACTION_NONE) {
+#else
     if (!tclass->action) {
+#endif
         for (i = 0; i < decle->lex_order_count; i++) {
             Object* method = OBJECT(objbuf[i]);
             if (method &&
@@ -6728,9 +7059,15 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
         }
     }
 
+#if MWCCPS2
+    if (tclass->sominfo == NULL) {
+        for (i = 0, ivar = tclass->ivars; i < decle->lex_order_count; i++) {
+            if (objbuf[i] == NULL) {
+#else
     if (!tclass->sominfo) {
         for (i = 0, ivar = tclass->ivars; i < decle->lex_order_count; i++) {
             if (!objbuf[i]) {
+#endif
                 CError_ASSERT(6518, ivar);
                 objbuf[i] = OBJ_BASE(ivar);
                 ivar = ivar->next;
@@ -6742,19 +7079,34 @@ static void CDecl_SetupClassLayout(ClassLayout* decle, TypeClass* tclass, ObjBas
 
     CError_ASSERT(6527, index == decle->lex_order_count);
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCCPS2
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
+#endif
 
 void CDecl_CompleteClass(ClassLayout* decle, TypeClass* tclass) {
+#if MWCCPS2
+    TypeClass* baseclass;
+    ClassList* base;
+#else
     ClassList* base;
     TypeClass* baseclass;
+#endif
     ObjBase* buf[32];
 
     for (base = tclass->bases; base; base = base->next) {
+#if MWCCPS2
+        if ((baseclass = base->base)->vtable != NULL) {
+#else
         if ((baseclass = base->base)->vtable) {
+#endif
             decle->has_vtable = TRUE;
         }
     }
 
-    if (!tclass->sominfo) {
+    if (tclass->sominfo == NULL) {
         CDecl_AddDefaultDestructor(decle, tclass);
         CDecl_AddDefaultAssignmentOperator(decle, tclass);
         CDecl_AddDefaultConstructor(decle, tclass);
@@ -6770,19 +7122,34 @@ void CDecl_CompleteClass(ClassLayout* decle, TypeClass* tclass) {
         CSOM_ClassComplete(tclass);
     }
 
+#if MWCCPS2
+    if ((tclass->flags & CLASS_IS_TEMPL_INST) &&
+        !CTemplTool_GetTemplClassInst(tclass)->is_specialized) {
+        CTemplTool_GetTemplClassInst(tclass)->theclass.action = CLASS_ACTION_NONE;
+    }
+#else
     if ((tclass->flags & CLASS_IS_TEMPL_INST) && !TEMPL_CLASS_INST(tclass)->is_specialized) {
         tclass->action = CLASS_ACTION_NONE;
     }
+#endif
 
+#if MWCCPS2
+    if (tclass->action == CLASS_ACTION_NONE) {
+#else
     if (!tclass->action) {
+#endif
         CClass_MakeStaticActionClass(tclass);
     }
     CClass_ClassDefaultFuncAction(tclass);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-69)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 1226 // b137 asserts
 #endif
 TypeClass* CDecl_DefineClass(
     NameSpace* nspace,
@@ -6796,7 +7163,7 @@ TypeClass* CDecl_DefineClass(
     ObjType* objtype;
 
     if (!tclass && nspace->theclass && (nspace->theclass->flags & CLASS_IS_TEMPL)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(6073, !asTypeName);
 #else
         CError_ASSERT(6625, !asTypeName);
@@ -6851,7 +7218,11 @@ TypeClass* CDecl_DefineClass(
 
     return tclass;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -6888,7 +7259,7 @@ static TemplClass* CDecl_SpecializeTemplateClass(TemplClass* tmclass) {
     tmclass->theclass.bases = NULL;
     tmclass->theclass.vbases = NULL;
 #if !MWCCPSP
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     tmclass->theclass.friends = NULL;
 #endif
 #endif
@@ -7060,8 +7431,8 @@ tagtype_search:
     CScope_SetClassDefScope(tclass, &scopesave);
     if (tk == '{') {
         tk = lex();
-        if ((add_to_browse =
-                 cparamblkptr->browseoptions.recordClasses && declinfo->file->recordbrowseinfo)) {
+        if ((add_to_browse = cparamblkptr->browseoptions.recordClasses &&
+                 CPREP_RECORDSBROWSEINFO(declinfo->file))) {
             offsetsave = member_fileoffset;
             CBrowse_BeginClass(declinfo, &gl);
         }

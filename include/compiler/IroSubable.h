@@ -3,7 +3,7 @@
 #define COMPILER_IROSUBABLE_H
 
 #include "compiler/common.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(push, 2)
 #endif
 
@@ -18,7 +18,7 @@ extern Boolean IRO_IsSubableExpression(IROLinear* nd);
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

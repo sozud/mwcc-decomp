@@ -1,0 +1,8 @@
+// names of b198's and b210's maps without a b205 address (gen_config.py)
+BE_EarlyConditionalMoves
+func_004897C0
+func_00489920
+func_0048EE70
+func_004B06E0
+func_004B0800
+func_004B0850

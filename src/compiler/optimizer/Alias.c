@@ -33,7 +33,7 @@ int n_aliases;
 int n_gathered_aliases;
 #else
 static Alias* aliases;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 static Alias* set_aliases;
 #endif
 static int n_aliases;
@@ -116,6 +116,52 @@ Alias* make_distinct_virtual_alias(Object* obj, SInt32 offset, SInt32 size) {
     return alias;
 #endif
 }
+#elif PS2_SINCE(95) && PS2_BEFORE(103) // b87 (0x491BD0): b119's
+// b95 (0x492030): a pointer that is neither restrict nor to const data still gets its own
+// virtual object, as a member of the worst-case alias, so a store through one pointer
+// parameter leaves loads through another alone (b119 returns NULL there: the worst case)
+Alias* make_distinct_virtual_alias(Object* obj) {
+    Boolean is_readonly;
+    Boolean maybe_aliased;
+    Type* type;
+    Object* object;
+    HashNameNode* name;
+    Alias* alias;
+
+    is_readonly = FALSE;
+    maybe_aliased = FALSE;
+    type = obj->type;
+    if (obj->type->type != TYPEPOINTER) {
+        return NULL;
+    }
+    if (!(CParser_GetTypeQualifiers(obj->type, obj->qual) & Q_RESTRICT)) {
+        if (CParser_IsReadOnly(TPTR_TARGET(type), obj->qual)) {
+            if (IS_TYPE_CLASS(type) && !CClass_IsPODClass(TYPE_CLASS(type))) {
+                maybe_aliased = TRUE;
+            } else {
+                is_readonly = TRUE;
+            }
+        } else {
+            maybe_aliased = TRUE;
+        }
+    }
+
+    name = CParser_GetUniqueName();
+    object = lalloc(sizeof(Object));
+    memclrw(object, sizeof(Object));
+    object->otype = OT_OBJECT;
+    object->type = TYPE(&virtual_object_type);
+    object->datatype = DDATA;
+    object->name = name;
+    if (is_readonly) {
+        object->qual = Q_CONST;
+    }
+    alias = make_alias(object, 0x7FFFFF, 1);
+    if (maybe_aliased) {
+        add_alias_member(worst_case_ptr, alias);
+    }
+    return alias;
+}
 #else
 Alias* make_distinct_virtual_alias(Object* obj) {
     Boolean is_readonly;
@@ -182,7 +228,7 @@ static inline Boolean is_virtual_or_local_static(Object* obj) {
     if (obj->type == TYPE(&virtual_object_type)) {
         return TRUE;
     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (obj->datatype == DDATA && OBJ_ISLOCALSTATIC(obj)) {
 #else
     if (obj->datatype == DDATA && obj->u.data.islocalstatic) {
@@ -197,6 +243,8 @@ static inline Boolean is_virtual_or_local_static(Object* obj) {
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -16
 #endif
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -76 // b87 asserts
 void add_aliased_locals_to_worst_case(Alias* alias) {
     AliasMember* member;
 
@@ -224,6 +272,8 @@ void add_aliased_locals_to_worst_case(Alias* alias) {
 #endif
     }
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 
 static inline UInt32 hash_alias(Object* object, int offset, int size) {
     return (UInt32)(object->name->hashval * offset * size) % 997;
@@ -272,7 +322,7 @@ void initialize_aliases(void) {
     worst_case_obj.name = GetHashNameNodeExport("@worst_case@");
 
     aliases = NULL;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     set_aliases = NULL;
 #endif
     n_aliases = 0;
@@ -282,7 +332,7 @@ void initialize_aliases(void) {
     }
 
     worst_case_ptr = make_alias_set();
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     add_alias_member(worst_case_ptr, make_alias(&worst_case_obj, 0, 0));
 #endif
 #if VERSION >= VERSION_GC_2_5
@@ -307,7 +357,7 @@ Alias* make_alias(Object* object, SInt32 offset, SInt32 size) {
     Alias* alias2;
     Alias* alias;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!object) {
         return NULL;
     }
@@ -316,7 +366,7 @@ Alias* make_alias(Object* object, SInt32 offset, SInt32 size) {
     CError_ASSERT(470, object);
 #endif
     if (!size) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         offset = 0;
 #endif
         size = object->type->size;
@@ -328,14 +378,14 @@ Alias* make_alias(Object* object, SInt32 offset, SInt32 size) {
 #else
         if (alias->object == object && alias->offset == offset && alias->size == size) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             return alias;
 #else
             goto found;
 #endif
         }
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     alias = NULL;
 found:
     if (!alias) {
@@ -347,7 +397,7 @@ found:
         } else {
             alias = create_alias(AliasType_Object, object, offset, size, TRUE);
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         add_alias_member(worst_case_ptr, alias);
 #else
 
@@ -377,7 +427,7 @@ if ((object->type->type != TYPEARRAY || object->type->size > 0) && offset > obje
 #endif
         return alias;
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
@@ -405,7 +455,7 @@ static inline Alias* create_alias_union(Alias* a, Alias* b) {
 void add_alias_member(Alias* parent, Alias* child) {
     AliasMember* member;
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (parent == child) {
         return;
     }
@@ -438,7 +488,7 @@ void add_alias_member(Alias* parent, Alias* child) {
         member->nextChild = child->children;
         child->children = member;
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 #endif
 
@@ -448,8 +498,12 @@ void add_alias_member(Alias* parent, Alias* child) {
 #endif
 #if MWCCPSP
 // 0x481630 (3.0.1 keeps it out of line)
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -76 // b87 asserts
 static Alias* make_displ_alias(Alias* alias, SInt32 offset, SInt32 size) {
 #else
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -76 // b87 asserts
 static inline Alias* make_displ_alias(Alias* alias, SInt32 offset, SInt32 size) {
 #endif
     Alias* a;
@@ -470,6 +524,10 @@ static inline Alias* make_displ_alias(Alias* alias, SInt32 offset, SInt32 size) 
 #endif
     return a;
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 
 static inline Boolean aliases_overlap(Alias* a, Alias* b) {
     return (
@@ -1036,7 +1094,7 @@ static inline void propagatealiasinfo(Object* proc) {
     propagateinstructions(proc, &alias_prop, (copts.optimizationlevel >= 4) ? 4 : 1, TRUE);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if VERSION < VERSION_GC_2_5
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT 0
@@ -1255,7 +1313,7 @@ typedef struct B69PCode {
     void* prev;
     void* block;
     UInt32 flags; // +0x0C
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     SInt32 useID;
     SInt32 defID;
 #endif
@@ -1283,7 +1341,7 @@ void gather_alias_info(void) {
     for (block = data_00624FD0; block; block = block->next) {
         for (pcode = block->first; pcode; pcode = pcode->next) {
             if ((pcode->flags & 0x60006) && !pcode->alias) {
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 pcode->alias = worst_case_ptr;
             } else if ((pcode->flags & 8) && !pcode->alias) {
 #endif
@@ -1314,6 +1372,8 @@ void gather_alias_info(void) {
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -81
 #endif
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -102 // b87 asserts
 static Boolean may_alias_alias(Alias* a, Alias* b) {
     switch ((a->type * 3) + b->type) {
         case (AliasType_Object * 3) + AliasType_Object:
@@ -1344,6 +1404,8 @@ static Boolean may_alias_alias(Alias* a, Alias* b) {
             return TRUE;
     }
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 
 // b69 0x4A50F0: on the MIPS back end's pcode, alias at +0x10 (GC's PCode
 // has it at +0x18, MPCode's unk20 there)
@@ -1826,7 +1888,27 @@ void gather_alias_info(void) {
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -540
 #endif
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -102 // b87 asserts
 static Boolean may_alias_alias(Alias* a, Alias* b) {
+#if PS2_SINCE(95) && PS2_BEFORE(103) // not b87 (0x491000)
+    // b95 (0x4913B0): a part of a virtual object (what a pointer parameter points at) may be
+    // any whole object the worst case holds, when both are in the worst case's members
+    if (a->type != AliasType_Set &&
+        bitvectorgetbit(a->index, worst_case_ptr->membervec) &&
+        b->type == AliasType_Object &&
+        a->object->type == TYPE(&virtual_object_type) &&
+        bitvectorgetbit(b->index, worst_case_ptr->membervec)) {
+        return TRUE;
+    }
+    if (b->type != AliasType_Set &&
+        bitvectorgetbit(b->index, worst_case_ptr->membervec) &&
+        a->type == AliasType_Object &&
+        b->object->type == TYPE(&virtual_object_type) &&
+        bitvectorgetbit(a->index, worst_case_ptr->membervec)) {
+        return TRUE;
+    }
+#endif
     switch ((a->type * 3) + b->type) {
         case (AliasType_Object * 3) + AliasType_Object:
             return a == b;
@@ -1856,6 +1938,8 @@ static Boolean may_alias_alias(Alias* a, Alias* b) {
             return TRUE;
     }
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #if MWCCPSP
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT 0
@@ -1960,7 +2044,7 @@ Boolean uniquely_aliases_alias(PCode* a, Alias* b) {
         a->alias &&
         b &&
         a->alias == b &&
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         (a->alias->type == AliasType_Object || a->alias->type == AliasType_ObjectPart) &&
         (b->type == AliasType_Object || b->type == AliasType_ObjectPart) &&
 #else
@@ -1982,7 +2066,7 @@ Boolean uniquely_aliases(PCode* a, PCode* b) {
         a->alias &&
         b->alias &&
         a->alias == b->alias &&
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         (a->alias->type == AliasType_Object || a->alias->type == AliasType_ObjectPart) &&
         (b->alias->type == AliasType_Object || b->alias->type == AliasType_ObjectPart) &&
 #else
@@ -2004,9 +2088,13 @@ Boolean uniquely_aliases(PCode* a, PCode* b) {
 Alias* Alias_CreateUnion301(Alias* a, Alias* b) {
     return create_alias_union(a, b);
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -76 // b87 asserts
 Alias* Alias_MakeDisplAlias301(Alias* alias, SInt32 offset, SInt32 size) {
     return make_displ_alias(alias, offset, size);
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 
 #endif
 Boolean may_alias_object(PCode* pcode, Object* object) {
@@ -2141,7 +2229,7 @@ void update_small_data_values(PCode* pcode) {
             alias->object->datatype != DLOCAL &&
             alias->object->name->name[0] != '@' &&
             alias != pcode->alias &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             alias->object->type->size <= COPTS_X.sdata_threshold) {
 #else
             alias->object->type->size <= copts.sdata_threshold) {

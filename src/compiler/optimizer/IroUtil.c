@@ -31,7 +31,7 @@
 #include "driver/CCompiler.h"
 #include "driver/COSToolsCLT.h"
 #include "driver/CWPluginsPrivate.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #include <string.h>
 #include <setjmp.h>
 #include "compiler/BitVector.h"
@@ -54,7 +54,9 @@ static UInt32 IRO_LastUserBreakTick;
 #endif
 static IROLinear* ExprStart;
 static IROLinear* ExprEnd;
+#if MWCC_OLD
 static IRONode* IRO_Node;
+#endif
 #if !MWCCPS2 // b210 passes the level to the walk callback
 static SInt32 FuncLevel;
 #endif
@@ -75,13 +77,10 @@ Object* IRO_IsVariable(IROLinear* linear) {
     return NULL;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD
 IRO_BOOL IRO_IsConstant(IROLinear* linear) {
-#else
-Boolean IRO_IsConstant(IROLinear* linear) {
-#endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     if (linear->type == IROLinearOperand &&
         ENODE_IS3(linear->u.node, EINTCONST, EVECTOR128CONST, EFLOATCONST)) {
 #else
@@ -96,15 +95,16 @@ Boolean IRO_IsConstant(IROLinear* linear) {
     }
     return FALSE;
 }
+#endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
 #endif
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 IRO_BOOL IRO_IsPow2(IROLinear* linear, int* powvalue) {
 #else
 Boolean IRO_IsPow2(IROLinear* linear, int* powvalue) {
@@ -115,8 +115,8 @@ Boolean IRO_IsPow2(IROLinear* linear, int* powvalue) {
 
     *powvalue = -1;
     if (linear->type == IROLinearOperand && linear->u.node->type == EINTCONST) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
         if (linear->u.node->data.intval.hi) {
 #else
         if (CInt64_GetHi_b69_00478BE0(&linear->u.node->data.intval)) {
@@ -128,8 +128,8 @@ Boolean IRO_IsPow2(IROLinear* linear, int* powvalue) {
         }
 
         desired = CInt64_GetULong(&linear->u.node->data.intval);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
         value = 2;
         for (i = 1; i < 31; i++) {
 #else
@@ -151,8 +151,8 @@ Boolean IRO_IsPow2(IROLinear* linear, int* powvalue) {
 
     return FALSE;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
@@ -163,7 +163,7 @@ Boolean IRO_IsPow2(IROLinear* linear, int* powvalue) {
 // 3.0.1 (0x555B00) also wants an integer type no wider than the
 // floating-point kinds start (integral < 17).
 Boolean IRO_IsIntConstant(IROLinear* linear) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (linear->type == IROLinearOperand &&
         IS_TYPE_INT(linear->rtype) &&
         TYPE_INTEGRAL(linear->rtype)->integral < 17 &&
@@ -179,7 +179,7 @@ Boolean IRO_IsIntConstant(IROLinear* linear) {
     }
     return FALSE;
 }
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
 IRO_BOOL IRO_IsIntConstant(IROLinear* linear) {
     if (linear->type == IROLinearOperand && ENODE_IS(linear->u.node, EINTCONST)) {
         return TRUE;
@@ -195,7 +195,7 @@ Boolean IRO_IsIntConstant(IROLinear* linear) {
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 IRO_BOOL IRO_IsFloatConstant(IROLinear* linear) {
 #else
 Boolean IRO_IsFloatConstant(IROLinear* linear) {
@@ -213,7 +213,7 @@ Boolean IRO_IsVector128Constant(IROLinear* linear) {
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 IRO_BOOL IRO_IsAssignment(IROLinear* linear) {
 #else
 Boolean IRO_IsAssignment(IROLinear* linear) {
@@ -226,7 +226,7 @@ Boolean IRO_IsAssignment(IROLinear* linear) {
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (0x4F9AB0): 3.0.1's operand compare, out of line: a float zero is never
 // the same, strings are compared by contents (memcmp called, not inlined)
 #ifdef __MWERKS__
@@ -234,7 +234,7 @@ Boolean IRO_IsAssignment(IROLinear* linear) {
 #pragma inline_intrinsics off
 #endif
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 static IRO_BOOL IRO_OperandsSame(ENode* a, ENode* b) {
 #else
 static Boolean IRO_OperandsSame(ENode* a, ENode* b) {
@@ -243,12 +243,12 @@ static Boolean IRO_OperandsSame(ENode* a, ENode* b) {
         switch (a->type) {
             case EINTCONST:
                 return CInt64_Equal(a->data.intval, b->data.intval);
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
             case ESTRINGCONST:
                 return FALSE;
 #endif
             case EFLOATCONST:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 return !CMach_FloatIsZero(a->data.floatval) &&
                     CMach_CalcFloatDiadicBool(
                         a->rtype, a->data.floatval, TK_LOGICAL_EQ, b->data.floatval
@@ -259,10 +259,10 @@ static Boolean IRO_OperandsSame(ENode* a, ENode* b) {
 #else
                 return a->data.floatval.data.value == b->data.floatval.data.value;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 return (a->data.vector128val.ul[0] == b->data.vector128val.ul[0]) &&
                     (a->data.vector128val.ul[1] == b->data.vector128val.ul[1]) &&
                     (a->data.vector128val.ul[2] == b->data.vector128val.ul[2]) &&
@@ -277,7 +277,7 @@ static Boolean IRO_OperandsSame(ENode* a, ENode* b) {
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #ifdef __MWERKS__
 #pragma pop
 #endif
@@ -285,7 +285,7 @@ static Boolean IRO_OperandsSame(ENode* a, ENode* b) {
 
 #if MWCCPSP
 // 3.0.1 (0x55CC70): identical types first
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 keeps it in IroType.c (0x56F5F0): never inlined here
 #endif
 Boolean IRO_TypesEqual(Type* a, Type* b) {
@@ -293,7 +293,7 @@ Boolean IRO_TypesEqual(Type* a, Type* b) {
         return TRUE;
     }
     if (IS_TYPE_BITFIELD(a)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (IS_TYPE_BITFIELD(b) &&
             TYPE_BITFIELD(a)->bitfieldtype == TYPE_BITFIELD(b)->bitfieldtype &&
 #else
@@ -337,6 +337,7 @@ Boolean IRO_TypesEqual(Type* a, Type* b) {
 }
 #endif
 
+#if MWCC_OLD
 Type* IRO_UnsignedType(Type* type) {
     TypeIntegral* t = TYPE_INTEGRAL(type);
     if (IS_TYPE_ENUM(t) || IS_TYPE_POINTER_ONLY(t)) {
@@ -441,6 +442,7 @@ Type* IRO_SignedType(Type* type) {
     CError_FATAL(399);
     return NULL;
 }
+#endif
 
 Boolean IRO_is_CPtypeequal(Type* a, Type* b) {
     if (IS_TYPE_POINTER_ONLY(a) && IS_TYPE_POINTER_ONLY(b)) {
@@ -455,31 +457,44 @@ Boolean IRO_is_CPtypeequal(Type* a, Type* b) {
 // 0x80), and the operands compare inline: a float zero is never the same,
 // strings are compared by contents
 Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (a->type == b->type &&
         (a->nodeflags & ~0x200) == (b->nodeflags & ~0x200) &&
         IRO_TypesEqual(a->rtype, b->rtype)) {
 #else
+#if MWCC_ARM
+    UInt32 mask;
+#else
     UInt16 mask;
+#endif
     ENode* na;
     ENode* nb;
 
 #endif
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 masks the same flags for casts
+#if PS2_BEFORE(198) // b145 masks the same flags for casts
         mask = 0xFDFF;
 #else
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     if (a->type == IROLinearOp1Arg &&
         b->type == IROLinearOp1Arg &&
         a->nodetype == ETYPCON &&
         b->nodetype == ETYPCON) {
+#if MWCC_ARM
+        // b137 0x519557: flags 0x1800 never count, and a cast's conversion mark is 8
+        mask = 0xFFFFE7F7;
+#else
         mask = 0xFD7F;
+#endif
     } else {
+#if MWCC_ARM
+        mask = 0xFFFFE7FF;
+#else
         mask = 0xFDFF;
+#endif
     }
 #endif
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         if (a->type != b->type ||
             (a->nodeflags & mask) != (b->nodeflags & mask) ||
             !IRO_TypesEqual(a->rtype, b->rtype)) {
@@ -488,7 +503,7 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
 #endif
         switch (a->type) {
             case IROLinearOperand:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 return IRO_OperandsSame(a->u.node, b->u.node);
 #else
             na = a->u.node;
@@ -520,7 +535,7 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
             }
 #endif
             case IROLinearOp1Arg:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (a->nodetype == b->nodetype) {
 #else
             if (a->nodetype != b->nodetype) {
@@ -528,26 +543,26 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
             }
 #endif
                     return IRO_ExprsSame(a->u.monadic, b->u.monadic);
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                     case IROLinearOp2Arg:
                         if (a->nodetype != b->nodetype) {
                             return FALSE;
 #endif
                         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         return FALSE;
                     case IROLinearOp2Arg:
                         if (a->nodetype == b->nodetype) {
 #endif
                             return IRO_ExprsSame(a->u.diadic.left, b->u.diadic.left) &&
                                 IRO_ExprsSame(a->u.diadic.right, b->u.diadic.right);
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                             case IROLinearOp3Arg:
                                 if (a->nodetype != b->nodetype) {
                                     return FALSE;
 #endif
                                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 return FALSE;
                             case IROLinearOp3Arg:
                                 if (a->nodetype == b->nodetype) {
@@ -555,7 +570,7 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
                                     return IRO_ExprsSame(a->u.args3.a, b->u.args3.a) &&
                                         IRO_ExprsSame(a->u.args3.b, b->u.args3.b) &&
                                         IRO_ExprsSame(a->u.args3.c, b->u.args3.c);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 }
                                 return FALSE;
                             case IROLinearScope:
@@ -563,7 +578,7 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
                             case IROLinearFunccall:
                                 return FALSE;
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                             case IROLinearScope: // b210 lists both
                                 return FALSE;
                             case IROLinearFunccall:
@@ -573,7 +588,7 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
                                 return FALSE;
                         }
                 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 return FALSE;
         }
 #endif
@@ -619,14 +634,14 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
             return label;
         }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         extern Boolean IsSubableOp[]; // IroSubable.c
 // b52 (0x4F9D00): 2.4.7's shape with the node flags compared, IsSubableOp's
 // operators also matched with their operands swapped (tried first), and calls
 // compared by callee and arguments
 #endif
         Boolean IRO_ExprsSameSemantically(IROLinear * a, IROLinear * b) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             int i;
             int argc;
 
@@ -648,7 +663,7 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
                         return FALSE;
                     case IROLinearOp2Arg:
                         if (a->nodetype == b->nodetype) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             if (IsSubableOp[a->nodetype] && !IRO_HasSideEffect(a)) {
                                 swappedSame = IRO_ExprsSameSemantically(
                                                   a->u.diadic.left, b->u.diadic.right
@@ -669,7 +684,7 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
 #endif
                                     IRO_ExprsSameSemantically(a->u.diadic.right, b->u.diadic.left);
                             }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                             break;
                             default:
                                 break;
@@ -688,16 +703,16 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
                             IRO_ExprsSameSemantically(a->u.args3.c, b->u.args3.c);
                     }
                     return FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 case IROLinearScope:
                     return FALSE;
 #endif
                 case IROLinearFunccall:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (!IRO_ExprsSameSemantically(a->u.funccall.callee, b->u.funccall.callee)) {
 #endif
                         return FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     }
                     argc = a->u.funccall.argCount;
                     if (argc != b->u.funccall.argCount) {
@@ -743,8 +758,8 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
             iter = iter->next;
         }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
         if (iter) {
             return prev;
 #else
@@ -755,20 +770,20 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
             return prev;
 #endif
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         return iter;
     }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     return iter;
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-442)
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3 has no renumbering wrapper: IRO_FindFirst is the walk itself
 // (its walk 0x4B78D0 has one outside caller, 0x4C314E)
 #define FindFirst IRO_FindFirst
@@ -776,6 +791,10 @@ Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b) {
 #else
 #define FINDFIRST_STATIC static
 #endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -32 // b151 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -32 // b95 asserts
 FINDFIRST_STATIC IROLinear* FindFirst(IROLinear* linear) {
     short i;
 
@@ -805,6 +824,10 @@ FINDFIRST_STATIC IROLinear* FindFirst(IROLinear* linear) {
                 }
             }
 #if MWCCPSP // 3.0.1: a scope marker is its own first operand
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (0x51A4C6)
+            return linear->u.info.operand ? FindFirst(linear->u.info.operand) : linear;
+#endif
         case IROLinearScope:
             return linear;
 #endif
@@ -814,7 +837,7 @@ FINDFIRST_STATIC IROLinear* FindFirst(IROLinear* linear) {
         default:
 #if MWCCPSP
             CError_FATAL(2170);
-#elif MWCC_CORE != MWCC_CORE_B233
+#elif !OLD_IS(OLD_233)
                     CError_FATAL(641);
 #else
             CError_FATAL(454);
@@ -822,13 +845,17 @@ FINDFIRST_STATIC IROLinear* FindFirst(IROLinear* linear) {
             return NULL;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 #undef FINDFIRST_STATIC
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
 IROLinear* IRO_FindFirst(IROLinear* linear) {
     IRO_RenumberInts();
     return FindFirst(linear);
@@ -846,7 +873,7 @@ void IRO_CutAndPasteAfter(IROLinear* first, IROLinear* last, IROLinear* after) {
 #if MWCCPSP
     // 3.0.1 (0x554300): first must be in the list
     if (!preced) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         CError_FATAL(2150);
 #else
             CError_FATAL(2195);
@@ -885,7 +912,7 @@ static void ActNop(IROLinear* linear, Boolean isEntry) {
     }
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (IRO_TransformSelfAssignmentToAssignment)
 #endif
 void IRO_NopOut(IROLinear* linear) {
@@ -897,19 +924,14 @@ static Boolean NotNoppable(IROLinear* linear) {
         IRO_IsAssignment(linear) ||
         ((linear->type == IROLinearOperand) && ENODE_IS(linear->u.node, EINSTRUCTION)) ||
         (linear->rtype &&
-#if MWCCPS2 // b210/b198 read rtype again
-         CParser_IsVolatile(
-             ((volatile IROLinear*)linear)->rtype, linear->nodeflags & ENODE_FLAG_QUALS
-         )) ||
-#else
-                 CParser_IsVolatile(linear->rtype, linear->nodeflags & ENODE_FLAG_QUALS)) ||
-#endif
+         CParser_IsVolatile(linear->rtype, linear->nodeflags & ENODE_FLAG_QUALS)) ||
         ((linear->type == IROLinearOperand) &&
          ENODE_IS(linear->u.node, EOBJREF) &&
          is_volatile_object(linear->u.node->data.objref));
 }
 
-#if MWCCPS2
+// (not natively: IRO_WalkTree_ps2's walker, func_005531A0, has no source yet)
+#if MWCCPS2 || (MWCC_PS2_SHARED && !MWCCPSP_NATIVE)
 // b210 walks with the level on its own stack (no FuncLevel global)
 static void ActNopNonSideEffects(IROLinear* linear, Boolean isEntry, void* arg) {
     SInt32* level = arg;
@@ -1064,13 +1086,26 @@ void IRO_WalkTree(IROLinear* linear, IROWalkTreeFunc func) {
 
 // 0x5531A0: 3.0.1's tree walk with an argument: the node before its
 // operands when pre is set, and after them
-void func_005531A0(IROLinear* linear, IROWalkTreeArgFunc func, Boolean pre, void* arg) {
+//! @matching_workaround a copy of the walk stands for its recursion inlined once
+static inline void WalkTreeChild(
+    IROLinear* linear, IROWalkTreeArgFunc func, Boolean pre, void* arg
+) {
     int i;
 
     if (pre) {
         func(linear, TRUE, arg);
     }
     switch (linear->type) {
+#if MWCC_ARM
+        case IROLinearInfo:
+            if (linear->u.info.operand) {
+                func_005531A0(linear->u.info.operand, func, pre, arg);
+            }
+            break;
+#endif
+        case IROLinearOperand:
+        case IROLinearScope:
+            break;
         case IROLinearOp1Arg:
             func_005531A0(linear->u.monadic, func, pre, arg);
             break;
@@ -1095,16 +1130,56 @@ void func_005531A0(IROLinear* linear, IROWalkTreeArgFunc func, Boolean pre, void
     func(linear, FALSE, arg);
 }
 
+void func_005531A0(IROLinear* linear, IROWalkTreeArgFunc func, Boolean pre, void* arg) {
+    int i;
+
+    if (pre) {
+        func(linear, TRUE, arg);
+    }
+    switch (linear->type) {
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (0x51A8F2)
+            if (linear->u.info.operand) {
+                func_005531A0(linear->u.info.operand, func, pre, arg);
+            }
+            break;
+#endif
+        case IROLinearOperand:
+        case IROLinearScope:
+            break;
+        case IROLinearOp1Arg:
+            WalkTreeChild(linear->u.monadic, func, pre, arg);
+            break;
+        case IROLinearOp2Arg:
+            WalkTreeChild(linear->u.diadic.left, func, pre, arg);
+            WalkTreeChild(linear->u.diadic.right, func, pre, arg);
+            break;
+        case IROLinearOp3Arg:
+            WalkTreeChild(linear->u.args3.a, func, pre, arg);
+            WalkTreeChild(linear->u.args3.b, func, pre, arg);
+            WalkTreeChild(linear->u.args3.c, func, pre, arg);
+            break;
+        case IROLinearFunccall:
+            WalkTreeChild(linear->u.funccall.callee, func, pre, arg);
+            for (i = 0; i < linear->u.funccall.argCount; i++) {
+                WalkTreeChild(linear->u.funccall.args[i], func, pre, arg);
+            }
+            break;
+        default:
+            break;
+    }
+    func(linear, FALSE, arg);
+}
+
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -32 // b145 asserts
 extern IROLinear* func_00552E90(IROLinear* nd); // IroSimplifyIfThenElse.c
 
-// 0x554440: the label linear of label, from start on
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210: a second pass from IRO_FirstLinear is set up, but the loop ends first
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -32 // b145 asserts
-IROLinear* func_00554440(CLabel* label, IROLinear* start) {
+IROLinear* IRO_FindLabelNode(CLabel* label, IROLinear* start) {
     IROLinear* nd;
     Boolean wrapped;
 
@@ -1125,9 +1200,9 @@ IROLinear* func_00554440(CLabel* label, IROLinear* start) {
 #else
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -32 // b145 asserts
-    IROLinear* func_00554440(CLabel* label, IROLinear* start) {
+    IROLinear* IRO_FindLabelNode(CLabel* label, IROLinear* start) {
         IROLinear* nd;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         // mwccps2 wraps around to the first linear once
         Boolean wrapped = FALSE;
 
@@ -1177,19 +1252,23 @@ IROLinear* func_00552790(Object* obj) {
     return ind;
 }
 
-// 0x555C60: an integer or float constant operand
+#if MWCC_OLD_LATE
 Boolean func_00555C60(IROLinear* nd) {
-#if MWCC_CORE == MWCC_CORE_B52
     if (nd->type == IROLinearOperand &&
         (nd->u.node->type == EINTCONST || nd->u.node->type == EFLOATCONST)) {
-#else
-        if (nd->type == IROLinearOperand &&
-            (nd->u.node->type == EINTCONST || nd->u.node->type == EFLOATCONST)) {
-#endif
         return TRUE;
     }
     return FALSE;
 }
+#else
+    Boolean IRO_IsConstant(IROLinear* linear) {
+        if (linear->type == IROLinearOperand &&
+            (linear->u.node->type == EINTCONST || linear->u.node->type == EFLOATCONST)) {
+            return TRUE;
+        }
+        return FALSE;
+    }
+#endif
 
 // 0x554490: a new label linear (starting a node)
 IROLinear* func_00554490(void) {
@@ -1340,8 +1419,8 @@ void IRO_WalkInts(IROLinear* first, IROLinear* last, IROWalkTreeFunc func) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-9)
 #endif
@@ -1370,7 +1449,7 @@ void IRO_Cut(IROLinear* first, IROLinear* last) {
     }
 
 #if MWCCPSP
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     CError_ASSERT(2626, scan);
 #else
         CError_ASSERT(2671, scan);
@@ -1400,8 +1479,8 @@ void IRO_Cut(IROLinear* first, IROLinear* last) {
         IRO_FirstLinear = last->next;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1411,13 +1490,13 @@ void IRO_Cut(IROLinear* first, IROLinear* last) {
 #define CError_B145_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-9)
 #endif
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // 0x565440: the expression a linear evaluates (IroSimplifyIfThenElse.c's
 // func_00552E90 on mwccpsp); its callers here do not inline it
 #pragma auto_inline off
@@ -1441,6 +1520,9 @@ IROLinear* func_00552E90(IROLinear* nd) {
         case IROLinearOp1Arg:
         case IROLinearOp2Arg:
         case IROLinearOp3Arg:
+#if MWCC_ARM
+        case IROLinearInfo:
+#endif
         case IROLinearScope:
         case IROLinearFunccall:
             return nd;
@@ -1470,7 +1552,7 @@ IROLinear* func_00552E90(IROLinear* nd) {
 #define CError_B145_SHIFT -32 // b145 asserts
 #endif
 void IRO_Paste(IROLinear* first, IROLinear* last, IROLinear* before) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x564FA0, b210): the node declared first (the PS2 b198
     // decompilation's); it changes the register allocation
     IRONode* node;
@@ -1511,8 +1593,8 @@ void IRO_Paste(IROLinear* first, IROLinear* last, IROLinear* before) {
         IRO_FirstLinear = first;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1522,8 +1604,8 @@ void IRO_Paste(IROLinear* first, IROLinear* last, IROLinear* before) {
 #define CError_B145_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-9)
 #endif
@@ -1537,7 +1619,7 @@ void IRO_PasteAfter(IROLinear* first, IROLinear* last, IROLinear* after) {
         case IROLinearIf:
         case IROLinearIfNot:
         case IROLinearSwitch:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(837);
 #else
                 CError_FATAL(1069);
@@ -1558,8 +1640,8 @@ void IRO_PasteAfter(IROLinear* first, IROLinear* last, IROLinear* after) {
     last->next = after->next;
     after->next = first;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1593,6 +1675,7 @@ void IRO_ClipExprTree(IROLinear* linear) {
     IRO_Cut(ExprStart, ExprEnd);
 }
 
+#if MWCC_OLD
 static void SetNodeNumInExprList(IROLinear* linear, Boolean isEntry) {
     if (isEntry && linear->expr) {
         linear->expr->node = IRO_Node;
@@ -1627,6 +1710,7 @@ void IRO_MoveExpression(IROExpr* expr, IROLinear* linear) {
     IRO_Node = expr->node;
     IRO_WalkTree(expr->linear, SetNodeNumInExprList);
 }
+#endif
 
 #if MWCCPSP
 // 0x551ED0: temp = value, onto list
@@ -1653,6 +1737,9 @@ IROLinear* func_00551ED0(Object* temp, IROLinear* value, IROList* list) {
     ass->u.diadic.right = value;
     ass->rtype = IRO_UnqualifiedType(value->rtype);
     ass->index = ++IRO_NumLinear;
+#if MWCC_ARM && ARM_SINCE(136) // b114 .. b131 leave it without a position
+    ass->stmt = value->stmt; // b137 (0x51B986): the assignment keeps the value's source position
+#endif
     objref->next = ind;
     ind->next = ass;
     if (list->head) {
@@ -1667,13 +1754,6 @@ IROLinear* func_00551ED0(Object* temp, IROLinear* value, IROList* list) {
     return ass;
 }
 
-// 0x552CA0: cut an expression's tree out of the linear list
-void func_00552CA0(IROExpr* expr) {
-    ExprStart = ExprEnd = expr->linear;
-    IRO_WalkTree(expr->linear, FindStart);
-    IRO_Cut(ExprStart, ExprEnd);
-}
-
 // 0x552C80: walker callback, the expression records of a moved tree get its
 // node
 void func_00552C80(IROLinear* linear, Boolean isFirst, void* arg) {
@@ -1682,9 +1762,8 @@ void func_00552C80(IROLinear* linear, Boolean isFirst, void* arg) {
     }
 }
 
-// 0x552BC0: 3.0.1's IRO_MoveExpression (the node goes to the records through
-// the walker's argument)
-void func_00552BC0(IROExpr* expr, IROLinear* linear) {
+#if !MWCC_OLD_LATE
+void IRO_MoveExpression(IROExpr* expr, IROLinear* linear) {
     IRONode* node;
     IROLinear* scan;
 
@@ -1706,165 +1785,14 @@ void func_00552BC0(IROExpr* expr, IROLinear* linear) {
             }
         }
     }
-#if MWCCPS2
+// (not natively: IRO_WalkTree_ps2's walker, func_005531A0, has no source yet)
+#if MWCCPS2 || (MWCC_PS2_SHARED && !MWCCPSP_NATIVE)
     IRO_WalkTree_ps2(expr->linear, func_00552C80, expr->node);
 #else
-        func_005531A0(expr->linear, func_00552C80, TRUE, expr->node);
+    func_005531A0(expr->linear, func_00552C80, TRUE, expr->node);
 #endif
 }
-
 #endif
-#if MWCCPSP
-
-#undef CError_B145_SHIFT
-#define CError_B145_SHIFT -32 // b145 asserts
-// the operand slot of scan that holds nd
-static inline IROLinear** OperandSlot(IROLinear* scan, IROLinear* nd) {
-    int i;
-
-    switch (scan->type) {
-        case IROLinearGotoExpr:
-        case IROLinearReturn:
-        case IROLinearOp1Arg:
-            return scan->u.monadic == nd ? &scan->u.monadic : NULL;
-        case IROLinearIf:
-        case IROLinearIfNot:
-            return scan->u.label.cond == nd ? &scan->u.label.cond : NULL;
-        case IROLinearSwitch:
-            return scan->u.swtch.cond == nd ? &scan->u.swtch.cond : NULL;
-        case IROLinearOp2Arg:
-            if (scan->u.diadic.left == nd) {
-                return &scan->u.diadic.left;
-            }
-            return scan->u.diadic.right == nd ? &scan->u.diadic.right : NULL;
-        case IROLinearOp3Arg:
-            if (scan->u.args3.a == nd) {
-                return &scan->u.args3.a;
-            }
-            if (scan->u.args3.b == nd) {
-                return &scan->u.args3.b;
-            }
-            return scan->u.args3.c == nd ? &scan->u.args3.c : NULL;
-        case IROLinearFunccall:
-            if (scan->u.funccall.callee == nd) {
-                return &scan->u.funccall.callee;
-            }
-            for (i = 0; i < scan->u.funccall.argCount; i++) {
-                if (scan->u.funccall.args[i] == nd) {
-                    return &scan->u.funccall.args[i];
-                }
-            }
-            return NULL;
-        case IROLinearOperand:
-        case IROLinearNop:
-        case IROLinearScope:
-        case IROLinearGoto:
-        case IROLinearLabel:
-        case IROLinearEntry:
-        case IROLinearExit:
-        case IROLinearBeginCatch:
-        case IROLinearEndCatch:
-        case IROLinearEndCatchDtor:
-        case IROLinearAsm:
-        case IROLinearEnd:
-            return NULL;
-        default:
-            CError_FATAL(3288);
-            return NULL;
-    }
-}
-
-// 0x551FC0: nd's use becomes replacement
-void func_00551FC0(IROLinear* nd, IROLinear* replacement) {
-    IROLinear* scan;
-    IROLinear** ptr = NULL;
-    int pass;
-
-    scan = nd->next;
-    for (pass = 0; pass < 2; pass++) {
-        for (; scan; scan = scan->next) {
-            if ((ptr = OperandSlot(scan, nd))) {
-                goto found;
-            }
-        }
-        scan = IRO_FirstLinear;
-    }
-    return;
-found:
-    if (!ptr || !*ptr) {
-        CError_FATAL(3419);
-    }
-    *ptr = replacement;
-    replacement->flags |= IROLF_Reffed;
-}
-
-// 0x552150: 3.0.1's IRO_ReplaceReference: nd's use becomes *obj, the
-// reference pasted after 'after'
-void func_00552150(IROLinear* nd, Object* obj, IROLinear* after) {
-    IROLinear* scan;
-    IROLinear** ptr = NULL;
-    IROLinear* objref;
-    IROLinear* ind;
-    IROLinear* first;
-    IROLinear* last;
-    IRONode* node;
-    int pass;
-
-    scan = nd->next;
-    for (pass = 0; pass < 2; pass++) {
-        for (; scan; scan = scan->next) {
-            if ((ptr = OperandSlot(scan, nd))) {
-                goto found;
-            }
-        }
-        scan = IRO_FirstLinear;
-    }
-    ptr = NULL;
-    scan = NULL;
-found:
-    if (!scan) {
-        IRO_Dump("Oh, oh, did not find reference to replace\n");
-        return;
-    }
-    if (!ptr || !*ptr) {
-        CError_FATAL(3355);
-    }
-    objref = IRO_NewLinear(IROLinearOperand);
-    objref->nodetype = EOBJREF;
-    objref->u.node = create_objectrefnode(obj);
-    objref->rtype = IRO_UnqualifiedType(objref->u.node->rtype);
-    objref->index = ++IRO_NumLinear;
-    objref->flags |= IROLF_Reffed | IROLF_Ind;
-    ind = IRO_NewLinear(IROLinearOp1Arg);
-    objref->next = ind;
-    ind->nodetype = EINDIRECT;
-    ind->rtype = IRO_UnqualifiedType(obj->type);
-    ind->u.monadic = objref;
-    ind->index = ++IRO_NumLinear;
-    ind->next = NULL;
-    *ptr = ind;
-    (*ptr)->rtype = nd->rtype;
-    first = (*ptr)->u.monadic;
-#if MWCC_CORE == MWCC_CORE_B52
-    for (last = first; last->next; last = last->next) {}
-#else
-        for (last = first; last->next; last = last->next) {}
-#endif
-    for (node = IRO_FirstNode; node; node = node->nextnode) {
-        if (node->last == after) {
-            node->last = last;
-            break;
-        }
-    }
-    last->next = after->next;
-    after->next = first;
-    last->flags |= IROLF_Reffed;
-    if (nd->flags & IROLF_LoopInvariant) {
-        last->flags |= IROLF_LoopInvariant;
-    }
-}
-#undef CError_B145_SHIFT
-#define CError_B145_SHIFT 0
 
 #endif
 void IRO_InitList(IROList* list) {
@@ -1894,8 +1822,8 @@ void IRO_AddToList(IROLinear* linear, IROList* list) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-442)
 #else
@@ -1903,6 +1831,7 @@ void IRO_AddToList(IROLinear* linear, IROList* list) {
 #define CError_B69_SHIFT (-9)
 #endif
 #endif
+#if !MWCCPSP
 IROLinear* IRO_FindLabelNode(CLabel* label, IROLinear* linear) {
     IROLinear* scan;
 
@@ -1912,15 +1841,16 @@ IROLinear* IRO_FindLabelNode(CLabel* label, IROLinear* linear) {
         }
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(1025, scan);
 #else
-            CError_ASSERT(1253, scan);
+        CError_ASSERT(1253, scan);
 #endif
     return scan;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#endif
+#if MWCC_OLD
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #else
@@ -1957,6 +1887,13 @@ IROLinear* IRO_DuplicateExpr(IROLinear* linear, IROList* list) {
     switch (copy->type) {
         case IROLinearNop:
             break;
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (0x51B12A)
+            if (linear->u.info.operand) {
+                copy->u.info.operand = IRO_DuplicateExpr(linear->u.info.operand, list);
+            }
+            break;
+#endif
         case IROLinearOperand:
 #if MWCCPSP
         case IROLinearScope: // 3.0.1 (0x5528A0) copies its ENode too
@@ -2046,11 +1983,21 @@ inline IROLinear* LocateFatherHelper(IROLinear* linear, Boolean wrapAround, IROL
     for (scan = linear->next, index = 0; index < (wrapAround ? 2 : 1); index++) {
         while (scan) {
             switch (scan->type) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 case IROLinearGotoExpr:
                     if (scan->u.monadic == linear) {
                         if (refPtr) {
                             *refPtr = &scan->u.monadic;
+                        }
+                        return scan;
+                    }
+                    break;
+#endif
+#if MWCC_ARM
+                case IROLinearInfo: // b137 (0x51B3F3)
+                    if (scan->u.info.operand == linear) {
+                        if (refPtr) {
+                            *refPtr = &scan->u.info.operand;
                         }
                         return scan;
                     }
@@ -2066,7 +2013,7 @@ inline IROLinear* LocateFatherHelper(IROLinear* linear, Boolean wrapAround, IROL
                     }
                     break;
                 case IROLinearReturn:
-#if MWCCPSP && !MWCCPS2 // b210 has its own GotoExpr case first (above)
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD_LATE // b210 has its own GotoExpr case first (above)
                 case IROLinearGotoExpr: // 3.0.1 (0x5526C0): the target expression
 #endif
                     if (scan->u.monadic == linear) {
@@ -2144,7 +2091,7 @@ inline IROLinear* LocateFatherHelper(IROLinear* linear, Boolean wrapAround, IROL
                     break;
                 case IROLinearNop:
                 case IROLinearOperand:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 case IROLinearScope:
 #endif
                 case IROLinearGoto:
@@ -2156,7 +2103,7 @@ inline IROLinear* LocateFatherHelper(IROLinear* linear, Boolean wrapAround, IROL
                 case IROLinearEndCatchDtor:
                 case IROLinearAsm:
                 case IROLinearEnd:
-#if MWCCPSP && !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD_LATE
                 case IROLinearScope:
 #endif
                     break;
@@ -2186,7 +2133,7 @@ inline IROLinear* LocateFatherHelper(IROLinear* linear, Boolean wrapAround, IROL
 #if MWCCPSP
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -32 // b145 asserts
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-47)
 #endif
@@ -2194,7 +2141,7 @@ inline IROLinear* LocateFatherHelper(IROLinear* linear, Boolean wrapAround, IROL
 IROLinear* IRO_LocateFather(IROLinear* linear) {
     return LocateFatherHelper(linear, FALSE, NULL);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -2206,7 +2153,7 @@ IROLinear* IRO_LocateFather(IROLinear* linear) {
 #if MWCCPSP
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -32 // b145 asserts
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-47)
 #endif
@@ -2225,7 +2172,7 @@ IROLinear* IRO_LocateFather_Cut_And_Paste(IROLinear* nd, IROLinear* replacement)
     }
     return father;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -2256,34 +2203,69 @@ IROLinear* IRO_LocateFather_Cut_And_Paste_Without_Nopping(IROLinear* nd, IROLine
 #define CError_B145_SHIFT 0
 #endif
 
+#if MWCCPSP
 void IRO_ReplaceReference(IROLinear* nd, Object* obj, IROLinear* after) {
     IROLinear** ptr;
-    IROList list;
+    IROLinear* first;
+    IROLinear* last;
 
     if (LocateFatherHelper(nd, TRUE, &ptr)) {
-        CError_ASSERT(1614, ptr && *ptr);
-        IRO_InitList(&list);
-        *ptr = IRO_TempReference(obj, &list);
-        IRO_PasteAfter(list.head, list.tail, after);
+        CError_ASSERT(3355, ptr && *ptr);
+        *ptr = func_00552790(obj);
+        (*ptr)->rtype = nd->rtype;
+        first = (*ptr)->u.monadic;
+        for (last = first; last->next; last = last->next) {}
+        IRO_PasteAfter(first, last, after);
+        last->flags |= IROLF_Reffed;
         if (nd->flags & IROLF_LoopInvariant) {
-            list.tail->flags |= IROLF_LoopInvariant;
+            last->flags |= IROLF_LoopInvariant;
         }
     } else {
         IRO_Dump("Oh, oh, did not find reference to replace\n");
     }
 }
+#else
+        void IRO_ReplaceReference(IROLinear * nd, Object * obj, IROLinear * after) {
+            IROLinear** ptr;
+            IROList list;
 
+            if (LocateFatherHelper(nd, TRUE, &ptr)) {
+                CError_ASSERT(1614, ptr && *ptr);
+                IRO_InitList(&list);
+                *ptr = IRO_TempReference(obj, &list);
+                IRO_PasteAfter(list.head, list.tail, after);
+                if (nd->flags & IROLF_LoopInvariant) {
+                    list.tail->flags |= IROLF_LoopInvariant;
+                }
+            } else {
+                IRO_Dump("Oh, oh, did not find reference to replace\n");
+            }
+        }
+#endif
+
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -32 // b151 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -32 // b95 asserts
 void IRO_ReplaceReferenceWithNode(IROLinear* nd, IROLinear* replacement) {
     IROLinear** ptr;
 
     if (LocateFatherHelper(nd, TRUE, &ptr)) {
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 1746
         CError_ASSERT(1673, ptr && *ptr);
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
         *ptr = replacement;
         replacement->flags |= IROLF_Reffed;
     } else {
         IRO_Dump("Oh, oh, did not find reference to replace\n");
     }
 }
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 VarRecord* IRO_GetTemp(IROExpr* expr) {
     expr->temp = create_temp_object(expr->linear->rtype);
@@ -2496,6 +2478,14 @@ IROLinear* IRO_HasSideEffect(IROLinear* linear) {
             } else {
                 return IRO_HasSideEffect(linear->u.args3.c);
             }
+#if MWCCPSP
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (0x51BD1E)
+            return linear->u.info.operand ? IRO_HasSideEffect(linear->u.info.operand) : NULL;
+#endif
+        case IROLinearScope:
+            return linear;
+#endif
         case IROLinearFunccall:
             return linear;
         default:
@@ -2562,6 +2552,11 @@ IROLinear* IRO_CheckSideEffect(IROLinear* linear) {
             result = effect1 ? effect1 : effect2 ? effect2 : effect3;
             break;
 #if MWCCPSP
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (0x51BEB1)
+            linear->flags &= ~IROLF_Reffed;
+            return linear;
+#endif
         case IROLinearScope: // 3.0.1 (0x551C20): kept like a call
 #endif
         case IROLinearFunccall:
@@ -2769,7 +2764,7 @@ void func_0054FC80(ExceptionAction* action, void (*func)(Object*, void*), void* 
 #if MWCCPSP
 // 3.0.1 (0x551650): asm statements may throw too, as the back end says;
 // 0x551630 asks only about calls.
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 Boolean IRO_FunctionCallMightThrowException(IROLinear* linear) {
     Object* obj;
 
@@ -2804,7 +2799,7 @@ Boolean IRO_FunctionCallMightThrowException(IROLinear* linear) {
                 ENODE_IS(linear->u.funccall.callee->u.node, EOBJREF)) {
                 obj = linear->u.funccall.callee->u.node->data.objref;
             }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (obj &&
                 !CExcept_CanThrowException(
 #else
@@ -2861,7 +2856,7 @@ Boolean IRO_IsThrowingCall(IROLinear* linear) {
 IROLinear* IRO_NewIntConst(CInt64 val, Type* type) {
     ENode* node;
     IROLinear* linear;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     CInt64 v;
 
     linear = IRO_NewLinear(IROLinearOperand);
@@ -2901,7 +2896,7 @@ IROLinear* IRO_NewIntConst(CInt64 val, Type* type) {
             node->rtype = type;
 
             linear = IRO_NewLinear(IROLinearOperand);
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4B8B30) numbers no new constant (index 0)
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4B8B30) numbers no new constant (index 0)
             linear->index = ++IRO_NumLinear;
 #endif
             linear->rtype = type;
@@ -2937,7 +2932,7 @@ ENode* IRO_NewENode(ENodeType nodetype) {
 // copied with only the 0x200003 qualifier bits kept, recursively; other
 // types are returned as they are.
 Type* IRO_UnqualifiedType(Type* type) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 has no such function (no 0x200003 qualifier mask anywhere): where
     // 3.0.1 strips the qualifiers into a fresh pointer type, b52 keeps the type
     return type;
@@ -3001,6 +2996,9 @@ Statement* IRO_NewStatement(int type, ENode* expr) {
 void IRO_CopySourceInfo(Statement* dst, Statement* src) {
     dst->dobjstack = src->dobjstack;
     dst->sourcefilepath = src->sourcefilepath;
+#if MWCC_ARM
+    dst->sourceline = src->sourceline; // b137 copies the 0xC-byte position
+#endif
     dst->sourceoffset = src->sourceoffset;
     dst->value = src->value;
     dst->flags = src->flags;
@@ -3059,7 +3057,7 @@ void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last) {
     IRO_NumAddressedLabels = 0;
     IRO_AddressedLabels = NULL;
     for (linear = first; linear; linear = linear->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (linear->type == IROLinearOperand &&
             linear->u.node &&
             linear->u.node->type == ELABEL &&
@@ -3070,7 +3068,7 @@ void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last) {
 #endif
             linear->u.node->data.label) {
             NewAddressedLabel(linear->u.node->data.label);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         } else if (linear->type == IROLinearOperand &&
                    linear->u.node &&
                    linear->u.node->type == EOBJREF &&
@@ -3081,11 +3079,11 @@ void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last) {
 #endif
                    (obj = linear->u.node->data.objref)->datatype == DLABEL) {
             for (label = Labels; label; label = label->next) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (obj->u.label.function == FunctionName &&
                     label->name == obj->name) { // b210 compares the name
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (*(Object**)&obj->u == FunctionName &&
                         label->uniquename ==
                             obj->name) { // 3.0.1 u.label.function (b52: unverified)
@@ -3097,7 +3095,7 @@ void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last) {
                 }
             }
             CError_ASSERT(5493, label);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         } else if (linear->type == IROLinearGotoExpr &&
                    linear->u.monadic &&
                    linear->u.monadic->type == IROLinearOp1Arg &&
@@ -3110,7 +3108,7 @@ void IRO_CollectAddressedLabels(IROLinear* first, IROLinear* last) {
 #endif
                    linear->u.monadic->u.monadic->type != IROLinearOperand) {
             for (label = Labels; label; label = label->next) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (label->stmt && label->name->name[0] != '@') {
 #else
                     if (label->stmt && label->uniquename->name[0] != '@') {
@@ -3137,7 +3135,7 @@ typedef struct PointsToEntry301 {
     IROLinear* x4;
     struct PointsToEntry301* next;
 } PointsToEntry301;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void PointerAnalysis_LookupLinearNodePointerExpr(
     Object* proc, IROLinear* indirect, IROListNode** list
 );
@@ -3169,7 +3167,7 @@ IROAddressedLabel* IRO_GetGotoTargets(IROLinear* linear, UInt16* count) {
             fallback = TRUE;
         } else {
             list = NULL;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             PointerAnalysis_LookupLinearNodePointerExpr(
                 FunctionName, linear->u.monadic, (IROListNode**)&list
             );
@@ -3182,7 +3180,7 @@ IROAddressedLabel* IRO_GetGotoTargets(IROLinear* linear, UInt16* count) {
                 fallback = TRUE;
             } else {
                 for (p = list; p; p = p->next) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (!p->x0 ||
                         p->x0 != p->x4 ||
                         p->x0->type != IROLinearOperand ||
@@ -3249,7 +3247,7 @@ Boolean IRO_IsFunctionObject(Object* obj) {
 // 3.0.1 replaces the IROAddrRecord walk of MarkSubs1/MarkAssigned with a
 // count: the object references among the addends of an EADD tree (the last
 // one found is returned) and the other non-constant addends. Name not known.
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static void DecomposeAddressExpression(
     IROLinear* linear, IROLinear** objref, int* numObjRefs, int* numOther
 ) {
@@ -3582,9 +3580,6 @@ static IROLinear* FrontendTransformSelfAssignmentToAssignment(IROLinear* expr) {
 #define CError_B145_SHIFT 0
 
 extern Type* func_0055A620(Type* type); // integral promotion (b210 0x56CCB0, IroLogicalSelection.c)
-extern Type* ps2_ptrinctype_56CCE0(
-    Type* type
-); // b210 0x56CCE0: the type of a pointer increment (unsigned int)
 
 static inline Boolean IsIntType301(Type* type) {
     return type->type == TYPEINT && TYPE_INTEGRAL(type)->integral < 17;
@@ -3647,7 +3642,7 @@ static Boolean TransformMonadicSelfAssignmentToDiadicSelfAssignment(IROLinear* n
                 if (CInt64_IsZero(&val)) {
                     return FALSE;
                 }
-                incExpr = IRO_NewIntConst(val, ps2_ptrinctype_56CCE0(nd->rtype));
+                incExpr = IRO_NewIntConst(val, func_0055A650(nd->rtype));
             } else if (typetype == TYPEFLOAT) {
                 Float fval;
                 fval = CMach_CalcFloatConvertFromInt(type, cint64_one);
@@ -3683,7 +3678,7 @@ static Boolean TransformMonadicSelfAssignmentToDiadicSelfAssignment(IROLinear* n
     return FALSE;
 }
 
-extern IROLinear* func_0055A470(
+extern IROLinear* IRO_MakeTypeConversion(
     IROLinear* expr, Type* type, IROList* list
 ); // b210 0x56CB00: a cast of expr to type
 
@@ -3740,7 +3735,8 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
             dupLeft = IRO_DuplicateExpr(left, &list1);
 
             if (!SameType(left->rtype, dupRight->rtype)) {
-                dupLeft = func_0055A470(dupLeft, IRO_UnqualifiedType(dupRight->rtype), &list1);
+                dupLeft =
+                    IRO_MakeTypeConversion(dupLeft, IRO_UnqualifiedType(dupRight->rtype), &list1);
                 dupLeft->flags |= IROLF_Reffed;
             }
 
@@ -3754,7 +3750,7 @@ Boolean IRO_TransformSelfAssignmentToAssignment(IROLinear* nd) {
             IRO_AddToList(nonAss, &list1);
 
             if (!SameType(left->rtype, dupRight->rtype)) {
-                nonAss = func_0055A470(nonAss, IRO_UnqualifiedType(left->rtype), &list1);
+                nonAss = IRO_MakeTypeConversion(nonAss, IRO_UnqualifiedType(left->rtype), &list1);
                 nonAss->flags |= IROLF_Reffed;
             }
 
@@ -3804,7 +3800,7 @@ Object* func_00554070(IROLinear* nd) {
 // bits *offset.. of var, *count of them (*count comes in as the access
 // width); FALSE (with all of var) when the constant part is not known to be
 // a small non-negative offset
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static inline Boolean AddressBits301(
     IROLinear** paddr, VarRecord* var, SInt32* offset, SInt32* count
 ) {
@@ -3838,7 +3834,7 @@ static inline Boolean AddressBits301(
             for (elm = rec.ints; elm; elm = elm->next) {
                 value = CInt64_Add(value, elm->element->u.node->data.intval);
             }
-#if MWCCPS2 // b210 inlines the helpers (CW's inline depth stops here)
+#if MWCC_PS2_SHARED // b210 inlines the helpers (CW's inline depth stops here)
             if (value.hi & 0x80000000) {
 #else
                 if (CInt64_IsNegative(&value)) {
@@ -3851,7 +3847,7 @@ static inline Boolean AddressBits301(
                 CInt64 max;
                 CInt64_SetLong(&max, 0x7FFFFFFF);
                 if (CInt64_LessEqual(value, max)) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                     byteOffset = value.lo;
 #else
                         byteOffset = CInt64_GetULong(&value);
@@ -3884,7 +3880,7 @@ Boolean func_00558360(IROLinear* addr, VarRecord* var, SInt32* offset, SInt32* c
 
     // 3.0.1 looks the address's variable up and drops it (a pure lookup, and
     // the address need not be an object reference)
-#if MWCCPS2 // b210 looks it up whatever the address is (a read only)
+#if MWCC_PS2_SHARED // b210 looks it up whatever the address is (a read only)
     IRO_FindVar(addr->u.node->data.objref, FALSE, TRUE);
 #else
         if (addr->type == IROLinearOperand) {
@@ -3904,7 +3900,7 @@ Boolean func_005582F0(IROLinear* nd, VarRecord* var, SInt32* offset, SInt32* cou
     do {
         ind = IRO_LocateFather(ind);
     } while (ind && !(ind->type == IROLinearOp1Arg && ind->nodetype == EINDIRECT));
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (ind != NULL) {
         *count = ind->rtype->size * 8;
         ind = ind->u.monadic;
@@ -3927,7 +3923,7 @@ Boolean func_005582F0(IROLinear* nd, VarRecord* var, SInt32* offset, SInt32* cou
 
 // 0x558570: as 0x558360, for an address that comes down to an object
 // reference; *exact says whether the bits are known
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 Boolean func_00558570(
     IROLinear* addr, VarRecord* var, SInt32* offset, SInt32* count, Boolean* exact
 ) {
@@ -3936,7 +3932,7 @@ Boolean func_00558570(
         IROLinear* addr, VarRecord* var, SInt32* offset, SInt32* count, Boolean* exact
     ) {
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // b210 stores the bits only when the address is an object reference
     SInt32 bitsOffset;
     SInt32 bitsCount = *count;
@@ -3963,7 +3959,7 @@ Boolean func_00558570(
 }
 
 // 0x558520: the bits an assignment nd stores
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 Boolean func_00558520(
     IROLinear* nd, VarRecord* var, SInt32* offset, SInt32* count, Boolean* exact
 ) {
@@ -3975,7 +3971,7 @@ Boolean func_00558520(
     IROLinear* addr;
 
     *count = nd->rtype->size * 8;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     addr = nd->u.diadic.left;
     nd = addr;
     if (addr->type == IROLinearOp1Arg && addr->nodetype == EINDIRECT) {
@@ -3994,7 +3990,7 @@ Boolean func_00558520(
 extern IROLinear* IRO_FindAssignedObjRef(IROLinear* linear, Boolean* isBitfield); // IroVars.c
 extern VarRecord* IRO_FindAssigned301(IROLinear* linear, Boolean* isBitfield);
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // mwccps2 does not inline it into func_00558750 (defined first)
 VarRecord* func_00558770(IROLinear* addr, Boolean* isBitfield);
 #pragma auto_inline off
@@ -4078,7 +4074,8 @@ static void WalkTreeArg301(IROLinear* linear, IROWalkTreeArgFunc func, void* arg
 }
 
 // 0x553000: IRO_WalkInts with an argument
-#if MWCCPS2
+// (not natively: IRO_WalkTree_ps2's walker, func_005531A0, has no source yet)
+#if MWCCPS2 || (MWCC_PS2_SHARED && !MWCCPSP_NATIVE)
 // b210 walks each tree with IRO_WalkTree_ps2 (it has no separate argument walk)
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -32 // b145 asserts
@@ -4099,6 +4096,9 @@ void func_00553000(IROLinear* first, IROLinear* last, IROWalkTreeArgFunc func, v
             case IROLinearOp1Arg:
             case IROLinearOp2Arg:
             case IROLinearOp3Arg:
+#if MWCC_ARM
+            case IROLinearInfo:
+#endif
             case IROLinearScope:
             case IROLinearFunccall:
                 IRO_WalkTree_ps2(scan, func, arg);
@@ -4145,6 +4145,9 @@ void func_00553000(IROLinear* first, IROLinear* last, IROWalkTreeArgFunc func, v
                 case IROLinearOp1Arg:
                 case IROLinearOp2Arg:
                 case IROLinearOp3Arg:
+#if MWCC_ARM
+                case IROLinearInfo:
+#endif
                 case IROLinearScope:
                 case IROLinearFunccall:
                     WalkTreeArg301(scan, func, arg);
@@ -4196,7 +4199,7 @@ typedef struct StmtSearch301 {
     Boolean found;
 } StmtSearch301;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210's side-effect search has no target: found at +0x28
 typedef struct SideEffectSearch301 {
     jmp_buf buf;
@@ -4215,6 +4218,9 @@ static void SideEffectAction301(IROLinear* linear, Boolean isFirst, void* arg) {
             case IROLinearOp1Arg:
             case IROLinearOp2Arg:
             case IROLinearOp3Arg:
+#if MWCC_ARM
+            case IROLinearInfo:
+#endif
             case IROLinearScope:
             case IROLinearFunccall:
             case IROLinearAsm:
@@ -4261,7 +4267,7 @@ Boolean func_00551B90(IROLinear* stmt, IROLinear* use) {
     return search.found;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void func_0056AB70(
     IROLinear* linear, Boolean alloc, Boolean stop, Boolean recurse
 ); // IroCSE.c
@@ -4272,7 +4278,7 @@ extern void func_0056AB70(
 #endif
 
 // a side effect in nd, or a read of a variable in kills
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static inline void SideEffectOrUse301(
     IROLinear* nd, BitVector* kills, BitVector* uses, Boolean* result
 ) {
@@ -4295,7 +4301,7 @@ static inline void SideEffectOrUse301(
 
 // 0x5518A0: a part of nd evaluated in no fixed order with excluded has a
 // side effect or reads a variable in kills
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 void func_005518A0(
     IROLinear* nd, IROLinear* excluded, BitVector* kills, BitVector* uses, Boolean* result
 ) {

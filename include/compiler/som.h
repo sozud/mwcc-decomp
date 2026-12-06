@@ -4,7 +4,7 @@
 
 #include "compiler/common.h"
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -41,7 +41,7 @@ struct SOMInfo {
     UInt32 majorversion;
     UInt32 minorversion;
     UInt8 oidl_callstyle;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 };
 
 #pragma pack(pop)

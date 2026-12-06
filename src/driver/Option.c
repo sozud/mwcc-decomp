@@ -16,6 +16,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 #define MAXSTACK 8
 
@@ -373,7 +376,7 @@ static void Option_SpellList(char* buffer, OptionList* conflicts, int flags) {
 }
 
 int Option_ForTool(Option* opt, int which) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x421AEA, b210): the mask tested against zero (the PS2 b198
     // decompilation's)
     return which == 0 || (opt->avail & which) != 0;
@@ -749,6 +752,10 @@ static Option* Option_Lookup(OptionList* search, int mask, int* flags) {
     return stickyopt;
 }
 
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 5
+#endif
 static int Options_DoParse(OptionList* search, int flags) {
     char* optname;
     Option* opt;

@@ -353,8 +353,8 @@ static int CanRemoveRedundantLoop(IROLoop* loop) {
 }
 
 static int CanRemoveRedundantLoop1(IROLoop* loop) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     Type* b69_dead;
 #endif
 #endif
@@ -403,8 +403,8 @@ static int CanRemoveRedundantLoop1(IROLoop* loop) {
 
         if (loop->induction->nd->type == IROLinearOp1Arg &&
             loop->induction->nd->nodetype == EPREDEC) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
             b69_dead = loop->induction->nd->rtype;
 #endif
 #endif

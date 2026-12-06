@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Emit the tree-matcher tables of an mwccarm b137 ExpandIR pass into its source file.
+
+    gen_expandir_tables.py PASS
+
+ExpandIR1.c, ExpandIR2.c and ExpandIR3.c each match expression trees with BURS code generated from
+rules: a labeler gives each ENode a state from its kind (the operator map, one byte per ENode kind)
+and the states of its operands (per operator: one map per operand, from state to row, and a
+transition table indexed by the rows), and a reducer looks up the rule of each state and goal.
+This reads those tables from orig/ARM_3_0_b137/mwccarm.exe: the labeler's jump table gives the
+operators, the code of each case the addresses of its maps and transition table (in address
+order: operand 0, 1, 2, then the transitions), and each table ends where the next one begins. A
+transition table has a dimension per operand (trans[row0][row1]...) and the rule table one for the
+state and one for the goal (rules[state][goal]), as the labeler and reducer index them. The tables
+are written between the "// expandir-tables" markers of src/arm/backend/<PASS>.c.
+"""
+
+import os
+import re
+import struct
+import sys
+
+import capstone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
+sys.path.insert(0, os.path.join(REPO, "tools", "mwccpsp"))
+from pe import PE  # noqa: E402
+
+EXE = os.path.join(REPO, "orig", "ARM_3_0_b137", "mwccarm.exe")
+
+# per pass: the jump table of the labeler (indexed by operator, 0..count-1) or its cases, the
+# operator map, the rule table (goals bytes per state) and the number of goals
+PASSES = {
+    "ExpandIR1": dict(labeler=0x582370, jumptable=0x5AC4C6, ops=0x75, opmap=0x5F1866, rules=0x5F1B8C, goals=7),
+    # the labeler of ExpandIR2 compares instead of jumping through a table: its cases are listed
+    "ExpandIR2": dict(
+        cases={
+            0x05: 0x582EF6,
+            0x19: 0x582F18,
+            0x1C: 0x582F50,
+            0x1D: 0x582F72,
+            0x29: 0x582FD8,
+            0x36: 0x582E98,
+            0x37: 0x582FB6,
+            0x38: 0x582F94,
+            0x41: 0x582EA5,
+            0x72: 0x582EB2,
+            0x73: 0x582ED4,
+        },
+        opmap=0x5F1C68,
+        rules=0x5F1D84,
+        goals=4,
+    ),
+    "ExpandIR3": dict(labeler=0x585540, jumptable=0x5ACC0A, ops=0x74, opmap=0x5F205A, rules=0x5F23E7, goals=7),
+}
+MARK = "// expandir-tables"
+
+
+def main():
+    name = sys.argv[1]
+    cfg = PASSES[name]
+    pe = PE(EXE)
+    data = bytes(pe.data)
+
+    def off(va):
+        return pe.off(va - 0x400000)
+
+    md = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
+    cases = {}
+    if "cases" in cfg:
+        for op, addr in cfg["cases"].items():
+            cases[addr] = [op]
+        default = None
+    else:
+        for op in range(cfg["ops"]):
+            cases.setdefault(struct.unpack_from("<I", data, off(cfg["jumptable"]) + 4 * op)[0], []).append(op)
+        # the default case is the one most operators share
+        default = max(cases, key=lambda a: len(cases[a]))
+    tables = {}  # address -> (operator, role)
+    for addr, ops in cases.items():
+        if addr == default:
+            continue
+        refs = []
+        for ins in md.disasm(data[off(addr) : off(addr) + 0x80], addr):
+            for m in re.finditer(r"0x(5f[0-9a-f]{4})", ins.op_str):
+                refs.append(int(m.group(1), 16))
+            if ins.mnemonic == "ret":
+                break
+        refs = sorted(set(refs))
+        for i, a in enumerate(refs):
+            role = "trans" if i == len(refs) - 1 else f"kid{i}"
+            tables[a] = (ops[0], role)
+    # the number of states: the largest state any transition table gives, plus one
+    addrs = sorted(tables) + [cfg["rules"]]
+    nstates = 0
+    for a, b in zip(addrs, addrs[1:]):
+        if tables[a][1] == "trans":
+            nstates = max(nstates, max(data[off(a) : off(b)]) + 1)
+    end = cfg["rules"] + nstates * cfg["goals"]
+
+    def arr(cname, a, b, inner=()):
+        vals = data[off(a) : off(b)]
+        dims = ""
+        if inner:
+            n = len(vals)
+            for d in inner:
+                n //= d
+            dims = f"[{n}]" + "".join(f"[{d}]" for d in inner)
+        else:
+            dims = f"[{len(vals)}]"
+        rows = [", ".join(str(v) for v in vals[i : i + 20]) for i in range(0, len(vals), 20)]
+        return [f"static UInt8 {cname}{dims} = {{ // 0x{a:X}"] + [f"    {r}," for r in rows] + ["};"]
+
+    # a transition table is indexed by the rows of its operands' maps, the first operand's
+    # outermost (trans[kid0][kid1]...), and the rule table by state and goal (rules[state][goal])
+    ends = dict(zip(addrs, addrs[1:]))
+    rowcount = {}
+    for a in tables:
+        op, role = tables[a]
+        if role != "trans":
+            rowcount[(op, role)] = max(data[off(a) : off(ends[a])]) + 1
+
+    out = [
+        MARK,
+        f"// generated by tools/mwccarm/b137/gen_expandir_tables.py from b137's {name} tables",
+        "// clang-format off",
+    ]
+    out += arr("opmap", cfg["opmap"], addrs[0])
+    for a, b in zip(addrs, addrs[1:]):
+        op, role = tables[a]
+        inner = ()
+        if role == "trans":
+            kids = [rowcount[(op, f"kid{i}")] for i in range(3) if (op, f"kid{i}") in rowcount]
+            inner = tuple(kids[1:])
+            n = 1
+            for k in kids:
+                n *= k
+            if n != b - a:
+                sys.exit(f"op{op:02X}_trans: {b - a} entries, not {n}")
+        out += arr(f"op{op:02X}_{role}", a, b, inner)
+    out += arr("rules", cfg["rules"], end, (cfg["goals"],))
+    out += ["// clang-format on", MARK]
+
+    path = os.path.join(REPO, "src", "arm", "backend", name + ".c")
+    src = open(path).read()
+    parts = src.split(MARK + "\n")
+    if len(parts) != 3:
+        sys.exit(f"{path}: needs two '{MARK}' lines")
+    open(path, "w").write(parts[0] + "\n".join(out) + "\n" + parts[2])
+    print(f"{path}: {len(tables)} tables, {nstates} states")
+
+
+if __name__ == "__main__":
+    main()

@@ -29,7 +29,7 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/CInt64.h"
 #include "psp/BE.h"
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 #include <string.h>
 #include "compiler/objects.h"
 #include "compiler/types.h"
@@ -83,14 +83,22 @@ typedef struct StackedValue {
 
 // this tree's opcode numbering (b210's, BE.h)
 #define CSE_OPCODE_MAX BE_NUM_OPDEFS
-#define IS_VU0OP(op) ((op) > 0x21E && (op) <= 0x2E7)
+#define IS_VU0OP(op) ((op) > OPC(0x21E) && (op) <= OPC(0x2E7))
 
 int removedcommonsubexpressions;
 int nextvaluenumber;
 // Pro 6 lays .bss out last-declared first: b69 has valueceiling at 0x563600
 static AvailableValue* opvalue[CSE_OPCODE_MAX];
+#if OLD_IS(OLD_233)
+// 2.3.3: regvalue at opvalue + 0x1180 is nine pointers, stackedvalues +0x24, valueceiling +0x2C
+static RegValue* regvalue[9];
+static StackedValue* stackedvalues;
+//! @matching_workaround 2.3.3 has a word between stackedvalues and valueceiling (unidentified)
+static int b233_unk_after_stackedvalues;
+#else
 static RegValue* regvalue[7];
 static StackedValue* stackedvalues;
+#endif
 static int valueceiling;
 
 extern int coloring;
@@ -110,7 +118,7 @@ extern SInt32 func_0048FFA0(MPCode* store, MPCode* load);
 
 static MPCode* mips_makecopyinstruction(CSEOperand* src, CSEOperand* dst, char wide) {
     if (src->kind == 0) {
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
         (void)wide; // 011126 (0x49AF50): no 128-bit copy
         if (0) {
 #else
@@ -135,7 +143,7 @@ static MPCode* mips_makecopyinstruction(CSEOperand* src, CSEOperand* dst, char w
 }
 
 static char mips_is128bitop(MPCode* pcode) {
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     // 011126 has no mips_is128bitop (b69 0x49AC60): its callers take a plain copy
     return 0;
 #endif
@@ -150,7 +158,7 @@ static char mips_is128bitop(MPCode* pcode) {
 static int mips_can_reuse_stored_value(MPCode* store, MPCode* load) {
     SInt32 size;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x495E30): the size of the store's object's type
     {
         Object* obj = (store->argcount > 1 && ARGS(store)[1].kind == 4)
@@ -189,7 +197,7 @@ static int mips_can_reuse_stored_value(MPCode* store, MPCode* load) {
 #define RESULT_OP(pc) (&ARGS(pc)[((pc)->flags & 0x80000000) ? 1 : 0])
 #define REGVALUE(op) (&regvalue[(op)->rclass][OP_REG(op)])
 
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
 // 2.3.3's CSE has no alias analysis: memory values are kept per object (the
 // instruction's object, MPCode +0x10 in 2.3.3), in a tree of entries made at
 // the start (0x4A4930: one for every object a non-pointer access names, and
@@ -349,7 +357,7 @@ static void initializecsedatastructures(void) {
             rv->available = NULL;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     {
         // 0x4A4AAF
         Alias* a;
@@ -519,7 +527,7 @@ static int matchvalues(AvailableValue* av, MPCode* match) {
     int base = (match->flags & 0x80000000) ? 1 : 0;
     int i;
 
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     // 2.3.3 (0x4A4FA8): the instruction's object, not an alias
     if (((match->flags & 0x60006) ? b233_obj(match) : NULL) !=
             ((avpc->flags & 0x60006) ? b233_obj(avpc) : NULL) ||
@@ -531,7 +539,7 @@ static int matchvalues(AvailableValue* av, MPCode* match) {
         return FALSE;
     }
 #endif
-#if MWCC_CORE == MWCC_CORE_B233 && MWCCPS2_B233_OPS301
+#if OLD_IS(OLD_233) && MWCCPS2_B233_OPS301
     // 2.3.3 keeps a relocation's object in the instruction's +0x10 (0x487AC4:
     // addiu r, $gp, sym), the word compared above; ours has it apart
     if (match->relobj != avpc->relobj) {
@@ -599,7 +607,7 @@ static int matchvalues(AvailableValue* av, MPCode* match) {
             }
         }
     }
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     // 0x4A5150: a load's value is the memory entry's (the pointer entry for
     // a pointer load)
     if ((match->flags & 0x20002) && b233_loadmem(match)->valuenumber != av->aliasnumber) {
@@ -672,7 +680,7 @@ static void addavailablevalue(MPCode* pcode) {
             av->opnumbers[i] = REGVALUE(op)->number;
         }
     }
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     // 0x4A536A: loads only
     av->aliasnumber = 0;
     if (pcode->flags & 2) {
@@ -723,7 +731,7 @@ static int isCSEload(MPCode* pcode) {
 }
 
 // 0x4A7750
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static Boolean cse_doit = TRUE;
 #define CSE_DOIT cse_doit&&
 #define CSE_NOTLOAD 0x200080
@@ -773,7 +781,7 @@ static void simpleload(MPCode* pcode) {
         }
         deletepcode(pcode);
         removedcommonsubexpressions = TRUE;
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
         // 2.3.3 (0x4A5400 -> 0x4A5770): a load from an aggregate (struct,
         // class, array, 12-byte member pointer) takes no stored value;
         // otherwise the object's entry (0x4A55C0)
@@ -797,7 +805,7 @@ static void simpleload(MPCode* pcode) {
 
 // 0x4A7940
 static void simplestore(MPCode* pcode) {
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     // 0x4A5730 (0x4A5820 for an aggregate: no stored value kept): a store to
     // an object that may be aliased ends what pointer loads hold
     Object* obj = b233_obj(pcode);
@@ -834,7 +842,7 @@ static void pointerload(MPCode* pcode) {
 
 // 0x4A7A20
 static void pointerstore(MPCode* pcode) {
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     // 0x4A5910
     b233_killmemory(TRUE);
     killregisters(pcode);
@@ -865,7 +873,7 @@ static void arithmeticop(MPCode* pcode) {
 // 0x4A7AF0
 static void functioncall(MPCode* pcode) {
     killregisters(pcode);
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     // 0x4A59C0: only memory that may be aliased; after coloring every
     // available value and stored value goes
     b233_killmemory(TRUE);
@@ -910,7 +918,7 @@ static void operatefrommemory(MPCode* pcode) {
 
 // 0x4A7BF0
 static void operatetomemory(MPCode* pcode) {
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     // 0x4A5AE0
     if (pcode->flags & 0x20) {
         b233_killmemory(TRUE);
@@ -951,13 +959,13 @@ static void removecsesfrombasicblock(MPCodeBlock* block) {
     MPCode* pcode;
     MPCode* next;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x4BDAB0): an asm/noreorder (0x180) block only records values
     cse_doit = !(block->flags2E & 0x180) && block->pcodecount;
 #endif
     for (pcode = block->first; pcode; pcode = next) {
         next = pcode->next;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (cse_doit)
 #endif
             propagatecopiesto(pcode);
@@ -1074,7 +1082,7 @@ void BE_RemoveCommonSubexpressions(void) {
 
     removedcommonsubexpressions = FALSE;
     gather_alias_info();
-#if MWCC_CORE == MWCC_CORE_B233 && LOCALCSE_OURS
+#if OLD_IS(OLD_233) && LOCALCSE_OURS
     allocatecsedatastructures();
     b233_gathermemory();
 #else

@@ -12,6 +12,9 @@
 #include "compiler/CMachine.h"
 #include "compiler/CMangler.h"
 #include "compiler/CodeGen.h"
+#if MWCC_ARM
+#include "arm/CMiddleLayer.h"
+#endif
 #include "compiler/CompilerTools.h"
 #include "compiler/COptimizer.h"
 #include "compiler/CParser.h"
@@ -62,7 +65,7 @@ typedef struct LabelTrans {
     struct LabelTrans* next;
     CLabel** labelptr;
     short id;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     short pad; // b210 allocates 0xC bytes
 #endif
 } LabelTrans;
@@ -115,7 +118,7 @@ static CI_Var* loc_vars;
 static SInt32 loc_count;
 static CI_LocalObj* local_objs;
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52's .bss has no local_dobjects (its CInline_GetLocalObj is newer source);
 // a global keeps the rest of the unit's statics at b52's offsets
 Object** local_dobjects;
@@ -136,7 +139,7 @@ static short cinline_stmtlevelexprs;
 static Boolean cinline_unconditionalpart;
 static Boolean cinline_serialize_stmt;
 static CI_Export* cinline_exportlist;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 CI_Action* cinline_actionlist; // a global in b52 (0x5B5360), not in the unit's .bss
 #else
 static CI_Action* cinline_actionlist;
@@ -153,13 +156,26 @@ static Boolean recursive_inline;
 static Object* expanding_function;
 static Boolean cinline_funccallfound;
 
+// clang-format off
+#if MWCC_ARM
+// b137: CInlineARM.c's argument substitution and tree folding call it
+ENode* CInline_FoldConst(ENode* expr);
+#else
 static ENode* CInline_FoldConst(ENode* expr);
+#endif
+// clang-format on
 static ENode* CInline_CopyNodes(ENode* node);
 static SInt32 CInline_EstimateSizeOfFunc(CI_FuncData* funcdata, SInt32 size, SInt32 level);
 static ENode* CInline_SerializeExpr(ENode* expr);
-static void CInline_AddFRefList_InlineFunc(CI_FuncData* data);
+static void CInline_AddFRefList_InlineFunc(const CI_FuncData* data);
 
+#if MWCC_ARM
+extern void CInline_InitSizers(void); // CInlineARM.c
+#endif
 void CInline_Init(void) {
+#if MWCC_ARM
+    CInline_InitSizers(); // b137 (0x49C760): its statement and expression tables
+#endif
     cinline_exportlist = NULL;
     cinline_actionlist = NULL;
     cinline_tactionlist = NULL;
@@ -180,7 +196,13 @@ static ENode* CInline_MakeNotNot(ENode* expr) {
     return expr;
 }
 
+// clang-format off
+#if MWCC_ARM
+ENode* CInline_FoldConst(ENode* expr) {
+#else
 static ENode* CInline_FoldConst(ENode* expr) {
+#endif
+    // clang-format on
     ENode* inner;
     ENode* left;
     ENodeList* list;
@@ -198,7 +220,7 @@ static ENode* CInline_FoldConst(ENode* expr) {
 #endif
         case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
 #endif
@@ -440,7 +462,7 @@ static ENode* CInline_FoldConst(ENode* expr) {
         case ECOMMA:
         case EROTL:
         case EROTR:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
         case EMAX:
 #endif
@@ -496,7 +518,7 @@ static ENode* CInline_FoldConst(ENode* expr) {
     }
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210's !!expr for a folded operand (3.0.1: a constant also gets the bool type)
 static inline ENode* CInline_MakeNotNot301(ENode* expr) {
     if (!ENODE_IS(expr, EINTCONST)) {
@@ -790,6 +812,10 @@ SInt32 CInline_GetLocalID(Object* object) {
     return 0;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 3769 // b137 asserts
+#endif
 inline CI_LocalObj* CInline_FindLocalObj(SInt32 uid) {
     SInt32 i;
 
@@ -802,7 +828,15 @@ inline CI_LocalObj* CInline_FindLocalObj(SInt32 uid) {
     CError_FATAL(447);
     return NULL;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 3769 // b137 asserts
+#endif
 inline CI_Var* CInline_FindVar(SInt32 uid) {
     SInt32 i;
 
@@ -815,6 +849,10 @@ inline CI_Var* CInline_FindVar(SInt32 uid) {
     CError_FATAL(464);
     return NULL;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 // 3.0.1: the flag is set when unpacking (find the function's own object),
 // clear when expanding inline (find the replacement)
@@ -886,11 +924,11 @@ SInt32 CInline_GetLocalID(Object* object) {
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (32)
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // 0x50E070: 3.0.1's node kinds; scope markers are trivial, an object access
 // counts through its object expression only for a non-static member, and
 // local/argument objects are not expected here
@@ -1011,7 +1049,14 @@ static Boolean CInline_IsTrivialExpression(ENode* expr) {
     }
 }
 #else
+// clang-format off
+#if MWCC_ARM
+// b137: CInlineARM.c's argument setup calls it
+Boolean CInline_IsTrivialExpression(ENode* expr) {
+#else
 static Boolean CInline_IsTrivialExpression(ENode* expr) {
+#endif
+    // clang-format on
     while (1) {
         switch (expr->type) {
             case EINTCONST:
@@ -1022,7 +1067,7 @@ static Boolean CInline_IsTrivialExpression(ENode* expr) {
 #if !MWCCPSP // not a 3.0.1 node kind
             case EOBJLIST:
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
                 return FALSE;
@@ -1106,7 +1151,7 @@ static Boolean CInline_IsTrivialExpression(ENode* expr) {
             case ELAND:
             case ELOR:
             case ECOMMA:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EMIN:
             case EMAX:
 #endif
@@ -1137,13 +1182,13 @@ static Boolean CInline_IsTrivialExpression(ENode* expr) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (33)
 #endif
@@ -1154,6 +1199,9 @@ Boolean CInline_ExpressionHasSideEffect(ENode* expr) {
     while (1) {
         switch (expr->type) {
             case EINTCONST:
+#if MWCC_ARM
+            case E80: // b137 (0x49CE68): a compound literal's image
+#endif
             case EFLOATCONST:
             case ESTRINGCONST:
             case EOBJREF:
@@ -1264,7 +1312,7 @@ Boolean CInline_ExpressionHasSideEffect(ENode* expr) {
             case ELOCOBJ:
             case ELABEL:
             case EOBJLIST:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
                 return FALSE;
@@ -1318,7 +1366,7 @@ Boolean CInline_ExpressionHasSideEffect(ENode* expr) {
             case ELAND:
             case ELOR:
             case ECOMMA:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EMIN:
             case EMAX:
 #endif
@@ -1365,7 +1413,7 @@ Boolean CInline_ExpressionHasSideEffect(ENode* expr) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1413,9 +1461,13 @@ static SInt32 CInline_TranslateID(SInt32 id) {
     return trans->to;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (33)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 3987 // b137 asserts
 #endif
 static short CInline_GetLabelStatementNumber(HashNameNode* name) {
     Statement* stmt;
@@ -1427,10 +1479,10 @@ static short CInline_GetLabelStatementNumber(HashNameNode* name) {
         }
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     CError_FATAL(775);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_FATAL(629);
 #else
     CError_FATAL(742);
@@ -1438,14 +1490,19 @@ static short CInline_GetLabelStatementNumber(HashNameNode* name) {
 #endif
     return 0;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 #if MWCCPSP
 
 #endif
-#if MWCCPS2
+// (not natively: these read b210's x86 layouts of the payloads)
+#if MWCCPS2 || (MWCC_PS2_SHARED && !MWCCPSP_NATIVE)
 // 3.0.1 payloads CInline_CheckUsage and CInline_CopyNodes walk; only the
 // fields they read (sizes from the copies: 0x10, 0x30, 8 bytes)
 #define TDE_OPERAND(expr, type, i) (((type*)&(expr)->data)[i])
@@ -1530,9 +1587,10 @@ static EMemberInfo* CInline_CopyEMemberInfo(EMemberInfo* mi) {
 }
 #endif
 
-#if MWCCPS2
+// (not natively: these read b210's x86 layouts of the payloads)
+#if MWCCPS2 || (MWCC_PS2_SHARED && !MWCCPSP_NATIVE)
 // b210 helpers outside CInline.c (CInit.c 0x513400, CExpr.c 0x5247D0)
-extern void ps2_InlineStringObject_513400(ENode* expr);
+extern void func_00504E90(ENode* expr);
 extern void* ps2_tdecopy_5247D0(void* list);
 extern NameSpaceObjectList* CScope_CopyNameSpaceObjectList(
     NameSpaceObjectList* list, Boolean global
@@ -1541,6 +1599,10 @@ extern NameSpaceObjectList* CScope_CopyNameSpaceObjectList(
 static CI_TemplInitTree* ps2_CopyTemplInitTree_50DC90(CI_TemplInitTree* tree);
 
 // 0x50DA90: copies an ECTORINIT list
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 4 // b137 asserts
+#endif
 static CI_CtorInit* ps2_CopyCtorInit_50DA90(CI_CtorInit* init) {
     CI_CtorInit* copy;
 
@@ -1564,6 +1626,10 @@ static CI_CtorInit* ps2_CopyCtorInit_50DA90(CI_CtorInit* init) {
     }
     return copy;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 // 0x50DC00: copies template-dependent subtypes 23/24's initializer
 static CI_TemplInit* ps2_CopyTemplInit_50DC00(CI_TemplInit* init) {
@@ -1596,7 +1662,8 @@ static CI_TemplInit* ps2_CopyTemplInit_50DC00(CI_TemplInit* init) {
 }
 
 // 0x50DC90: copies an initializer tree
-#if MWCCPS2 // b210/b198: the ?: allocations, the sub-list read again
+// b210/b198: the ?: allocations, the sub-list read again
+#if MWCCPS2 || (MWCC_PS2_SHARED && !MWCCPSP_NATIVE)
 static CI_TemplInitTree* ps2_CopyTemplInitTree_50DC90(CI_TemplInitTree* tree) {
     CI_TemplInitTree* first;
     CI_TemplInitTree* last;
@@ -1680,7 +1747,7 @@ static ENode* CInline_CopyNodes(ENode* node) {
                 if (copy->data.string.inlineid &&
                     enode_copymode == CopyModePack &&
                     cscope_currentfunc) {
-                    ps2_InlineStringObject_513400(copy);
+                    func_00504E90(copy);
                 }
                 break;
 
@@ -1702,7 +1769,7 @@ static ENode* CInline_CopyNodes(ENode* node) {
                         }
                         break;
                     case TDE_SIZEOF:
-                        if (TDE_OPERAND(copy, UInt8, 5)) {
+                        if (copy->data.templdep.u.typeop.isexpr) {
                             TDE_OPERAND(copy, ENode*, 0) =
                                 CInline_CopyNodes(TDE_OPERAND(copy, ENode*, 0));
                         }
@@ -2177,7 +2244,7 @@ static ENode* CInline_CopyNodes(ENode* node) {
 #endif
             case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
 #endif
@@ -2229,7 +2296,7 @@ static ENode* CInline_CopyNodes(ENode* node) {
             case EXORASS:
             case EORASS:
             case ECOMMA:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EMIN:
             case EMAX:
 #endif
@@ -2459,6 +2526,22 @@ static ENode* CInline_CopyNodes(ENode* node) {
                 copy->data.emember = CInline_CopyEMemberInfo(copy->data.emember);
                 break;
 #endif
+#if MWCC_ARM
+            case EINFO: // b137 (0x4A100B)
+                if (copy->data.info.expr) {
+                    copy->data.info.expr = CInline_CopyNodes(copy->data.info.expr);
+                }
+                break;
+#endif
+#if MWCC_ARM
+            case E80: // b137 (0x4A0BDF): a global copy owns its image
+                if (enode_globalcopy) {
+                    copy->data.e80.data = galloc(copy->data.e80.size);
+                    memcpy(copy->data.e80.data, node->data.e80.data, copy->data.e80.size);
+                    copy->data.e80.objects = CInit_CopyOLinkList(copy->data.e80.objects);
+                }
+                break;
+#endif
 
             default:
                 CError_FATAL(1015);
@@ -2469,7 +2552,8 @@ static ENode* CInline_CopyNodes(ENode* node) {
 }
 #endif
 
-#if MWCCPS2
+// (not natively: these read b210's x86 layouts of the payloads)
+#if MWCCPS2 || (MWCC_PS2_SHARED && !MWCCPSP_NATIVE)
 static void CInline_CheckUsage(ENode* expr, Boolean isModified);
 
 // 0x50D240
@@ -2487,7 +2571,8 @@ static void ps2_CheckUsageTree_50D240(CI_TemplInitTree* tree) {
 
 // 0x50CD70: 3.0.1 node kinds (object accesses, constructor initializers,
 // exception nodes and the template-dependent subtypes)
-#if MWCCPS2 // b210/b198: the tail steps clear isModified first; var and inner at function scope
+// b210/b198: the tail steps clear isModified first; var and inner at function scope
+#if MWCC_PS2_SHARED
 static void CInline_CheckUsage(ENode* expr, Boolean isModified) {
     ENodeList* list;
     ENode* inner;
@@ -2671,7 +2756,7 @@ static void CInline_CheckUsage(ENode* expr, Boolean isModified) {
                         break;
                     case TDE_SIZEOF:
                         // an expression operand (not a type) when the flag is set
-                        if (TDE_OPERAND(expr, UInt8, 5)) {
+                        if (expr->data.templdep.u.typeop.isexpr) {
                             CInline_CheckUsage(TDE_OPERAND(expr, ENode*, 0), FALSE);
                         }
                         break;
@@ -2948,7 +3033,7 @@ static void CInline_CheckUsage(ENode* expr, Boolean isModified) {
                         break;
                     case TDE_SIZEOF:
                         // an expression operand (not a type) when the flag is set
-                        if (TDE_OPERAND(expr, UInt8, 5)) {
+                        if (expr->data.templdep.u.typeop.isexpr) {
                             CInline_CheckUsage(TDE_OPERAND(expr, ENode*, 0), FALSE);
                         }
                         break;
@@ -3152,7 +3237,7 @@ static void CInline_CheckUsage(ENode* expr, Boolean isModified) {
             case ELAND:
             case ELOR:
             case ECOMMA:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EMIN:
             case EMAX:
 #endif
@@ -3168,6 +3253,9 @@ static void CInline_CheckUsage(ENode* expr, Boolean isModified) {
                 continue;
 
             case EINTCONST:
+#if MWCC_ARM
+            case E80: // b137 (0x4A00CD): a compound literal's image
+#endif
             case EFLOATCONST:
             case ESTRINGCONST:
 #if !MWCCPSP // 3.0.1: above
@@ -3179,7 +3267,7 @@ static void CInline_CheckUsage(ENode* expr, Boolean isModified) {
 #if !MWCCPSP // not a 3.0.1 node kind
             case EOBJLIST:
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
                 return;
@@ -3247,6 +3335,9 @@ ENode* CInline_CopyExpression(ENode* expr, CInlineCopyMode mode) {
             expr = CInline_CopyNodes(expr);
             break;
         case CopyModePack:
+#if MWCC_ARM
+        case CopyModePack3:
+#endif
             enode_idtrans = NULL;
             enode_globalcopy = TRUE;
             expr = CInline_CopyNodes(expr);
@@ -3257,11 +3348,19 @@ ENode* CInline_CopyExpression(ENode* expr, CInlineCopyMode mode) {
     return expr;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (474)
 #endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 4736 // b137 asserts
+#endif
+#if MWCC_ARM
+UInt8 CInline_GetObjectSFlags(Object* object) { // b137: the IR stream calls it (0x4B76C0)
+#else
 static UInt8 CInline_GetObjectSFlags(Object* object) {
+#endif
     UInt8 flags;
 
     switch (object->sclass) {
@@ -3275,16 +3374,16 @@ static UInt8 CInline_GetObjectSFlags(Object* object) {
             flags = CI_SFLAGS_Auto;
             break;
         default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 474 // mwccps2: line 1678
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1068);
 #else
             CError_FATAL(1204);
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -3296,16 +3395,28 @@ static UInt8 CInline_GetObjectSFlags(Object* object) {
 
     return flags;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (470)
 #endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 4731 // b137 asserts
+#endif
+#if MWCC_ARM
+void CInline_SetObjectSFlags(Object* object, UInt8 sflags) { // b137: the IR stream calls it
+#else
 static void CInline_SetObjectSFlags(Object* object, UInt8 sflags) {
+#endif
     if (sflags & CI_SFLAGS_Referenced) {
         object->flags |= OBJECT_REFERENCED;
 #if !MWCCPSP
@@ -3328,22 +3439,26 @@ static void CInline_SetObjectSFlags(Object* object, UInt8 sflags) {
             object->sclass = TK_AUTO;
             break;
         default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 470 // mwccps2: line 1699
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1093);
 #else
             CError_FATAL(1229);
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -3358,7 +3473,7 @@ static Object* CInline_NewLocalObject(Type* type, short qual, UInt8 sflags, int 
     return object;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (466)
 #endif
@@ -3370,7 +3485,7 @@ static ENode* CInline_FuncArgConvert(ENode* expr) {
 #if MWCCPSP
             copy = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             copy = CExpr_CopyENode(expr);
 #else
             copy = lalloc(sizeof(ENode));
@@ -3379,7 +3494,7 @@ static ENode* CInline_FuncArgConvert(ENode* expr) {
 #endif
             return copy;
         case ETEMP:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1136);
 #else
             CError_FATAL(1272);
@@ -3390,12 +3505,12 @@ static ENode* CInline_FuncArgConvert(ENode* expr) {
 
     return NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (466)
 #endif
@@ -3447,7 +3562,7 @@ static ENode* CInline_RefArgTransform(ENode* expr, Boolean convertArg) {
 
     return NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -3569,21 +3684,21 @@ static ENode* CInline_SetupArgsExpression(Object* object, CI_FuncData* data, ENo
         is_oldstyle = TRUE;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     local_dobjects = lalloc(sizeof(Object*) * CI_FUNCDATA_NUMLOCALS(data));
 #else
     local_dobjects = lalloc(sizeof(Object*) * data->numlocals);
 #endif
     local_aobjects = lalloc(sizeof(AObject) * data->numarguments);
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     for (i = 0, var = CI_FUNCDATA_LOCALS(data); i < CI_FUNCDATA_NUMLOCALS(data); i++, var++) {
 #endif
 #else
     for (i = 0, var = data->locals; i < data->numlocals; i++, var++) {
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         if (var->used) {
             local_dobjects[i] = obj = CInline_NewLocalObject(var->type, var->qual, var->sflags, 0);
             if (!var->unmodified) {
@@ -3595,7 +3710,7 @@ static ENode* CInline_SetupArgsExpression(Object* object, CI_FuncData* data, ENo
     }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (i = 0, var = CI_FUNCDATA_ARGS(data), scan = list; i < data->numarguments; i++, var++) {
 #else
         for (i = 0, var = data->arguments, scan = list; i < data->numarguments; i++, var++) {
@@ -3620,7 +3735,7 @@ static ENode* CInline_SetupArgsExpression(Object* object, CI_FuncData* data, ENo
             local_aobjects[i].evalExpr = scan->node;
         } else {
             local_aobjects[i].object = CInline_NewLocalObject(var->type, var->qual, var->sflags, 0);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             local_aobjects[i].object->u.var.info->unk24[1] = var->b69_unk; // b52 0x46700F
 #endif
             local_aobjects[i].useExpr = NULL;
@@ -3631,7 +3746,7 @@ static ENode* CInline_SetupArgsExpression(Object* object, CI_FuncData* data, ENo
         }
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     for (i = 0, var = CI_FUNCDATA_LOCALS(data); i < CI_FUNCDATA_NUMLOCALS(data); i++, var++) {
         if (var->used) {
             local_dobjects[i] = obj = CInline_NewLocalObject(var->type, var->qual, var->sflags, 0);
@@ -3689,7 +3804,7 @@ static ENode* CInline_SetupArgsExpression(Object* object, CI_FuncData* data, ENo
 #endif
 
 static void CInline_ReturnCheckCB(ENode* expr) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     switch (expr->type) {
         case EINDIRECT:
         case EFUNCCALL:
@@ -3702,7 +3817,7 @@ static void CInline_ReturnCheckCB(ENode* expr) {
     }
     cinline_has_sideeffect = TRUE;
 #else
-    cinline_has_sideeffect = TRUE;
+        cinline_has_sideeffect = TRUE;
 #endif
 }
 
@@ -3727,7 +3842,7 @@ static ENode* CInline_ReturnCheck(ENode* expr) {
 #if MWCCPSP
     copy = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     copy = CExpr_CopyENode(expr);
 #else
         copy = lalloc(sizeof(ENode));
@@ -3741,7 +3856,7 @@ static ENode* CInline_ReturnCheck(ENode* expr) {
 }
 
 static ENode* CInline_ReturnMemResult(Object* object) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ENode* result;
 #endif
     int index = CABI_GetStructResultArgumentIndex(TYPE_FUNC(object->type));
@@ -3753,25 +3868,25 @@ static ENode* CInline_ReturnMemResult(Object* object) {
     }
 #else
     if (local_aobjects[index].object == NULL) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         result = CInline_CopyExpressionSave(local_aobjects[index].useExpr);
 #else
             return CInline_CopyExpressionSave(local_aobjects[index].useExpr);
 #endif
     } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         result = create_objectnode(local_aobjects[index].object);
 #else
             return create_objectnode(local_aobjects[index].object);
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return result;
 #endif
 #endif
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 extern ENode* func_00500090(ENode* expr); // 3.0.1 per-node constant fold (not decompiled)
 #endif
 static ENode* CInline_InlineFunctionExpression(ENode* expr) {
@@ -3796,7 +3911,7 @@ static ENode* CInline_InlineFunctionExpression(ENode* expr) {
             if (cinline_unconditionalpart && cinline_stmtlevelexprs < 16) {
                 cinline_stmtlevelexpr[cinline_stmtlevelexprs++] = expr;
             }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             // 2.3.3 (0x46B28D..0x46B2BD) only lists the call: it never
             // serializes the statement (0x52BE4D is only cleared), so
             // CInline_ExpandStatement extracts the listed calls in place
@@ -3833,7 +3948,7 @@ static ENode* CInline_InlineFunctionExpression(ENode* expr) {
                 }
                 break;
             case ST_EXPRESSION:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 // b210 drops scope markers from an expression-inlined body
                 if (ENODE_IS2(funcdata->statements[i].u.expr, ESCOPEBEGIN, ESCOPEEND)) {
                     break;
@@ -3851,12 +3966,12 @@ static ENode* CInline_InlineFunctionExpression(ENode* expr) {
                 break;
 
             default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 434 // mwccps2: line 2066
 #endif
                 CError_FATAL(1632);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -3871,7 +3986,7 @@ static ENode* CInline_InlineFunctionExpression(ENode* expr) {
     }
 
     inline_expanded = TRUE;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // 3.0.1 folds node by node through the tree walker (b210 0x50E2B0)
     return CExpr_SearchExprTreeReplace(argsExpr, func_00500090);
 #else
@@ -3880,11 +3995,11 @@ static ENode* CInline_InlineFunctionExpression(ENode* expr) {
 }
 
 static Boolean CInline_CanExpand(ENode* expr) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     TypeFunc* tfunc;
 #endif
     Object* object;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TypeFunc* tfunc;
 #endif
 
@@ -3955,7 +4070,7 @@ static SInt32 CInline_EstimateSizeOfExpr(ENode* expr, SInt32 size, SInt32 level)
         case EPMODULO:
         case EROTL:
         case EROTR:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
         case EMAX:
 #endif
@@ -4039,7 +4154,7 @@ static SInt32 CInline_EstimateSizeOfExpr(ENode* expr, SInt32 size, SInt32 level)
     return size;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (436)
 #endif
@@ -4107,7 +4222,7 @@ static SInt32 CInline_EstimateSizeOfFunc(CI_FuncData* funcdata, SInt32 size, SIn
             case ST_BEGINCATCH:
             case ST_ENDCATCH:
             case ST_ENDCATCHDTOR:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case ST_GOTOEXPR:
 #endif
                 size = CInline_EstimateSizeOfExpr(stmt->u.expr, size, level);
@@ -4132,7 +4247,7 @@ static SInt32 CInline_EstimateSizeOfFunc(CI_FuncData* funcdata, SInt32 size, SIn
     return size;
 }
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -4211,7 +4326,7 @@ static SInt32 EstimateExpandedSizeOfExpr(ENode* expr, SInt32 level) {
 
         case EFUNCCALL:
         case EFUNCCALLP:
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
             // mwccps2 (b198 0x50BB60, b210 0x50BEE0): the callee in a local; it is estimated
             // from 0, not from the size so far
             {
@@ -4392,7 +4507,7 @@ static SInt32 EstimateExpandedSizeOfFunction(Statement* stmt) {
             case ST_BEGINCATCH:
             case ST_ENDCATCH:
             case ST_ENDCATCHDTOR:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case ST_GOTOEXPR:
 #endif
                 size++;
@@ -4401,7 +4516,7 @@ static SInt32 EstimateExpandedSizeOfFunction(Statement* stmt) {
             case ST_RETURN:
                 size++;
                 if (stmt->expr) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     size = EstimateExpandedSizeOfExpr(stmt->expr, level);
 #else
                         size += EstimateExpandedSizeOfExpr(stmt->expr, level);
@@ -4444,7 +4559,7 @@ static Boolean CInline_InlineFunctionCheck(ENode* expr) {
             return TRUE;
         }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (COPTS_T.inline_bottom_up) {
 #else
         if (copts.inline_bottom_up) {
@@ -4460,14 +4575,14 @@ static Boolean CInline_InlineFunctionCheck(ENode* expr) {
                 level = copts.inlinelevel - cinline_level - 1;
             }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             // b69 (0x4633FD): a function declared inline is expanded at the last
             // level without a size estimate
             if ((object->qual & Q_INLINE) && !level) {
                 return TRUE;
             }
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             // b210: at the last level an explicitly inline function is
             // expanded whatever its size
             if (copts.inline_bottom_up_once && (object->qual & Q_INLINE) && level == 0) {
@@ -4503,7 +4618,7 @@ static Boolean CInline_InlineFunctionCheck(ENode* expr) {
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (490)
 #endif
@@ -4559,18 +4674,19 @@ static ENode* CInline_ExpandExpression(ENode* expr) {
         case EANDASS:
         case EXORASS:
         case EORASS:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
         case EMAX:
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case EMIN:
         case EMAX:
 #endif
         case EPMODULO:
         case EROTL:
         case EROTR:
-#if MWCCPSP && !MWCCPS2 // MWCCPS2 has these cases above
+// (MWCCPS2 || MWCCPSP_BUILD >= 192) has these cases above
+#if PSP_BEFORE(PSP_SHARED_FIRST)
         case EMIN:
         case EMAX:
 #endif
@@ -4626,7 +4742,7 @@ static ENode* CInline_ExpandExpression(ENode* expr) {
             cinline_unconditionalpart = save;
             break;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         // 0x50BB20: 3.0.1's object access goes through its object
         // expression only for a non-static member
         case EOBJACCESS:
@@ -4649,7 +4765,7 @@ static ENode* CInline_ExpandExpression(ENode* expr) {
         case EOBJREF:
         case EPRECOMP:
         case ELABEL:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case ESCOPEBEGIN:
         case ESCOPEEND:
 #endif
@@ -4658,14 +4774,14 @@ static ENode* CInline_ExpandExpression(ENode* expr) {
 #endif
         case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
 #endif
             break;
 
         default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             CError_FATAL(2725);
 #else
             CError_FATAL(2235);
@@ -4674,11 +4790,15 @@ static ENode* CInline_ExpandExpression(ENode* expr) {
 
     return expr;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 4 // b137 asserts
+#endif
 static Statement* CInline_NewStatement(StatementType sttype) {
     Statement* stmt = lalloc(sizeof(Statement));
     memclrw(stmt, sizeof(Statement));
@@ -4692,15 +4812,23 @@ static Statement* CInline_NewStatement(StatementType sttype) {
 
     return cinline_cur_serial_stmt = stmt;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (490)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2279 // b137 asserts
 #endif
 static ENode* CInline_LoadToTemp(ENode* expr, Object** objectptr) {
     Object* object;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((object = *objectptr) == NULL) {
 #else
     if (!(object = *objectptr)) {
@@ -4719,7 +4847,7 @@ static ENode* CInline_LoadToTemp(ENode* expr, Object** objectptr) {
                 *objectptr = object;
                 break;
             default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT -396 // mwccps2: line 2778
 #endif
@@ -4728,7 +4856,7 @@ static ENode* CInline_LoadToTemp(ENode* expr, Object** objectptr) {
 #else
                 CError_FATAL(2288);
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -4737,7 +4865,11 @@ static ENode* CInline_LoadToTemp(ENode* expr, Object** objectptr) {
 
     return makediadicnode(create_objectnode(object), expr, EASS);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -4829,9 +4961,13 @@ static ENode* CInline_SerializeELAND(ENode* expr) {
     return create_objectnode(temp);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (490)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2836 // b137 asserts
 #endif
 static ENode* CInline_SerializeEPRECOMP(ENode* expr) {
     UIDTemp* uidtemp;
@@ -4839,7 +4975,7 @@ static ENode* CInline_SerializeEPRECOMP(ENode* expr) {
     uidtemp = cinline_uid_temps;
     while (1) {
         if (!uidtemp) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 161 // mwccps2: line 2939
 #endif
@@ -4848,7 +4984,7 @@ static ENode* CInline_SerializeEPRECOMP(ENode* expr) {
 #else
             CError_FATAL(2449);
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -4859,7 +4995,11 @@ static ENode* CInline_SerializeEPRECOMP(ENode* expr) {
         uidtemp = uidtemp->next;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -4924,7 +5064,7 @@ static ENode* CInline_SerializeECOND(ENode* expr) {
     label1->stmt = stmt;
 
     n = CInline_SerializeExpr(expr->data.cond.expr2);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (n->rtype != &stvoid) { // b210 leaves a void second operand alone
         n = CInline_LoadToTemp(n, &temp);
     }
@@ -4947,6 +5087,8 @@ static ENode* CInline_SerializeECOND(ENode* expr) {
     return create_objectnode(temp);
 }
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static ENode* CInline_SerializeExpr(ENode* expr) {
     ENodeList* list;
 
@@ -5013,18 +5155,19 @@ static ENode* CInline_SerializeExpr(ENode* expr) {
         case EANDASS:
         case EXORASS:
         case EORASS:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
         case EMAX:
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case EMIN:
         case EMAX:
 #endif
         case EPMODULO:
         case EROTL:
         case EROTR:
-#if MWCCPSP && !MWCCPS2 // MWCCPS2 has these cases above
+// (MWCCPS2 || MWCCPSP_BUILD >= 192) has these cases above
+#if PSP_BEFORE(PSP_SHARED_FIRST)
         case EMIN:
         case EMAX:
 #endif
@@ -5033,6 +5176,9 @@ static ENode* CInline_SerializeExpr(ENode* expr) {
             return expr;
 
         case EINTCONST:
+#if MWCC_ARM
+        case E80: // b137 (0x4A17D1): a compound literal's image
+#endif
         case EFLOATCONST:
         case ESTRINGCONST:
         case EOBJREF:
@@ -5042,7 +5188,7 @@ static ENode* CInline_SerializeExpr(ENode* expr) {
 #endif
         case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
 #endif
@@ -5062,16 +5208,16 @@ static ENode* CInline_SerializeExpr(ENode* expr) {
             expr->data.mfpointer.accessnode = CInline_SerializeExpr(expr->data.mfpointer.mfpointer);
             return expr;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case EOBJACCESS: // b210 asserts on it, then takes the default's assert too
             CError_FATAL(3171);
         default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 3 // mwccps2: line 3174
 #endif
             CError_FATAL(3171);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -5093,6 +5239,8 @@ static ENode* CInline_SerializeExpr(ENode* expr) {
 #endif
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 void CInline_SerializeStatement(Statement* stmt) {
     Statement* scan;
@@ -5107,8 +5255,11 @@ void CInline_SerializeStatement(Statement* stmt) {
             scan->value = stmt->value;
             scan->dobjstack = stmt->dobjstack;
             scan->sourceoffset = stmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             scan->sourcefilepath = stmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+            scan->sourceline = stmt->sourceline; // b137 copies the 0xC-byte position
 #endif
         }
 
@@ -5186,12 +5337,12 @@ static void CInline_UnpackSwitch(Statement* stmt, CI_Statement* packstmt, CLabel
     short i;
 
     info = lalloc(sizeof(SwitchInfo));
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     info->cases = NULL;
     info->x4 = NULL;
 #endif
     stmt->label = (CLabel*)info;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(2054, info->defaultlabel = labels[packstmt->u.switchdata->defaultlabelID]);
 #else
         CError_ASSERT(2730, info->defaultlabel = labels[packstmt->u.switchdata->defaultlabelID]);
@@ -5209,10 +5360,10 @@ static void CInline_UnpackSwitch(Statement* stmt, CI_Statement* packstmt, CLabel
 
         swcase->next = NULL;
         swcase->min = packstmt->u.switchdata->cases[i].min;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         swcase->max = packstmt->u.switchdata->cases[i].max;
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(2064, swcase->label = labels[packstmt->u.switchdata->cases[i].labelID]);
 #else
             CError_ASSERT(2740, swcase->label = labels[packstmt->u.switchdata->cases[i].labelID]);
@@ -5229,7 +5380,7 @@ Object* CInline_GetLocalObj(SInt32 id, Boolean inlineCopy) {
         if (id & 0x80000000) {
             id = (id & ~0x80000000) - 1;
             if (inlineCopy) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_ASSERT(2085, local_aobjects[id].object);
 #else
                 CError_ASSERT(2761, local_aobjects[id].object);
@@ -5243,7 +5394,7 @@ Object* CInline_GetLocalObj(SInt32 id, Boolean inlineCopy) {
                 }
             }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(2089);
 #else
             CError_FATAL(2765);
@@ -5251,7 +5402,7 @@ Object* CInline_GetLocalObj(SInt32 id, Boolean inlineCopy) {
         } else {
             id--;
             if (inlineCopy) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_ASSERT(2096, local_dobjects[id]);
 #else
                 CError_ASSERT(2772, local_dobjects[id]);
@@ -5265,7 +5416,7 @@ Object* CInline_GetLocalObj(SInt32 id, Boolean inlineCopy) {
                 }
             }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(2100);
 #else
             CError_FATAL(2776);
@@ -5277,8 +5428,10 @@ Object* CInline_GetLocalObj(SInt32 id, Boolean inlineCopy) {
 }
 #endif
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static ExceptionAction* CInline_UnpackActions(CI_Statement* packstmt, Boolean inlineCopy) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ExceptionAction* b69_dead;
 #endif
     ExceptionAction* packexc;
@@ -5286,7 +5439,7 @@ static ExceptionAction* CInline_UnpackActions(CI_Statement* packstmt, Boolean in
     ExceptionAction* exc;
 
     packexc = packstmt->dobjstack;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = last = NULL;
 #else
     last = NULL;
@@ -5415,7 +5568,7 @@ static ExceptionAction* CInline_UnpackActions(CI_Statement* packstmt, Boolean in
                 exc->data.active_catch_block.catch_info_object = CInline_GetLocalObj(
                     (SInt32)packexc->data.active_catch_block.catch_info_object, inlineCopy
                 );
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 exc->data.active_catch_block.call_dtor = packexc->data.active_catch_block.call_dtor;
 #endif
                 break;
@@ -5438,7 +5591,7 @@ static ExceptionAction* CInline_UnpackActions(CI_Statement* packstmt, Boolean in
             }
             case EAT_TERMINATE:
                 break;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             case EAT_UNK19:
                 *(Object**)&exc->data = CInline_GetLocalObj(*(SInt32*)&packexc->data, inlineCopy);
                 ((Boolean*)&exc->data)[4] = ((Boolean*)&packexc->data)[4];
@@ -5448,12 +5601,12 @@ static ExceptionAction* CInline_UnpackActions(CI_Statement* packstmt, Boolean in
                 break;
 #endif
             default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 495 // mwccps2: its assert is at line 0xD47
 #endif
                 CError_FATAL(2904);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -5464,8 +5617,10 @@ static ExceptionAction* CInline_UnpackActions(CI_Statement* packstmt, Boolean in
 
     return last;
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // 3.0.1 folds node by node through the tree walker
 static inline ENode* CI_FoldConst301(ENode* expr) {
     return CExpr_SearchExprTreeReplace(expr, func_00500090);
@@ -5497,7 +5652,7 @@ static Statement* CInline_ExpandStatements(
     origStmt = *stmt;
     resultInMemory = CMach_GetFunctionResultClass(TYPE_FUNC(funcobj->type)) == 1;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if ((setupArgs =
              CInline_SetupArgsExpression(funcobj, funcdata, funccall->data.funccall.args)) !=
         NULL) {
@@ -5554,7 +5709,8 @@ static Statement* CInline_ExpandStatements(
             case ST_BEGINCATCH:
             case ST_ENDCATCH:
             case ST_ENDCATCHDTOR:
-#if !MWCCPS2 // b210 has no ST_GOTOEXPR case here (it reaches the default)
+// b210 has no ST_GOTOEXPR case here (it reaches the default)
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD
             case ST_GOTOEXPR:
 #endif
                 stmt->expr =
@@ -5650,12 +5806,12 @@ static Statement* CInline_ExpandStatements(
                 break;
 
             default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 495 // mwccps2: line 3535
 #endif
                 CError_FATAL(3040);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -5683,7 +5839,7 @@ static Statement* CInline_ExpandStatements(
         packstmt = stmtLinks->ciStmt;
 
         switch (linkstmt->type) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 495 // mwccps2: lines 3555, 3560
 #endif
@@ -5694,7 +5850,7 @@ static Statement* CInline_ExpandStatements(
             case ST_IFNGOTO:
                 CError_ASSERT(3065, linkstmt->label = labels[packstmt->u.ifgoto.statementnum]);
                 break;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -5702,7 +5858,7 @@ static Statement* CInline_ExpandStatements(
                 CInline_UnpackSwitch(linkstmt, packstmt, labels);
                 break;
             case ST_ASM:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 InlineAsm_UnpackAsmStatement(
                     linkstmt, labels, FALSE, packstmt->u.asmdata.data, packstmt->u.asmdata.size
                 );
@@ -5713,12 +5869,12 @@ static Statement* CInline_ExpandStatements(
 #endif
                 break;
             default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 495 // mwccps2: line 3571
 #endif
                 CError_FATAL(3076);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -5728,12 +5884,12 @@ static Statement* CInline_ExpandStatements(
     }
 
     while (cinline_label_trans) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 495 // mwccps2: line 3578
 #endif
         CError_ASSERT(3083, *cinline_label_trans->labelptr = labels[cinline_label_trans->id]);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -5781,8 +5937,10 @@ static Statement* CInline_InlineFunctionStatement(Statement* stmt, Boolean* chan
     return CInline_ExpandStatements(object, stmt, funcdata, stmt->expr, label, NULL, FALSE);
 }
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static Statement* CInline_ExtractInlineFunction(Statement* stmt) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     Object* funcObject;
     Object* resultObject;
     short i;
@@ -5808,12 +5966,12 @@ static Statement* CInline_ExtractInlineFunction(Statement* stmt) {
 
         if ((funcdata = funcObject->u.func.u.ifuncdata)) {
             tfunc = TYPE_FUNC(funcObject->type);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 495 // mwccps2: line 3636
 #endif
             CError_ASSERT(3141, IS_TYPE_FUNC(tfunc));
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -5833,7 +5991,7 @@ static Statement* CInline_ExtractInlineFunction(Statement* stmt) {
                 funcObject, stmt, funcdata, expr, newlabel(), resultObject, TRUE
             );
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             *expr = *(resultObject ? create_objectnode2(resultObject) : nullnode());
 #else
             if (resultObject) {
@@ -5847,6 +6005,8 @@ static Statement* CInline_ExtractInlineFunction(Statement* stmt) {
 
     return stmt;
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 static Statement* CInline_ExpandStatement(Statement* stmt) {
     ENode* expr;
@@ -5903,7 +6063,7 @@ static Statement* CInline_ExpandStatement(Statement* stmt) {
     }
 
     if (inline_expanded) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         // 3.0.1 folds node by node through the tree walker (b210 0x50E2B0,
         // b219 0x500090)
         stmt->expr = CExpr_SearchExprTreeReplace(stmt->expr, func_00500090);
@@ -5956,7 +6116,7 @@ static ENode* CInline_ForceReverseEvaluation(ENode* expr) {
 #if MWCCPSP
             copy = CEXPR_COPYENODE(inner);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             copy = CExpr_CopyENode(inner);
 #else
                 copy = lalloc(sizeof(ENode));
@@ -6053,7 +6213,7 @@ static void CInline_ExportCheck(ENode* expr) {
             case EPMODULO:
             case EROTL:
             case EROTR:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EMIN:
             case EMAX:
 #endif
@@ -6074,7 +6234,7 @@ static void CInline_ExportCheck(ENode* expr) {
             case EPRECOMP:
             case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
 #endif
@@ -6282,7 +6442,7 @@ static void CInline_Expand(Statement* stmt) {
     Statement* scan;
 
     if (!copts.dontinline && copts.inlinelevel >= 0) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (COPTS_T.inline_bottom_up) {
             inline_max_size = COPTS_T.inlinemaxsize;
 #else
@@ -6290,7 +6450,7 @@ static void CInline_Expand(Statement* stmt) {
                 inline_max_size = copts.inlinemaxsize;
 #endif
             while (inline_max_size > 1 &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                    EstimateExpandedSizeOfFunction(stmt) > COPTS_T.inlinemaxtotalsize) {
 #else
                        EstimateExpandedSizeOfFunction(stmt) > copts.inlinemaxtotalsize) {
@@ -6320,7 +6480,7 @@ static void CInline_Expand(Statement* stmt) {
                     case ST_SWITCH:
                     case ST_IFGOTO:
                     case ST_IFNGOTO:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                     case ST_GOTOEXPR:
 #endif
                         scan = CInline_ExpandStatement(scan);
@@ -6330,7 +6490,7 @@ static void CInline_Expand(Statement* stmt) {
                 }
             }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (!COPTS_T.inline_bottom_up && !any_inline_expanded) {
 #else
                 if (!copts.inline_bottom_up && !any_inline_expanded) {
@@ -6338,13 +6498,13 @@ static void CInline_Expand(Statement* stmt) {
                 break;
             }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             if (!copts.alwaysinline || COPTS_T.inline_bottom_up) {
 #else
                 if (!copts.alwaysinline || copts.inline_bottom_up) {
 #endif
                 if (copts.inlinelevel == 0) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     if (COPTS_T.inline_bottom_up) {
 #else
                         if (copts.inline_bottom_up) {
@@ -6394,7 +6554,7 @@ static void CInline_Expand(Statement* stmt) {
             case ST_SWITCH:
             case ST_IFGOTO:
             case ST_IFNGOTO:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case ST_GOTOEXPR:
 #endif
                 CInline_ExportCheck(scan->expr);
@@ -6405,7 +6565,7 @@ static void CInline_Expand(Statement* stmt) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (466)
 #endif
@@ -6413,6 +6573,8 @@ static void CInline_Expand(Statement* stmt) {
 #if MWCCPSP
 
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 SInt16 CInline_GetStatementNumber(Statement* first, Statement* stmt) {
     SInt16 number = 0;
 
@@ -6428,7 +6590,7 @@ SInt16 CInline_GetStatementNumber(Statement* first, Statement* stmt) {
 #if MWCCPSP
     CError_FATAL(3986);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_FATAL(2824);
 #else
         CError_FATAL(3517);
@@ -6436,7 +6598,9 @@ SInt16 CInline_GetStatementNumber(Statement* first, Statement* stmt) {
 #endif
     return 0;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -6447,7 +6611,7 @@ static CI_Switch* CInline_PackSwitch(Statement* start, Statement* stmt) {
     SwitchCase* swcase;
     CI_DepCase* dep;
     short numcases;
-    int count;
+    short count;
     CI_Switch* packed;
 
     info = (SwitchInfo*)stmt->label;
@@ -6467,10 +6631,10 @@ static CI_Switch* CInline_PackSwitch(Statement* start, Statement* stmt) {
     packed->defaultlabelID = CInline_GetStatementNumber(start, info->defaultlabel->stmt);
     packed->exprtype = info->exprtype;
 
-    for (swcase = info->cases, count = 0; swcase; swcase = swcase->next, count++) {
-        packed->cases[count].labelID = CInline_GetStatementNumber(start, swcase->label->stmt);
-        packed->cases[count].u.c.min = swcase->min;
-        packed->cases[count].u.c.max = swcase->max;
+    for (swcase = info->cases, numcases = 0; swcase; swcase = swcase->next, numcases++) {
+        packed->cases[numcases].labelID = CInline_GetStatementNumber(start, swcase->label->stmt);
+        packed->cases[numcases].u.c.min = swcase->min;
+        packed->cases[numcases].u.c.max = swcase->max;
     }
 
     for (dep = info->depcases, numcases = packed->numcases; dep; dep = dep->next, numcases++) {
@@ -6509,7 +6673,7 @@ static CI_Switch* CInline_PackSwitch(Statement* start, Statement* stmt) {
     for (swcase = info->cases, numcases = 0; swcase; swcase = swcase->next, numcases++) {
         packed->cases[numcases].labelID = CInline_GetStatementNumber(start, swcase->label->stmt);
         packed->cases[numcases].min = swcase->min;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         packed->cases[numcases].max = swcase->max;
 #endif
     }
@@ -6570,6 +6734,8 @@ static UInt8 CInline_CanInline(Object* object, Statement* stmt) {
     return result;
 }
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static ExceptionAction* CInline_PackActions(Statement* start, Statement* stmt) {
     ExceptionAction* exc;
     ExceptionAction* last;
@@ -6694,7 +6860,7 @@ static ExceptionAction* CInline_PackActions(Statement* start, Statement* stmt) {
                 break;
             case EAT_TERMINATE:
                 break;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             case EAT_UNK19:
                 *(void**)&packexc->data = (void*)CInline_GetLocalID(*(Object**)&exc->data);
                 ((Boolean*)&packexc->data)[4] = ((Boolean*)&exc->data)[4];
@@ -6715,6 +6881,8 @@ static ExceptionAction* CInline_PackActions(Statement* start, Statement* stmt) {
 
     return last;
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* object) {
     ObjectList* list;
@@ -6731,7 +6899,9 @@ void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* o
 
     if (copts.filesyminfo) {
         funcdata->fileoffset = cparser_fileoffset;
+#if !MWCC_ARM
         funcdata->fileoffset.is_inline = TRUE;
+#endif
         funcdata->symdecloffset = symdecloffset;
         funcdata->functionbodyoffset = functionbodyoffset;
         funcdata->functionbodypath = functionbodypath;
@@ -6789,7 +6959,7 @@ void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* o
         i++;
         list = list->next;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     funcdata->numarguments = i;
     for (list = locals; list; list = list->next) {
         if (list->object->datatype == DLOCAL) {
@@ -6799,7 +6969,7 @@ void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* o
     funcdata->numvars = i;
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (i > 0) {
         loc_args = funcdata->vars = galloc(sizeof(CI_Var) * i);
         memclrw(funcdata->vars, sizeof(CI_Var) * i);
@@ -6820,7 +6990,7 @@ void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* o
             var->used = FALSE;
             var->unmodified = TRUE;
         }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         for (list = locals; list; list = list->next) {
 #else
         }
@@ -6830,7 +7000,7 @@ void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* o
         while (list) {
 #endif
             if (list->object->datatype == DLOCAL) {
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 i++;
             }
             list = list->next;
@@ -6849,7 +7019,7 @@ void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* o
                     var->sflags = CInline_GetObjectSFlags(list->object);
                     var->used = FALSE;
                     var->unmodified = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     // b52 (0x4698C0): the VU0 temporary flag goes with the local
                     var->b69_unk =
                         list->object->u.var.info ? list->object->u.var.info->unk24[1] : 0;
@@ -6879,7 +7049,7 @@ void CInline_PackIFunctionData(CI_FuncData* funcdata, Statement* stmt, Object* o
         packstmt->value = scan->value;
         packstmt->dobjstack = CInline_PackActions(stmt, scan);
         packstmt->sourceoffset = scan->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         packstmt->sourcefilepath = scan->sourcefilepath;
 #endif
 
@@ -6947,7 +7117,7 @@ void CInline_UnpackIFunctionData(Object* object, CI_FuncData* funcdata, Statemen
 #if MWCCPSP
     for (i = 0, var = CI_FUNCDATA_ARGS(funcdata); i < funcdata->numarguments; i++, var++) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (i = 0, var = CI_FUNCDATA_ARGS(funcdata); i < funcdata->numarguments; i++, var++) {
 #else
     for (i = 0, var = funcdata->arguments; i < funcdata->numarguments; i++, var++) {
@@ -6977,7 +7147,7 @@ void CInline_UnpackIFunctionData(Object* object, CI_FuncData* funcdata, Statemen
 #endif
         CInline_SetObjectSFlags(obj, var->sflags);
         CFunc_SetupLocalVarInfo(obj);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         obj->u.var.info->unk24[1] = var->b69_unk;
 #endif
 
@@ -6991,7 +7161,7 @@ void CInline_UnpackIFunctionData(Object* object, CI_FuncData* funcdata, Statemen
     for (i = 0, var = CI_FUNCDATA_LOCALS(funcdata); i < CI_FUNCDATA_NUMLOCALS(funcdata);
          i++, var++) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (i = 0, var = CI_FUNCDATA_LOCALS(funcdata); i < CI_FUNCDATA_NUMLOCALS(funcdata);
              i++, var++) {
 #else
@@ -7022,7 +7192,7 @@ void CInline_UnpackIFunctionData(Object* object, CI_FuncData* funcdata, Statemen
 #endif
         CInline_SetObjectSFlags(obj, var->sflags);
         CFunc_SetupLocalVarInfo(obj);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         obj->u.var.info->unk24[1] = var->b69_unk;
 #endif
 
@@ -7046,7 +7216,7 @@ void CInline_UnpackIFunctionData(Object* object, CI_FuncData* funcdata, Statemen
         stmt->value = packstmt->value;
         stmt->flags = packstmt->flags;
         stmt->sourceoffset = packstmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         stmt->sourcefilepath = packstmt->sourcefilepath;
 #endif
 #if MWCCPSP
@@ -7172,7 +7342,12 @@ static void CInline_GenIFunctionCode(Object* object, CI_FuncData* func, UInt8 ol
         if (copts.filesyminfo) {
             CPrep_SetSourceFile(&cparser_fileoffset);
         }
+#if MWCC_ARM
+        // b137: through the middle layer, which hands the back end a function record
+        CMiddleLayer_GenerateStatements(stmt, object, oldStyleParameters, FALSE);
+#else
         CodeGen_Generator(stmt, object, oldStyleParameters, FALSE);
+#endif
     }
 #else
         CInline_Expand(&firstStmt);
@@ -7189,6 +7364,7 @@ static void CInline_GenIFunctionCode(Object* object, CI_FuncData* func, UInt8 ol
     copts.filesyminfo = saveDebugInfo;
 }
 
+#if !MWCC_ARM // b137: CMiddleLayer.c
 void CInline_AddDefaultFunctionAction(Object* object) {
     CI_Action* action;
 
@@ -7207,7 +7383,12 @@ void CInline_AddDefaultFunctionAction(Object* object) {
     action->next = cinline_actionlist;
     cinline_actionlist = action;
 }
+#endif
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-706) // 2.3.3 asserts
 void CInline_AddInlineFunctionAction(
     Object* object,
     TypeClass* tclass,
@@ -7240,7 +7421,7 @@ void CInline_AddInlineFunctionAction(
     action->u.inlinefunc.tclass = tclass;
     action->u.inlinefunc.fileoffset = *fileoffset;
     action->u.inlinefunc.stream = *stream;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (object->qual & Q_IS_TEMPLATED) {
         action->unk8 = CTemplTool_GetInstanceStack();
     }
@@ -7255,8 +7436,12 @@ void CInline_AddInlineFunctionAction(
         cinline_actionlist = action;
     }
 }
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if !MWCC_OLD
 // 3.0.1 (b219, b210, b198 0x507D70): either list, the instance stack recorded
 void CInline_AddMemberFunctionAction(
     Object* object,
@@ -7327,7 +7512,7 @@ void CInline_AddMemberFunctionAction(
     }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (12)
 #endif
@@ -7353,7 +7538,7 @@ void CInline_AddTemplateFunctionAction(Object* object, void* func, void* inst) {
 
     TYPE_FUNC(object->type)->flags |= FUNC_TEMPLATE_ACTION;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -7391,10 +7576,12 @@ static void CInline_AddFRefList_Object(Object* object) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (530)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static void CInline_AddFRefList_ExAction(ExceptionAction* exc) {
     while (exc) {
         switch (exc->type) {
@@ -7437,7 +7624,7 @@ static void CInline_AddFRefList_ExAction(ExceptionAction* exc) {
             case EAT_ACTIVECATCHBLOCK:
             case EAT_SPECIFICATION:
             case EAT_TERMINATE:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             case EAT_UNK18:
 #endif
                 break;
@@ -7445,7 +7632,7 @@ static void CInline_AddFRefList_ExAction(ExceptionAction* exc) {
 #if MWCCPSP
                 CError_FATAL(4840);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     CError_FATAL(3601);
 #else
                 CError_FATAL(4307);
@@ -7455,7 +7642,9 @@ static void CInline_AddFRefList_ExAction(ExceptionAction* exc) {
         exc = exc->prev;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -7480,7 +7669,7 @@ static void CInline_AddFRefList_Expr(ENode* expr) {
 #endif
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (531)
 #endif
@@ -7507,8 +7696,8 @@ static void CInline_AddFRefList_Statement(Statement* stmt) {
             case ST_SWITCH:
             case ST_IFGOTO:
             case ST_IFNGOTO:
-#if !MWCCPS2 // b210 treats a computed goto as unexpected here
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD // b210 treats a computed goto as unexpected here
+#if !MWCC_OLD
             case ST_GOTOEXPR:
 #endif
 #endif
@@ -7518,7 +7707,7 @@ static void CInline_AddFRefList_Statement(Statement* stmt) {
 #if MWCCPSP
                 CError_FATAL(4902);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     CError_FATAL(3662);
 #else
                 CError_FATAL(4368);
@@ -7529,12 +7718,14 @@ static void CInline_AddFRefList_Statement(Statement* stmt) {
         stmt = stmt->next;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-static void CInline_AddFRefList_InlineFunc(CI_FuncData* data) {
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
+static void CInline_AddFRefList_InlineFunc(const CI_FuncData* data) {
     short i;
     ExceptionAction* exc;
 
@@ -7549,8 +7740,8 @@ static void CInline_AddFRefList_InlineFunc(CI_FuncData* data) {
             case ST_BEGINCATCH:
             case ST_ENDCATCH:
             case ST_ENDCATCHDTOR:
-#if !MWCCPS2
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD
+#if !MWCC_OLD
             case ST_GOTOEXPR:
 #endif
 #endif
@@ -7572,7 +7763,7 @@ static void CInline_AddFRefList_InlineFunc(CI_FuncData* data) {
 #if MWCCPSP
                 CError_FATAL(4954);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     CError_FATAL(3714);
 #else
                 CError_FATAL(4420);
@@ -7620,7 +7811,7 @@ static void CInline_AddFRefList_InlineFunc(CI_FuncData* data) {
                 case EAT_ACTIVECATCHBLOCK:
                 case EAT_SPECIFICATION:
                 case EAT_TERMINATE:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 case EAT_UNK18:
 #endif
                     break;
@@ -7628,7 +7819,7 @@ static void CInline_AddFRefList_InlineFunc(CI_FuncData* data) {
 #if MWCCPSP
                     CError_FATAL(5005);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         CError_FATAL(3764);
 #else
                     CError_FATAL(4470);
@@ -7638,11 +7829,17 @@ static void CInline_AddFRefList_InlineFunc(CI_FuncData* data) {
         }
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (532)
 #endif
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-706) // 2.3.3 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static void CInline_GenerateTemplateInline(Object* object) {
     CI_Action** ptr;
     CI_Action* action;
@@ -7667,11 +7864,16 @@ static void CInline_GenerateTemplateInline(Object* object) {
         CError_FATAL(4499);
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
+#if !MWCC_ARM // b137: CMiddleLayer.c
 void CInline_ObjectAddrRef(Object* object) {
     CI_FuncData* funcdata;
 
@@ -7703,7 +7905,7 @@ void CInline_ObjectAddrRef(Object* object) {
             }
             if ((TYPE_FUNC(object->type)->flags & FUNC_AUTO_GENERATED) &&
 #else
-                } else if ((TYPE_FUNC(object->type)->flags & FUNC_AUTO_GENERATED) &&
+            } else if ((TYPE_FUNC(object->type)->flags & FUNC_AUTO_GENERATED) &&
 #endif
                 !(TYPE_FUNC(object->type)->flags & FUNC_DEFINED)) {
                 CInline_AddDefaultFunctionAction(object);
@@ -7730,6 +7932,7 @@ void CInline_ObjectAddrRef(Object* object) {
             return;
     }
 }
+#endif
 
 static Boolean CInline_CheckDependencies(ObjectList* list) {
     Object* object;
@@ -7767,19 +7970,32 @@ static Boolean CInline_CheckDependencies(ObjectList* list) {
     return result;
 }
 
+// clang-format off
+#if MWCC_ARM
+// b137: CInline_CanInlineFunc (CInlineARM.c) calls it
+Boolean CInline_IsSmallFunction(Object* object, Statement* stmt) {
+#else
 static Boolean CInline_IsSmallFunction(Object* object, Statement* stmt) {
+#endif
+    // clang-format on
     ObjectList* list;
     SInt32 statementCount;
     SInt32 localSize;
 
     statementCount = 0;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // 0x507A90: scope markers don't count, and the limit is the copts short
     // at 0x05A (the PSP 0x052 slot; 30 is fixed in 3.0.1 b219)
     while (stmt) {
         if (stmt->type != ST_NOP &&
             stmt->type != ST_LABEL &&
+#if MWCC_ARM
+            // b137 (0x4A04D0): an information node does not count either
+            !(stmt->type == ST_EXPRESSION &&
+              ENODE_IS3(stmt->expr, ESCOPEBEGIN, ESCOPEEND, EINFO))) {
+#else
             !(stmt->type == ST_EXPRESSION && ENODE_IS2(stmt->expr, ESCOPEBEGIN, ESCOPEEND))) {
+#endif
             statementCount++;
         }
         if (statementCount > copts.unknown52) {
@@ -7792,10 +8008,10 @@ static Boolean CInline_IsSmallFunction(Object* object, Statement* stmt) {
             if (stmt->type != ST_NOP && stmt->type != ST_LABEL) {
                 statementCount++;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (statementCount > 15) {
 #else
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x46D900): at most 15 statements
+#if OLD_IS(OLD_233) // 2.3.3 (0x46D900): at most 15 statements
         if (statementCount > 15) {
 #else
         if (statementCount > 30) {
@@ -7830,6 +8046,7 @@ static Boolean CInline_NoFPLocals(void) {
     return TRUE;
 }
 
+#if !MWCC_ARM // b137's is CInlineARM.c's (CFunc.c 0x4A98A0)
 void CInline_GenFunc(Statement* stmt, Object* object, UInt8 oldStyleParameters) {
     CI_FuncData* funcdata;
     CI_Export* export;
@@ -7870,7 +8087,7 @@ void CInline_GenFunc(Statement* stmt, Object* object, UInt8 oldStyleParameters) 
     }
 
     object->flags |= OBJECT_DEFINED;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (cparamblkptr->precompile == 1) { // b210 keeps 2.4.7's check
         CError_Error(ERR_ILLEGAL_USE_PRECOMPILED_HEADER);
         return;
@@ -7901,7 +8118,7 @@ void CInline_GenFunc(Statement* stmt, Object* object, UInt8 oldStyleParameters) 
 #if MWCCPSP
         stmt = CInline_Expand(object, stmt);
 #else
-            CInline_Expand(stmt);
+        CInline_Expand(stmt);
 #endif
 
         if (copts.filesyminfo) {
@@ -7909,19 +8126,27 @@ void CInline_GenFunc(Statement* stmt, Object* object, UInt8 oldStyleParameters) 
         }
 
         if (!anyerrors) {
+#if MWCC_ARM
+            // b137: through the middle layer, which hands the back end a function record
+            CMiddleLayer_GenerateStatements(stmt, object, oldStyleParameters, FALSE);
+#else
             CodeGen_Generator(stmt, object, oldStyleParameters, FALSE);
+#endif
         }
     }
 }
+#endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-1)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (648)
 #endif
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static void CInline_GenerateDefaultFunc(Object* object) {
     TypeClass* tclass;
 
@@ -7929,12 +8154,12 @@ static void CInline_GenerateDefaultFunc(Object* object) {
     CError_ASSERT(5421, TYPE_FUNC(object->type)->flags & FUNC_AUTO_GENERATED);
     CError_ASSERT(5422, TYPE_FUNC(object->type)->flags & FUNC_METHOD);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(4067, TYPE_FUNC(object->type)->flags & FUNC_AUTO_GENERATED);
 #else
     CError_ASSERT(4771, TYPE_FUNC(object->type)->flags & FUNC_AUTO_GENERATED);
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(4068, TYPE_FUNC(object->type)->flags & FUNC_METHOD);
 #else
     CError_ASSERT(4772, TYPE_FUNC(object->type)->flags & FUNC_METHOD);
@@ -7966,24 +8191,26 @@ static void CInline_GenerateDefaultFunc(Object* object) {
 #if MWCCPSP
     CError_FATAL(5456);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_FATAL(4102);
 #else
     CError_FATAL(4806);
 #endif
 #endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
 static TemplClassInst* CInline_FindNestedTemplInst(TypeClass* tclass) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TypeClass* b69_dead;
 #endif
     NameSpace* nspace;
@@ -7998,7 +8225,7 @@ static TemplClassInst* CInline_FindNestedTemplInst(TypeClass* tclass) {
         }
 
         nspace = tclass->nspace->parent;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = tclass = NULL;
 #else
             tclass = NULL;
@@ -8015,10 +8242,10 @@ static TemplClassInst* CInline_FindNestedTemplInst(TypeClass* tclass) {
     return NULL;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-1)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (648)
 #endif
@@ -8073,6 +8300,8 @@ extern TemplClassInst* CTemplTool_GetTemplClassInst(TypeClass* tclass); // 0x4AF
 
 // 3.0.1 (0x4F9310): a method of a class template is handed to the template
 // code; one nested in a template instance is parsed in its scope
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -3 // b95 asserts
 static void CInline_GenerateInlineFunc(CI_Action* action) {
     Object* object;
     TemplClassInst* inst;
@@ -8108,24 +8337,32 @@ static void CInline_GenerateInlineFunc(CI_Action* action) {
             );
         } else {
             memclrw(&di, sizeof(di));
-            if (!action->u.inlinefunc.tclass) {
-                CFunc_ParseFuncDef(object, &di, NULL, FALSE, FALSE, NULL);
-            } else if ((inst = CInline_FindNestedTemplInst(action->u.inlinefunc.tclass))) {
-                func_004E4E60(
-                    object,
-                    CTemplTool_GetTemplClassInst(TYPE_CLASS(inst)),
-                    action->unk8,
-                    action->u.inlinefunc.tclass
-                );
+            if (action->u.inlinefunc.tclass) {
+                if ((inst = CInline_FindNestedTemplInst(action->u.inlinefunc.tclass))) {
+                    func_004E4E60(
+                        object,
+                        CTemplTool_GetTemplClassInst(TYPE_CLASS(inst)),
+                        action->unk8,
+                        action->u.inlinefunc.tclass
+                    );
+                } else {
+                    CFunc_ParseFuncDef(
+                        object, &di, action->u.inlinefunc.tclass, FALSE, FALSE, NULL
+                    );
+                }
             } else {
-                CFunc_ParseFuncDef(object, &di, action->u.inlinefunc.tclass, FALSE, FALSE, NULL);
+                CFunc_ParseFuncDef(object, &di, NULL, FALSE, FALSE, NULL);
             }
         }
     }
 
     CPrep_StreamRemove(&action->u.inlinefunc.stream, &streamState);
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #else
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT (-704) // 2.3.3 asserts
     static void CInline_GenerateInlineFunc(CI_Action * action) {
         Object* object;
         TemplClassInst* inst;
@@ -8170,16 +8407,19 @@ static void CInline_GenerateInlineFunc(CI_Action* action) {
 
         CPrep_StreamRemove(&action->u.inlinefunc.stream, &streamState);
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B233_SHIFT
+#define CError_B233_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
+#if !MWCC_ARM // b137 keeps these in CMiddleLayer.c
 Boolean CInline_CanFreeLHeap(void) {
     CI_Action* action;
 
@@ -8202,10 +8442,10 @@ extern void func_0050B6E0(
 ); // member template instantiation (3.0.1)
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-1)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (659)
 #endif
@@ -8216,7 +8456,11 @@ Boolean CInline_GenerateDeferredFuncs(void) {
     struct CInlineBackendOptions saveOptions;
 
     if (!anyerrors) {
+#if MWCCPSP
+        if ((action = cinline_actionlist) != NULL) {
+#else
         if ((action = cinline_actionlist)) {
+#endif
             cinline_actionlist = cinline_actionlist->next;
             cinline_gendeps = TRUE;
 
@@ -8242,13 +8486,13 @@ Boolean CInline_GenerateDeferredFuncs(void) {
                             FALSE
                         );
 #else
-                            CTempl_InstantiateMember(
-                                action->u.memberfunc.templ,
-                                action->u.memberfunc.inst,
-                                action->u.memberfunc.tmemb,
-                                action->obj,
-                                FALSE
-                            );
+                        CTempl_InstantiateMember(
+                            action->u.memberfunc.templ,
+                            action->u.memberfunc.inst,
+                            action->u.memberfunc.tmemb,
+                            action->obj,
+                            FALSE
+                        );
 #endif
                     }
                     break;
@@ -8261,10 +8505,10 @@ Boolean CInline_GenerateDeferredFuncs(void) {
                     }
                     break;
                 default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                     CError_FATAL(5663);
 #else
-                        CError_FATAL(5002);
+                    CError_FATAL(5002);
 #endif
             }
 
@@ -8288,16 +8532,20 @@ Boolean CInline_GenerateDeferredFuncs(void) {
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+// clang-format off
+#if MWCC_ARM
+// b137: CInline_InitTemplateData and CInline_Finish are in CMiddleLayer.c
+#elif !MWCC_OLD
 // 3.0.1 (b219, b210, b198 0x506F10): the guard from CABI.c's helpers
 extern Object* CABI_CreateGuard(Object* obj);
 extern ENode* CABI_GuardTest(Object* guard, Boolean unused);
@@ -8329,13 +8577,13 @@ static InitExpr* CInline_InitTemplateData(InitExpr* init) {
 }
 #else
     static InitExpr* CInline_InitTemplateData(InitExpr * init) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         Statement* stmt;
         CLabel* label;
 #endif
         Object* object;
         Object* data;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         Statement* stmt;
         CLabel* label;
 #endif
@@ -8371,6 +8619,7 @@ static InitExpr* CInline_InitTemplateData(InitExpr* init) {
     }
 #endif
 
+#if !MWCC_ARM // b137: CMiddleLayer.c
 void CInline_Finish(void) {
     NameSpace* nspace;
     Boolean saveDebugInfo;
@@ -8438,5 +8687,7 @@ void CInline_Finish(void) {
     cscope_current = nspace->parent;
     copts.filesyminfo = saveDebugInfo;
 }
+#endif
+// clang-format on
 
 #pragma pack(2)

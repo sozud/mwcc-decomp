@@ -398,7 +398,7 @@ static void spillinstruction(PCodeBlock* block, PCode* instr) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1660)
 #endif
@@ -437,7 +437,7 @@ static void spillcopy(PCodeBlock* block, PCode* instr) {
 
     deletepcode(instr);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif

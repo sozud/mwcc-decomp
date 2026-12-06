@@ -17,7 +17,7 @@ extern TypeIntegral stunsignedshort;
 extern TypeIntegral stsignedint;
 extern TypeIntegral stunsignedint;
 extern TypeIntegral stsignedlong;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern TypeIntegral stunsignedlong;
 extern TypeIntegral stsignedlonglong;
 extern TypeIntegral stunsignedlonglong;
@@ -25,6 +25,10 @@ extern TypeIntegral stunsignedlonglong;
 // size and pointer-integer constants that b210 types as (unsigned) long are int
 #define stofsulong stunsignedint
 #define stofslong stsignedint
+#if MWCC_OLD_LATE
+// 3.0.1's name for it (b52's CInit is 3.0.1's)
+#define TYPE_UNSIGNED_OFFSET TYPE(&stunsignedint)
+#endif
 extern TypeIntegral stint128; // 16-byte integer (__int128), as 3.0.1
 #else
 extern TypeIntegral stunsignedlong;
@@ -33,14 +37,19 @@ extern TypeIntegral stunsignedlonglong;
 #if MWCCPSP
 // the type of address offsets and sizes in generated expressions: unsigned
 // long in mweppc (pointer-sized on PPC), unsigned int in 3.0.1
+#if MWCC_ARM
+#define TYPE_UNSIGNED_OFFSET \
+    TYPE(&stunsignedlong) // b137: size_t is unsigned long (CInit_RelocInitCheck)
+#else
 #define TYPE_UNSIGNED_OFFSET TYPE(&stunsignedint)
+#endif
 #endif
 #endif
 extern TypeIntegral stfloat;
 extern TypeIntegral stshortdouble;
 extern TypeIntegral stdouble;
 extern TypeIntegral stlongdouble;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern TypeIntegral stint128; // 3.0.1: 16-byte integer, integral 18 (0x5CCB44)
 #endif
@@ -78,7 +87,11 @@ extern Boolean CMach_FloatIsZero(Float fval);
 extern Boolean CMach_FloatIsOne(Float fval);
 extern Boolean CMach_FloatIsNegOne(Float fval);
 extern void CMach_InitFloatMem(Type* type, Float val, void* mem);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+extern CInt64 CMach_MemIntValue(Type* type, void* mem);
+extern Float CMach_MemFloatValue(Type* type, void* mem);
+#endif
+#if MWCC_OLD
 extern void CMach_PrintFloat(char* buf, Float val);
 extern void CMach_PragmaParams(void);
 extern int CMach_GetStructAlign(TypeStruct* str);
@@ -92,7 +105,14 @@ extern UInt16 CMach_GetStructAlign(TypeStruct* str);
 #endif
 #endif
 extern SInt16 CMach_GetClassAlign(TypeClass* tclass);
+#if MWCC_ARM
+// b137 (0x477C30): a qualifier's alignment (__attribute__((aligned))) comes first
+extern SInt16 CMach_GetTypeAlign(Type* type, UInt32 qual);
+#define CMACH_TYPE_ALIGN(type) CMach_GetTypeAlign((type), 0)
+#else
 extern SInt16 CMach_GetTypeAlign(Type* type);
+#define CMACH_TYPE_ALIGN(type) CMach_GetTypeAlign(type)
+#endif
 extern SInt16 CMach_MemberAlignValue(Type* type, SInt32 offset);
 extern void CMach_StructLayoutInitOffset(SInt32 offset);
 extern SInt32 CMach_StructLayoutGetCurSize(void);
@@ -100,7 +120,7 @@ extern SInt32 CMach_StructLayoutGetOffset(Type* type, UInt32 qual);
 extern SInt32 CMach_StructLayoutBitfield(TypeBitfield* tbitfield, UInt32 qual);
 extern UInt8 CMach_GetFunctionResultClass(TypeFunc* functype);
 extern Boolean Type_RequiresMemoryReturn(Type* type);
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 extern Boolean b011126_ResultInMemory(Type* type); // 011126 0x459100
 #define CEXPR_RESULT_IN_MEMORY(t) b011126_ResultInMemory(t)
 #else

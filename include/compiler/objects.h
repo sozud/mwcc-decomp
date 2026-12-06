@@ -72,7 +72,7 @@ enum {
     OBJECT_INTERNAL = 0x10,
     OBJECT_IMPORT = 0x20,
     OBJECT_EXPORT = 0x40,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     OBJECT_LIB_EXPORT = 0x60
 };
 #pragma pack(push, 2)
@@ -82,7 +82,8 @@ enum {
 #if MWCCPSP
 // 3.0.1: natural alignment, and every object's access is a single byte
 typedef UInt8 ObjAccess;
-#else
+#endif
+#if !MWCCPSP || MWCC_ARM // b137 packs them again (ObjTypeTag is 6 bytes: CPrec_GetObjTypeTagPatch)
 #pragma pack(push, 2)
 #endif
 #endif
@@ -90,7 +91,7 @@ struct ObjectList {
     ObjectList* next;
     Object* object;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct ObjBase {
     UInt8 otype;
     AccessType access;
@@ -104,7 +105,7 @@ struct ObjBase {
 #endif
 #endif
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct ObjEnumConst {
     UInt8 otype;
     AccessType access;
@@ -122,7 +123,7 @@ struct ObjEnumConst {
     Type* type;
     CInt64 val;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct ObjNameSpace {
     UInt8 otype;
     AccessType access;
@@ -137,7 +138,7 @@ struct ObjNameSpace {
 #endif
     NameSpace* nspace;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct ObjType {
     UInt8 otype;
     AccessType access;
@@ -153,7 +154,7 @@ struct ObjType {
     Type* type;
     UInt32 qual;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct ObjMemberVar {
     UInt8 otype;
     AccessType access;
@@ -174,7 +175,7 @@ struct ObjMemberVar {
     UInt32 qual;
     UInt32 offset;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct ObjTypeTag {
     UInt8 otype;
     AccessType access;
@@ -189,7 +190,7 @@ struct ObjTypeTag {
 #endif
     Type* type;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 struct ObjMemberVarPath {
     UInt8 otype;
     AccessType access;
@@ -217,7 +218,7 @@ struct InlineXRef {
     UInt16 xrefoffset;
     UInt16 numxrefs;
     struct {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         UInt32 offset;
         SInt32 varoffset;
     } xref[1];
@@ -236,7 +237,7 @@ struct Object {
         SInt32 varoffset;
     } xref[1];
 };
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM
 #pragma pack(push, 2) // Object and VarInfo below are laid out under it
 #endif
 struct Object {
@@ -258,8 +259,15 @@ struct Object {
     Type* type;
     UInt32 qual;
     SInt16 sclass;
+#if MWCC_ARM
+    UInt16 flags; // b137 reads and writes it as a word (CInline_ObjectAddrRef)
+#else
     UInt8 flags;
-#if MWCC_CORE != MWCC_CORE_B233
+#endif
+#if MWCC_ARM
+    struct CCallGraphNode* cgnode; // b137: +0x18, the object's call graph node (CCallGraph_NewNode)
+#endif
+#if !OLD_IS(OLD_233)
     struct ExtendedParam* extParam;
 #endif
     union {
@@ -273,7 +281,7 @@ struct Object {
     struct VarRecord* varptr;
     union {
         struct {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             union {
                 CInt64 intconst;
                 Float* floatconst;
@@ -286,7 +294,7 @@ struct Object {
             // b69: no register info (CParser_UpdateObject copies none) and, as
             // in GC 2.0, no islocalstatic; info at +0x3C is unverified
             HashNameNode* linkname;
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3: a data object ends with its link name (Object is 0x30)
+#if !OLD_IS(OLD_233) // 2.3.3: a data object ends with its link name (Object is 0x30)
             union {
                 VarInfo* info;
                 struct InterruptGenerationRecord* interruptInfo;
@@ -315,6 +323,19 @@ struct Object {
             };
             Boolean islocalstatic;
             UInt8 ps2_pad41[3]; // CParser_NewObject allocates 0x44
+#elif MWCC_ARM
+            // b137 (sizeof(Object) is 0x4C): the link name follows the value (+0x34,
+            // CMangler_GetLinkName), the middle layer's data at +0x38 (CMiddleLayer_GetDataInit),
+            // and a data object has register info again at +0x40 (CParser_UpdateObject);
+            // islocalstatic and info are placed provisionally
+            HashNameNode* linkname;
+            struct CMiddleLayerDataInit* mlinit;
+            union {
+                VarInfo* info;
+                struct InterruptGenerationRecord* interruptInfo;
+            };
+            ObjRegInfo reginfo;
+            Boolean islocalstatic;
 #elif MWCCPSP
             // 3.0.1: the link name follows the value (CMangler_GetLinkName
             // reads it at +0x30, a switch table's size is at +0x2C); there
@@ -346,20 +367,31 @@ struct Object {
                 TemplateFunction* templ;
                 struct CI_FuncData* ifuncdata;
                 SInt32 intrinsicid;
+#if MWCC_ARM
+                struct CMiddleLayerFuncData* mlfuncdata; // b137: the middle layer keeps it here
+#endif
             } u;
+#if MWCC_ARM
+            HashNameNode* linkname; // b137: +0x30 (CMangler_GetLinkName)
+            TemplFuncInstance* inst; // b137: +0x34, a template function's mark (stream C)
+            DefArgCtorInfo* defargdata;
+#else
             DefArgCtorInfo* defargdata;
             HashNameNode* linkname;
-#if MWCC_CORE != MWCC_CORE_B233
+#endif
+#if !OLD_IS(OLD_233)
             // 2.3.3 has neither: template function instances are not linked
             // from their objects (CMangler_FunctionLinkName 0x454290 reads no
             // +0x30; CTempl_GetCreateFuncInstance stores none) and there is no
             // pointer analysis (no IroPointerAnalysis.c, no
             // opt_pointer_analysis pragma)
+#if !MWCC_ARM
             TemplFuncInstance* inst;
+#endif
             struct PTFList* ptfList;
             ObjectList* argList;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } func;
         struct {
             VarInfo* info;
@@ -369,14 +401,22 @@ struct Object {
                 SInt32 offset; // a local's frame offset (MIPS back end, as 3.0.1)
             };
 #else
-#if !MWCCPSP // 3.0.1: gone, sizeof(Object) is 0x40
+#if MWCC_ARM
+            UInt8 unk44[6]; // not known yet
+#if ARM_SINCE(136) // b131 has none: sizeof(Object) is 0x4A (CParser_NewObject)
+            UInt8 interruptflags; // b137: +0x4A (CParser_UpdateObject)
+#endif
+#elif !MWCCPSP // 3.0.1: gone, sizeof(Object) is 0x40
             UInt8 interruptflags;
 #endif
         } func;
         struct {
             VarInfo* info;
             SInt32 uid;
-#if MWCCPSP
+#if MWCCPS2
+            SInt32 offset; // +0x30
+            struct Object* realObj; // +0x34
+#elif MWCCPSP
             union {
                 struct Object* realObj;
                 SInt32 offset; // 3.0.1: a local's frame offset (0x4A4530)
@@ -399,7 +439,7 @@ struct Object {
         SInt16 intrinsic;
         ENode* expr;
         UInt32 address;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
         struct {
             struct Object* function; // a label object's function (IRO_CollectAddressedLabels)
@@ -411,7 +451,7 @@ struct Object {
     // allocate 0x30) with u at +0x24 (dispmap.py: 0x28 -> 0x24) and a link name at
     // +0x2C (CMangler_GetLinkName 0x4544B0); no extParam (pointer analysis only)
 };
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // fields 2.3.3's Object does not have: the code that would use them reads
 // NULL (no template instance link, no data VarInfo), and the pointer analysis
 // (not in 2.3.3, never enabled: no pragma) stops in PA_NoObjectField
@@ -433,7 +473,7 @@ extern void* PA_NoObjectField(void);
 struct ObjectTemplated {
     Object object;
     Object* parent;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
     // 3.0.1: the instance stack when a templated function was first referenced
     // (CInline_ObjectAddrRef; sizeof is 0x48 in CTemplClass_CopyObject)
@@ -441,18 +481,33 @@ struct ObjectTemplated {
 #endif
 #endif
 };
+#if MWCC_ARM
+// b137: a variable's definition point is a source position of 12 bytes (CodeGen_GetNewVarInfo
+// copies it from the stream element's +0xE; CInline sets tokenfile and tokenoffset); the order
+// of its fields is provisional
+typedef TStreamPos VarDefLoc;
+#endif
 struct VarInfo {
     struct Object* func;
     SInt32 usage;
+#if MWCC_ARM
+    // b137: 0x20 bytes (CodeGen_GetNewVarInfo): noregister and used at +0x14, reg at +0x1C,
+    // regHi at +0x1E; varnumber is placed provisionally
+    VarDefLoc deftoken;
+    Boolean noregister;
+    Boolean used;
+    SInt16 varnumber;
+#else
     TStreamElement deftoken;
     SInt16 varnumber;
     Boolean noregister;
     Boolean used;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#endif
+#if MWCC_OLD
     // b69's VarInfo is 0x34 bytes (CodeGen_GetNewVarInfo 0x4337F0 allocates
     // and clears 0x34); 0x434410 (func_00438160) tests +0x2D, stores the
     // class at +0x2F (5 or 0) and the register at +0x30, 0x4341E0 the same
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3: 0x2C bytes (CodeGen_GetNewVarInfo lalloc(0x2C)); b69's four
     // bytes are flags (|= at +0x25) and the register class (+0x26), with the
     // register at +0x28
@@ -471,7 +526,9 @@ struct VarInfo {
     UInt8 rclass;
 #endif
 #else
-#if MWCCPS2
+#if MWCC_ARM
+    UInt8 unk18[2];
+#elif MWCCPS2
     UInt8 unk24
         [4]; // mwccps2 b210: rclass +0x31, reg +0x32 (func_0049DE40), 2 bytes more than mwccpsp
 #elif MWCCPSP
@@ -481,7 +538,7 @@ struct VarInfo {
     UInt8 flags;
     UInt8 rclass;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt16 reg;
     SInt16 regHi;
 };
@@ -495,7 +552,8 @@ struct VarInfo {
 #else
     SInt16 reg;
     SInt16 regHi;
-#if MWCCPS2
+#if MWCC_ARM
+#elif MWCCPS2
     UInt8 unk2C[2]; // mwccps2 b210: CodeGen_GetNewVarInfo allocates 0x38
 #elif MWCCPSP
     UInt8 unk2C[4]; // 3.0.1: CodeGen_GetNewVarInfo allocates 0x30

@@ -13,7 +13,7 @@ units and their defines in tools/mwccps2/<build>/units.txt:
 
   False  the GameCube-era front end, optimizer core and driver (no MWCCPSP)
   psp    the MIPS back end, as mwccps2 builds it (MWCCPSP, MWCCPS2,
-         MWCCPS2_BUILD=69: the b69 line's back end)
+         MWCC_OLD_BE145: the copied back end runs on b145's data)
   True   the PS2 driver glue, same defines
   b52    b52's IRO optimizer, 3.0.1's (MWCCPSP) with b52's differences
 
@@ -63,6 +63,12 @@ BUILDS = {
         "define": ["-DMWCCPS2_B69=1", "-DMWCCPS2_B011126=1"],
         "name": "mwccps2 3.0 011126",
     },
+    # 3.0.1 020123: 011126's code (MWCC_CORE_011126_LINE) with MWCC_CORE_B020123
+    "b020123": {
+        "orig": "PS2_3_0_1_020123",
+        "define": ["-DMWCCPS2_B69=1", "-DMWCCPS2_B020123=1"],
+        "name": "mwccps2 3.0.1 020123",
+    },
     # 2.3.3: b69's code with MWCC_CORE_B233; the native reads the copied back end's
     # one operand layout (MWCCPS2_B233_OPS301)
     "b233": {
@@ -102,8 +108,8 @@ FLAGS = [
 ]
 GROUPS = {
     "False": [],
-    "psp": ["-DMWCCPSP=1", "-DMWCCPS2=1", "-DMWCCPS2_BUILD=145"],
-    "True": ["-DMWCCPSP=1", "-DMWCCPS2=1", "-DMWCCPS2_BUILD=145"],
+    "psp": ["-DMWCCPSP=1", "-DMWCCPS2=1", "-DMWCC_OLD_BE145=1"],
+    "True": ["-DMWCCPSP=1", "-DMWCCPS2=1", "-DMWCC_OLD_BE145=1"],
     "b52": ["-DMWCCPSP=1"],
 }
 DARWIN = sys.platform == "darwin"

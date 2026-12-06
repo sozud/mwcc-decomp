@@ -45,25 +45,20 @@ extern UInt8 data_00625E9B;
 extern GList data_005EAF88; // the finished object file
 extern ObjSymCache* data_005EAF98[0x800]; // ELF symbol per link name, by hashval
 
-extern void func_004A16E0(void);
 extern void func_00439E20(void);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 extern void IRO_Setup(void);
 #endif
 #endif
 extern void func_00461EE0(void);
-extern void func_00463B40(void);
 extern void func_00531A60(void);
-extern HashNameNode* func_0049F6E0(Object* obj); // link name of an object
 extern void func_00530360(void);
-extern void func_004A16D0(void);
 extern void func_004B0000(void);
 extern void func_005317D0(void);
 extern void func_005303A0(GList* gl);
 extern CWMemHandle COS_DetachHandle(Handle* handle);
 extern void func_005302D0(SInt32* codesize, SInt32* idatasize, SInt32* udatasize);
-extern void func_00462860(Object* obj, void* data, SInt32 unk, SInt32 size);
 
 typedef struct ObjSectionPart {
     char* name;
@@ -113,7 +108,7 @@ extern void func_00531C10(Object* obj, Boolean global, ELFSymbol* sym, SInt32 si
 #define INSTR_OFFSET(i) (*(SInt32*)&((MPCode*)(i))->offset) // +0x1C
 #define INSTR_OP28(i) (*(SInt16*)&((MPCode*)(i))->op) // +0x28
 #define INSTR_OP44(i) (*(SInt16*)&((MPCode*)(i))->args[0].reg) // +0x44
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 SInt32 ObjGen_DefineSection(
     char* name, char* elfname, char* bssname, char* addressing, char* access
 );
@@ -139,7 +134,7 @@ extern Boolean is_const_object(Object* obj);
 void ObjGen_Setup(void) {
     UInt32 flags;
     SInt32 i;
-#if MWCCPS2 && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if MWCC_PS2
     ELFSection* comment;
 #endif
 
@@ -148,8 +143,8 @@ void ObjGen_Setup(void) {
         data_00625388 |= 0x20000000;
     }
     func_004A16E0();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     func_00439E20();
 #else
     // b69 0x489EC0: GC's optimizer has no hooks; its IRO_Setup (0x43AC90)
@@ -172,7 +167,7 @@ void ObjGen_Setup(void) {
     data_00625E9B = 0;
     func_00461EE0();
     data_005EAF88.data = NULL;
-    func_00463B40();
+    ObjGen_InitSections();
 #if MWCCPS2 // b210/b198: cleared eight at a time
     for (i = 0; i < 0x800;) {
         SInt32 base = i;
@@ -205,10 +200,10 @@ void ObjGen_Setup(void) {
 #else
     ELF_Init(8, flags | 0x970000, copts.littleendian ? 1 : 2); // EM_MIPS
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     ELF_AddString(ELF_NewSection(".comment", SHT_PROGBITS, 0), "MW MIPS C Compiler (3.0.0)");
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
     ELF_AddString(
         ELF_NewSection(".comment", SHT_PROGBITS, 0), "MW MIPS C Compiler (2.3.1.01)"
     ); // 2.3.3's string
@@ -234,7 +229,7 @@ ELFSymbol* ObjGen_GetELFSymbol(Object* obj) {
     HashNameNode* name;
     ObjSymCache* entry;
 
-    name = func_0049F6E0(obj);
+    name = CMangler_GetLinkName(obj);
     for (entry = data_005EAF98[name->hashval]; entry; entry = entry->next) {
         if (entry->name == name) {
             return entry->sym;
@@ -247,7 +242,7 @@ ELFSymbol* ObjGen_GetELFSymbol(Object* obj) {
     data_005EAF98[name->hashval] = entry;
     entry->name = name;
     if (obj->datatype == DDATA) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         entry->sym = ELF_NewUndefinedSymbol(
             name->name, 0, 1, 1, obj->type->size, 0
         ); // STB_GLOBAL, STT_OBJECT
@@ -278,7 +273,7 @@ void ObjGen_Cleanup(void) {
 }
 
 void ObjGen_Finish(void) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     Float* value;
     PooledFloat* pf;
     Object* obj;
@@ -303,32 +298,32 @@ void ObjGen_Finish(void) {
         obj = pf->object;
         type = obj->type;
         value = OBJECT_VALUE_PTR(obj);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (TYPE_INTEGRAL(type)->integral == IT_FLOAT ||
             (type->type == TYPEFLOAT && type->size == 4)) {
 #else
         if (TYPE_INTEGRAL(type)->integral == IT_FLOAT ||
             (type->type == TYPEFLOAT && type->size == 4)) {
 #endif
-#if MWCCPS2 // b210/b198: a float and a double local
+#if MWCC_PS2_SHARED // b210/b198: a float and a double local
             single = value->data.value;
-            func_00462860(obj, &single, 0, 4);
+            ObjGen_EmitData(obj, &single, 0, 4);
         } else {
             wide = value->data.value;
-            func_00462860(obj, &wide, 0, 8);
+            ObjGen_EmitData(obj, &wide, 0, 8);
         }
 #else
             f = value->data.value;
             buf.w[1] = *(SInt32*)&f;
-            func_00462860(obj, &buf.w[1], 0, 4);
+            ObjGen_EmitData(obj, &buf.w[1], 0, 4);
         } else {
             buf.d = value->data.value;
-            func_00462860(obj, &buf, 0, 8);
+            ObjGen_EmitData(obj, &buf, 0, 8);
         }
 #endif
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.mips_option132 == 1) {
 #else
     if (copts.mips_option132 == 1) {
@@ -338,7 +333,7 @@ void ObjGen_Finish(void) {
     if (InitGList(&data_005EAF88, 0x8000)) {
         CError_NoMem();
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (getenv("MWCCPSP_TRACE")) {
         fprintf(
             stderr,
@@ -356,7 +351,7 @@ void ObjGen_Finish(void) {
     }
 #endif
     func_005303A0(&data_005EAF88);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (getenv("MWCCPSP_TRACE")) {
         void** rec = (void**)data_005EAF88.data;
         fprintf(
@@ -377,7 +372,7 @@ void ObjGen_Finish(void) {
     cparamblkptr->object.objectdata = COS_DetachHandle((Handle*)&data_005EAF88);
 #endif
     data_005EAF88.data = NULL;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     func_005302D0(
         &cparamblkptr->object.codesize,
         &cparamblkptr->object.idatasize,
@@ -394,7 +389,7 @@ void ObjGen_Finish(void) {
 }
 
 // Which section an object goes in.
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x0046EF20, b210): the data type tested as a range, the name text in a local, the
 // size test written the other way round (the PS2 b198 decompilation's fn_0046EF20)
 SInt32 ObjGen_GetObjectSection(Object* obj) {
@@ -495,14 +490,27 @@ SInt32 ObjGen_GetObjectSection(Object* obj) {
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-19)
 #endif
 void ObjGen_GetObjectAddress(Object* obj, ObjAddress* addr) {
+#if MWCC_PS2
+    VarInfo* vi;
+#endif
     SInt32 sec;
 
     addr->gpreg = 0;
+#if MWCC_PS2
+    if (!obj ||
+        (obj->datatype == DDATA &&
+         (vi = obj->u.data.info) != NULL &&
+         (vi->reg || vi->unk24[2] == 5 || (vi->unk24[3] && !vi->unk24[2])))) {
+        addr->basereg = -1;
+        addr->near = 0;
+        return;
+    }
+#else
     if (!obj) {
         addr->basereg = -1;
         addr->near = 0;
@@ -512,14 +520,14 @@ void ObjGen_GetObjectAddress(Object* obj, ObjAddress* addr) {
     // b210 (0x46EE20): a global bound to a register (its register-variable
     // record at +0x3C: class at +0x2E, register at +0x32) has no address
     if (obj->datatype == DDATA) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         char* rv = (char*)OBJ_DATA_INFO(obj); // 2.3.3: Object is 0x30 bytes
 #elif MWCCPSP_NATIVE
         char* rv = (char*)obj->u.data.info;
 #else
         char* rv = *(char**)((char*)obj + 0x3C);
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (rv &&
             (*(SInt16*)PS2_VARINFO_AT(rv, 0x32) ||
              *PS2_VARINFO_AT(rv, 0x2E) == 5 ||
@@ -535,22 +543,22 @@ void ObjGen_GetObjectAddress(Object* obj, ObjAddress* addr) {
         }
     }
 #endif
+#endif
     if (obj->datatype == DLOCAL) {
         addr->basereg = data_00625E3E;
         addr->near = 0;
         return;
     }
 
-    sec = ObjGen_GetObjectSection(obj);
-    switch (data_005ECF98[sec].mode) {
+    switch (data_005ECF98[sec = ObjGen_GetObjectSection(obj)].mode) {
+        case 1:
+            addr->basereg = 0;
+            addr->near = 1;
+            break;
         case 0:
         case 2:
             addr->basereg = 0;
             addr->near = 0;
-            break;
-        case 1:
-            addr->basereg = 0;
-            addr->near = 1;
             break;
         case 3:
             if (copts.mips_option08) {
@@ -583,7 +591,7 @@ void ObjGen_GetObjectAddress(Object* obj, ObjAddress* addr) {
             break;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -618,7 +626,7 @@ void ObjGen_InitSections(void) {
         data_00624764 = ObjGen_DefineSection("data", ".data", ".bss", "far_absolute", "RW");
         data_006241DC = ObjGen_DefineSection("vtables", ".vtables", NULL, "far_absolute", "R");
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     data_00625880 =
         ObjGen_DefineSection("scratchpad", ".spad_data", ".spad_bss", "far_absolute", "RW");
 #else
@@ -631,7 +639,7 @@ void ObjGen_InitSections(void) {
 #endif
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 SInt32 ObjGen_DefineSection(
     char* name, char* elfname, char* bssname, char* addressing, char* access
 ) {
@@ -642,7 +650,7 @@ SInt32 ObjGen_DefineSection(
 #endif
     UInt8 mode;
     UInt32 flags;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ObjSectionInfo* info;
     SInt32 i;
     ObjSectionInfo* scan;
@@ -692,7 +700,7 @@ SInt32 ObjGen_DefineSection(
         flags += 0x80000000;
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     i = 1;
     if (data_00625310 > 1) {
         scan = &data_005ECF98[1];
@@ -760,7 +768,7 @@ void ObjGen_GenerateMWCats(Object* obj, SInt32 codesize) {
     SInt32 addroffset;
     char* name;
 
-    linkname = func_0049F6E0(obj)->name;
+    linkname = CMangler_GetLinkName(obj)->name;
     funcsym = ObjGen_GetELFSymbol(obj);
     section = ELF_NewSection(".mwcats", 0xCA2A82C2, 0);
     section->shdr.sh_link = funcsym->sym.st_shndx;
@@ -770,7 +778,7 @@ void ObjGen_GenerateMWCats(Object* obj, SInt32 codesize) {
     count = 0;
     for (node = data_00624FD0; node; node = node->next) {
         instr = CODENODE_INSTR(node);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (instr &&
             (INSTR_FLAGS(instr) & 0x80000) &&
             !(INSTR_OP28(instr) == 0x3B && INSTR_OP44(instr) == 0x1F)) {
@@ -812,7 +820,7 @@ void ObjGen_GenerateMWCats(Object* obj, SInt32 codesize) {
     if (count) {
         for (node = data_00624FD0; node; node = node->next) {
             instr = CODENODE_INSTR(node);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (instr &&
                 (INSTR_FLAGS(instr) & 0x80000) &&
                 !(INSTR_OP28(instr) == 0x3B && INSTR_OP44(instr) == 0x1F)) {
@@ -834,7 +842,7 @@ void ObjGen_GenerateMWCats(Object* obj, SInt32 codesize) {
 
     name = galloc(strlen(linkname) + 10);
     sprintf(name, ".mwcats_%s", linkname);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ELF_AddReloc(
         2, ELF_NewSymbol(name, section->index, 0, 3, size, buf, 4), addroffset, funcsym, 0
     ); // R_MIPS_32
@@ -938,8 +946,8 @@ void ObjGen_EmitData(Object* obj, void* data, ObjDataReloc* relocs, SInt32 size)
         }
     }
 
-    if (obj->datatype == DLOCAL || !strchr(func_0049F6E0(obj)->name, '$')) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+    if (obj->datatype == DLOCAL || !strchr(CMangler_GetLinkName(obj)->name, '$')) {
+#if MWCC_OLD
         if (COPTS_X.mips_option132 == 1) {
 #else
         if (copts.mips_option132 == 1) {
@@ -948,7 +956,7 @@ void ObjGen_EmitData(Object* obj, void* data, ObjDataReloc* relocs, SInt32 size)
         }
     }
 
-    linkname = func_0049F6E0(obj)->name;
+    linkname = CMangler_GetLinkName(obj)->name;
     ObjGen_GetObjectAddress(obj, &objaddr);
     if (objaddr.basereg == 23) {
         kind = 2;
@@ -1109,7 +1117,8 @@ void ObjGen_EmitCode(Object* obj, void* code, SInt32 size, ObjCodeReloc* relocs)
                     piccount++;
                 }
             }
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x48A41F): every relocation has a target
+// 011126 (0x48A41F): every relocation has a target (020123 tests it, as b69 does)
+#if !OLD_IS(OLD_011126)
             if (r->target)
 #endif
             {
@@ -1118,7 +1127,7 @@ void ObjGen_EmitCode(Object* obj, void* code, SInt32 size, ObjCodeReloc* relocs)
         }
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (COPTS_X.mips_option132 == 1) {
 #else
     if (copts.mips_option132 == 1) {
@@ -1126,7 +1135,7 @@ void ObjGen_EmitCode(Object* obj, void* code, SInt32 size, ObjCodeReloc* relocs)
         func_00531D90(obj, bind != 0, elfsym, savedsize);
     }
 
-    linkname = func_0049F6E0(obj)->name;
+    linkname = CMangler_GetLinkName(obj)->name;
     ObjGen_GetObjectAddress(obj, &objaddr);
     if (objaddr.basereg == 23) {
         kind = 2;
@@ -1311,7 +1320,7 @@ int func_004642D0(HashNameNode* attr, Type* type, DeclInfo* declinfo) {
         } else if (!strcmp(name, "SI") || !strcmp(name, "__SI__")) {
             stype = TYPE(&stsignedint);
             utype = TYPE(&stunsignedint);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (!strcmp(name, "DI") ||
                    !strcmp(name, "__DI__") ||
                    !strcmp(name, "V2SI") ||
@@ -1322,14 +1331,14 @@ int func_004642D0(HashNameNode* attr, Type* type, DeclInfo* declinfo) {
                    !strcmp(name, "V2SI") ||
                    !strcmp(name, "__V2SI__")) {
 #endif
-#if MWCCPS2 && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52) // b210/b198: DI is long
+#if MWCC_PS2 // b210/b198: DI is long
             stype = TYPE(&stsignedlong);
             utype = TYPE(&stunsignedlong);
 #else
             stype = TYPE(&stsignedlonglong);
             utype = TYPE(&stunsignedlonglong);
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (!strcmp(name, "TI") ||
                    !strcmp(name, "__TI__") ||
                    !strcmp(name, "V4SF") ||
@@ -1398,7 +1407,7 @@ int func_004642D0(HashNameNode* attr, Type* type, DeclInfo* declinfo) {
         declinfo->exportflags |= 0x10;
         return 1;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!strcmp(attr->name, "import") ||
         !strcmp(attr->name, "__import__") ||
         !strcmp(attr->name, "dllimport") ||
@@ -1412,7 +1421,7 @@ int func_004642D0(HashNameNode* attr, Type* type, DeclInfo* declinfo) {
         declinfo->exportflags |= 0x20;
         return 1;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!strcmp(attr->name, "export") ||
         !strcmp(attr->name, "__export__") ||
         !strcmp(attr->name, "dllexport") ||
@@ -1529,7 +1538,7 @@ void func_004624F0(Object* func, SInt32 codesize, void* data, SInt32 datasize, O
     }
     rec[0] = 0;
     rec[1] = codesize;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     rec[2] =
         (copts.mips_option08 || copts.mips_option07) ? ObjGen_ExceptionTableKind(data_00624FDC) : 0;
 #else
@@ -1554,7 +1563,7 @@ void ObjGen_SetupSym(void) {}
 
 // 0x462F00: constant data: as other data, but the object file is marked as
 // having some (data_00625E9B)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void ObjGen_DeclareReadOnlyData(
     Object* object, const void* data, OLinkList* list, unsigned int size
 ) {
@@ -1567,7 +1576,7 @@ void ObjGen_DeclareReadOnlyData(
     ObjGen_DeclareData(object, data, list, size);
 }
 
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if !MWCC_OLD
 // 3.0.1 (b219 0x464BE0, b210/b198 0x470030): the type of a struct's (or class's) only
 // member, if a float; the class case is CMachine.c's, a call from here
 extern Type* CMach_ClassSingleFloat(TypeClass* tclass);

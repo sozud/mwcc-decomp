@@ -24,7 +24,7 @@
 
 extern "C" {
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1's CWNewAccessPathInfo as the shell sees it
 struct ShellNewAccessPathInfo {
     OSSpec pathSpec;
@@ -43,7 +43,15 @@ CW_CALLBACK UCBParserAddAccessPath(CWPluginContext context, const CWNewAccessPat
     Path* found;
     int failed;
 
+#if MWCC_OLD_LATE && MWCCPSP_NATIVE
+    // the native b52's parser side (Projects.c AddAccessPath) still converts the path to its
+    // FSSpec, of an OSSpec's size: back to the OSSpec this callback reads
+    if (OS_FSSpec_To_OSSpec(&info->pathSpec, &oss)) {
+        return cwErrInvalidParameter;
+    }
+#else
     oss = API->pathSpec;
+#endif
 
     if (optsCmdLine.verbose > 2) {
         CLReport(CLStr77, " search path", OS_PathSpecToString(&oss.path, STSbuf, sizeof(STSbuf)));
@@ -265,11 +273,7 @@ CW_CALLBACK UCBParserSetOutputFileDirectory(CWPluginContext context, const CWFil
 #endif
 
     gTarg->outputDirectory = fss.path;
-#if MWCCPSP
-    context->outputFileDirectory = fss;
-#else
     context->outputFileDirectory = *idefss;
-#endif
 
     return cwNoErr;
 }
@@ -380,16 +384,18 @@ static CWParserCallbacks parser_cb = {
     UCBParserAddOverlay1,
     UCBParserAddSegment,
     UCBParserSetSegment,
+#if !MWCCPSP
     NULL
+#endif
 };
 // clang-format on
 }
 
 #if MWCCPSP
-CWParserContext::CWParserContext()
-    : CWPluginPrivateContext(CWDROPINPARSERTYPE, sizeof(CWParserContext)) {
+void CWParserContext::init() {
+    CWPluginPrivateContext::init(CWDROPINPARSERTYPE, sizeof(CWParserContext));
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 CWParserContext::CWParserContext()
     : CWPluginPrivateContext(CWDROPINPARSERTYPE, sizeof(CWParserContext)) {
 #else
@@ -407,4 +413,10 @@ CWParserContext::CWParserContext() : CWPluginPrivateContext(CWDROPINPARSERTYPE, 
     callbacks = &parser_cb;
 }
 
+#if MWCCPSP
+void CWParserContext::term() {
+    CWPluginPrivateContext::term();
+}
+#else
 CWParserContext::~CWParserContext() {}
+#endif

@@ -1,6 +1,7 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CInt64.h"
 #include "compiler/CParser.h"
 #include "compiler/CError.h"
@@ -12,7 +13,7 @@
 #if MWCCPS2
 // b210 (0x49AFC0, 0x49B060): 64-bit registers, so zext/sext shift by
 // 64 - bits with dsll/dsll32 and dsrl(32)/dsra(32); no seb/seh on the R5900.
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b210 (0x49AFC0, 0x49B060): 64-bit registers, so zext/sext shift by
 // 64 - bits with dsll/dsll32 and dsrl(32)/dsra(32); no seb/seh on the R5900.
 BE_NOINLINE void func_0048F6D0(MPCode* pc) {
@@ -37,7 +38,7 @@ __declspec(noinline) void func_0048F6D0(MPCode* pc) {
         shift = 64 - bits;
         if (shift >= 32) {
             pc->op = 0x85; // dsll32, then dsrl32
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             p = makepcode(OPC(0x8B), pc->args[0].reg, pc->args[0].reg, shift - 32);
 #else
             p = makepcode(0x8B, pc->args[0].reg, pc->args[0].reg, shift - 32);
@@ -45,7 +46,7 @@ __declspec(noinline) void func_0048F6D0(MPCode* pc) {
             shift += -32;
         } else {
             pc->op = 0x84; // dsll, then dsrl
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             p = makepcode(OPC(0x8A), pc->args[0].reg, pc->args[0].reg, shift);
 #else
             p = makepcode(0x8A, pc->args[0].reg, pc->args[0].reg, shift);
@@ -56,7 +57,7 @@ __declspec(noinline) void func_0048F6D0(MPCode* pc) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 BE_NOINLINE void func_0048F750(MPCode* pc) {
 #else
 __declspec(noinline) void func_0048F750(MPCode* pc) {
@@ -66,7 +67,7 @@ __declspec(noinline) void func_0048F750(MPCode* pc) {
 
     if (shift >= 32) {
         pc->op = 0x85; // dsll32, then dsra32
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         p = makepcode(OPC(0x88), pc->args[0].reg, pc->args[0].reg, shift - 32);
 #else
         p = makepcode(0x88, pc->args[0].reg, pc->args[0].reg, shift - 32);
@@ -74,7 +75,7 @@ __declspec(noinline) void func_0048F750(MPCode* pc) {
         pc->args[2].value = shift - 32;
     } else {
         pc->op = 0x84; // dsll, then dsra
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         p = makepcode(OPC(0x87), pc->args[0].reg, pc->args[0].reg, shift);
 #else
         p = makepcode(0x87, pc->args[0].reg, pc->args[0].reg, shift);
@@ -134,10 +135,10 @@ extern SInt32 data_0062421C; // stack alignment
 extern SInt32 data_00624FCC; // locals start
 extern SInt32 data_0062597C; // frame size
 extern SInt32 data_005F0BDC;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern struct Alias* make_alias(Object* obj, SInt32 offset, SInt32 size);
 #endif
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 extern void func_0048F7C0(UInt8 save, MPCode* at, SInt32* x); // save/restore (interrupt)
 #else
 extern void func_0048F7C0(int start, MPCode* at, SInt32* x); // save/restore (interrupt)
@@ -145,7 +146,7 @@ extern void func_0048F7C0(int start, MPCode* at, SInt32* x); // save/restore (in
 extern void func_0048EF70(Boolean save, MPCode* at); // save/restore registers
 extern void func_0048B5D0(MPCode** ppc, Boolean flag); // expand a macro
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // b210/b198: an interrupt function saves every register it writes (b198 0x49AE70, 0x49B080)
 extern UInt16 data_00625E52; // load-word opcode
 extern UInt16 data_00625E5C; // store-word opcode
@@ -184,7 +185,11 @@ void func_0048F7C0(UInt8 save, MPCode* at, SInt32* x) {
     if (copts.fp_library & 1) {
         for (reg = 0; reg < 32; reg++) {
             if (mask[1] & (1U << reg)) {
+#if PS2_BEFORE(103)
+                op = save ? 0xC4 : 0x96; // b95 saves with sdc1 (b119: sdc2)
+#else
                 op = save ? 0xC5 : 0x96;
+#endif
                 pc = makepcode((SInt16)op, reg, 0, offset, 29);
                 insertpcodebefore(at, pc);
                 offset += data_00624788;
@@ -262,12 +267,23 @@ SInt32 func_0048F9D0(Object* func, SInt32* x) {
 #undef mask
 #endif
 
+#if OLD_IS(OLD_233)
+// 2.3.3 (func_0048ED20 0x4A1F20): size at +2, 2-byte packing
+#pragma pack(push, 2)
+typedef struct FrameInfo {
+    UInt8 valid; // +0
+    UInt8 framereg; // +1
+    SInt32 size; // +2
+} FrameInfo;
+#pragma pack(pop)
+#else
 typedef struct FrameInfo {
     UInt8 valid; // +0
     UInt8 framereg; // +1
     UInt8 pad[2];
     SInt32 size; // +4
 } FrameInfo;
+#endif
 
 extern FrameInfo data_0060EF38; // the frame of the function being finished
 extern SInt16 data_00625E3E; // frame register
@@ -280,13 +296,13 @@ void func_0048ED20(MPCode* pc) {
     SInt32 n;
 
     if (data_00625EAE) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         move = makepcode(OPC(0xAA), 29, 30); // move $sp, $fp
 #else
         move = makepcode(0xAA, 29, 30); // move $sp, $fp
 #endif
         insertpcodebefore(pc, move);
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4A1F31) marks neither frame adjustment of .end
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4A1F31) marks neither frame adjustment of .end
         move->flags |= 0x100;
 #endif
     }
@@ -295,8 +311,8 @@ void func_0048ED20(MPCode* pc) {
     } else {
         func_0048EF70(0, pc);
     }
-#if MWCCPS2 && MWCCPS2_BUILD < 210
-    // b145 records the frame here too
+#if !V301_SINCE(210)
+    // b145 (and PSP b205) records the frame here too
     data_0060EF38.valid = 1;
     data_0060EF38.framereg = data_00625E3E;
     n = ((data_00624FCC + (data_0062421C - 1)) & ~(data_0062421C - 1)) + data_0062597C;
@@ -307,14 +323,14 @@ void func_0048ED20(MPCode* pc) {
     if (n) {
         CInt64_SetLong(&size, n);
         p = makepcode(MACRO_OP(0x01), 29, 29, size); // addiu $sp, $sp, size
-#if MWCC_CORE != MWCC_CORE_B233 // (0x4A1FBC)
+#if !OLD_IS(OLD_233) // (0x4A1FBC)
         p->flags |= 0x100;
 #endif
         insertpcodebefore(pc, p);
         func_0048B5D0(&p, 0);
     }
     if (copts.interrupt) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         p = makepcode(OPC(0x8F)); // eret
 #else
         p = makepcode(0x8F); // eret
@@ -322,7 +338,7 @@ void func_0048ED20(MPCode* pc) {
         p->flags |= 0x80000;
         insertpcodebefore(pc, p);
     } else if (!data_00625EA4) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         p = makepcode(OPC(0x3B), 31); // jr $ra
 #else
         p = makepcode(0x3B, 31); // jr $ra
@@ -333,7 +349,7 @@ void func_0048ED20(MPCode* pc) {
     deletepcode(pc);
 }
 
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 expands .start inline (func_0048B5D0)
+#if PS2_SINCE(198) || PSP_SINCE(210) // b145, PSP b205: .start inline (func_0048B5D0)
 // .start: the prologue.
 void func_0048EE70(MPCode* pc) {
     MPCode* p;
@@ -347,7 +363,7 @@ void func_0048EE70(MPCode* pc) {
     if (data_0062597C + data_00624FCC) {
         CInt64_SetLong(&size, -n);
         p = makepcode(MACRO_OP(0x01), 29, 29, size); // addiu $sp, $sp, -size
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3's .start (0x4A1E30) does not mark it
+#if !OLD_IS(OLD_233) // 2.3.3's .start (0x4A1E30) does not mark it
         p->flags |= 0x100;
 #endif
         insertpcodebefore(pc, p);
@@ -427,7 +443,7 @@ void func_0048EF70(Boolean save, MPCode* at) {
             }
             if ((data_006241D8->intregs & (BIT32(r))) && ((BIT32(r)) & 0xC0FF0000)) {
                 offset -= 16;
-#if MWCC_CORE == MWCC_CORE_B233 // 2.3.3 (0x4A1BC0) saves $ra as a quadword too
+#if OLD_IS(OLD_233) // 2.3.3 (0x4A1BC0) saves $ra as a quadword too
                 if (0) {
 #else
                 if (r == 31) {
@@ -603,14 +619,13 @@ extern UInt16 data_00625CE4[]; // macro opcode -> instruction (from 0x518)
 extern UInt16 data_00625B86[]; // ... -> the alternative instruction
 extern UInt16 data_00625E48; // the move opcode
 extern Object* data_005F0BF8; // the function being expanded
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3: const (compiler/CInt64.h)
+#if !OLD_IS(OLD_233) // 2.3.3: const (compiler/CInt64.h)
 extern CInt64 cint64_zero;
 extern CInt64 cint64_one;
 #endif
 extern const CInt64 data_005D0074; // 0x7FF8
 extern MOperand func_004C3E70(SInt16 reg, UInt8 rclass, UInt16 flags);
 extern MOperand func_004C3D90(SInt32 value);
-extern MPCode* func_00480420(int op, SInt16 nargs);
 
 #define MACRO_FILE "BE_macro.c"
 #define REAL(op) data_00625CE4[(op) - BE_NUM_OPCODES]
@@ -620,7 +635,7 @@ extern MPCode* func_00480420(int op, SInt16 nargs);
 #define AT_DEF() func_004C3E70(1, 0, 2)
 #if MWCCPS2
 #define SELF (&pc) // b210 recurses on its local copy, never on ppc
-#if MWCC_CORE == MWCC_CORE_B233 && MWCCPS2_B233_OPS301
+#if OLD_IS(OLD_233) && MWCCPS2_B233_OPS301
 // 2.3.3's constants are 64-bit CInt64s at +2 (hi, then lo: value, value2 in
 // the OPS301 operand), so its li expansion sees a negative 32-bit constant
 // as hi -1 and loads it with lui/ori, not as a 64-bit value
@@ -664,7 +679,7 @@ static void split_unaligned2(MPCode** ppc, Boolean flag, UInt16 first, UInt16 se
 
 // lui + %lo pair through $at for a memory operand; pc becomes the %lo half.
 static MPCode* at_hi(MPCode* pc, SInt32 value) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     MPCode* p = makepcode(OPC(0x90), 1, HI16(value));
 #else
     MPCode* p = makepcode(0x90, 1, HI16(value));
@@ -679,7 +694,7 @@ static MPCode* at_hi(MPCode* pc, SInt32 value) {
 // b145's asserts sit 18 lines earlier, the flag checks (607) 22 lines earlier
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -18
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198) || MWCC_OLD
 #define FLAG_LINE 585
 #else
 #define FLAG_LINE 607
@@ -697,7 +712,7 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
     SInt32 value;
     ObjAddress addr;
     MOperand tmp;
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if !(PS2_SINCE(198) || PSP_SINCE(210))
     CInt64 size;
 #endif
 
@@ -707,10 +722,10 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
     }
     switch (op) {
         case MACRO_OP(0xA3): // .start
-#if MWCCPS2 && MWCCPS2_BUILD < 198
-            // b145: func_0048EE70 inline, without recording the frame (.end does)
+#if !(PS2_SINCE(198) || PSP_SINCE(210))
+            // b145 and PSP b205: func_0048EE70 inline, without recording the frame (.end does)
             if (data_0062597C + data_00624FCC) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 CInt64_SetLong(
                     &size,
                     -(((data_00624FCC + (data_0062421C - 1)) & ~(data_0062421C - 1)) +
@@ -724,7 +739,7 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
                 );
 #endif
                 p = makepcode(MACRO_OP(0x01), 29, 29, size); // addiu $sp, $sp, -size
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                 p->flags |= 0x100;
 #endif
                 insertpcodebefore(pc, p);
@@ -736,7 +751,7 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
                 func_0048EF70(1, pc);
             }
             if (data_00625EAE) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodebefore(pc, makepcode(OPC(0xAA), 30, 29)); // move $fp, $sp
 #else
                 insertpcodebefore(pc, makepcode(0xAA, 30, 29)); // move $fp, $sp
@@ -754,7 +769,7 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
             deletepcode(pc);
             break;
         case MACRO_OP(0x98): // .restoreGP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             p = makepcode(OPC(0x9D), 28, 0, data_00624D70, 29);
 #else
             p = makepcode(0x9D, 28, 0, data_00624D70, 29);
@@ -763,12 +778,12 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
             deletepcode(pc);
             break;
         case MACRO_OP(0x81): // sext
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198) || MWCC_OLD
             // b145: func_0048F750 inline
             value = 64 - pc->args[2].value;
             if (value >= 32) {
                 pc->op = 0x85; // dsll32, then dsra32
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 p = makepcode(OPC(0x88), pc->args[0].reg, pc->args[0].reg, value - 32);
 #else
                 p = makepcode(0x88, pc->args[0].reg, pc->args[0].reg, value - 32);
@@ -776,7 +791,7 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
                 value += -32;
             } else {
                 pc->op = 0x84; // dsll, then dsra
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 p = makepcode(OPC(0x87), pc->args[0].reg, pc->args[0].reg, value);
 #else
                 p = makepcode(0x87, pc->args[0].reg, pc->args[0].reg, value);
@@ -807,7 +822,7 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
                 pc->op = PS2_OP(0xD7);
             } else if (pc->args[1].reg != 0) {
                 pc->op = PS2_OP(0xE4);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodeafter(pc, makepcode(OPC(0xD7), pc->args[0].reg, 0, pc->args[0].reg));
 #else
                 insertpcodeafter(pc, makepcode(PS2_OP(0xD7), pc->args[0].reg, 0, pc->args[0].reg));
@@ -823,7 +838,7 @@ void func_0048B5D0(MPCode** ppc, Boolean flag) {
             pc->op = MACRO_OP(0x97);
             func_0048B5D0(SELF, flag);
 seq_tail:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             insertpcodeafter(pc, makepcode(OPC(0xD6), pc->args[0].reg, pc->args[0].reg, 1));
 #else
             insertpcodeafter(pc, makepcode(PS2_OP(0xD6), pc->args[0].reg, pc->args[0].reg, 1));
@@ -831,7 +846,7 @@ seq_tail:
             break;
         case MACRO_OP(0x45): // la of a label
 la_label:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             p = makepcode(OPC(0x90), pc->args[0].reg, 0);
 #else
             p = makepcode(0x90, pc->args[0].reg, 0);
@@ -888,7 +903,7 @@ la_label:
                 insertpcodebefore(pc, p);
                 deletepcode(pc);
             } else if (addr.basereg == 23) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 p = makepcode(OPC(0x90), reg, HI16(value));
 #else
                 p = makepcode(0x90, reg, HI16(value));
@@ -917,7 +932,7 @@ la_label:
                     p->alias = pc->alias;
                     goto replace_with_p;
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 p = makepcode(OPC(0x90), reg, HI16(value));
 #else
                 p = makepcode(0x90, reg, HI16(value));
@@ -961,7 +976,7 @@ la_label:
             lo = LI_LO(pc->args[1]);
             reg = pc->args[0].reg;
             if (copts.mips_isa >= 3 &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 ((hi != 0 && hi != -1) ||
                  (hi == -1 && !(lo & 0x80000000)) ||
                  (hi == 0 && (lo & 0x80000000)))) {
@@ -977,7 +992,7 @@ la_label:
                 if (flag) {
                     CError_Internal(MACRO_FILE, FLAG_LINE);
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodebefore(pc, makepcode(OPC(0xBF), reg, 0, (UInt16)(hi >> 16)));
                 insertpcodebefore(pc, makepcode(OPC(0x84), pc->args[0].reg, pc->args[0].reg, 16));
 #else
@@ -985,7 +1000,7 @@ la_label:
                 insertpcodebefore(pc, makepcode(0x84, pc->args[0].reg, pc->args[0].reg, 16));
 #endif
                 if ((UInt16)hi) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     insertpcodebefore(
                         pc, makepcode(OPC(0xBF), pc->args[0].reg, pc->args[0].reg, (UInt16)hi)
                     );
@@ -995,14 +1010,14 @@ la_label:
                     );
 #endif
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodebefore(pc, makepcode(OPC(0x84), pc->args[0].reg, pc->args[0].reg, 16));
 #else
                 insertpcodebefore(pc, makepcode(0x84, pc->args[0].reg, pc->args[0].reg, 16));
 #endif
                 lo = LI_LO(pc->args[1]);
                 if ((lo >> 16) & 0xFFFF) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     insertpcodebefore(
                         pc,
                         makepcode(OPC(0xBF), pc->args[0].reg, pc->args[0].reg, (lo >> 16) & 0xFFFF)
@@ -1016,13 +1031,13 @@ la_label:
                     );
 #endif
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodebefore(pc, makepcode(OPC(0x84), pc->args[0].reg, pc->args[0].reg, 16));
 #else
                 insertpcodebefore(pc, makepcode(0x84, pc->args[0].reg, pc->args[0].reg, 16));
 #endif
                 if ((UInt16)lo) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     insertpcodebefore(
                         pc, makepcode(OPC(0xBF), pc->args[0].reg, pc->args[0].reg, (UInt16)lo)
                     );
@@ -1040,7 +1055,7 @@ la_label:
                 if (flag) {
                     CError_Internal(MACRO_FILE, FLAG_LINE);
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 p = makepcode(OPC(0x90), 1, HI16(lo));
 #else
                 p = makepcode(0x90, 1, HI16(lo));
@@ -1076,7 +1091,7 @@ la_label:
                 if (flag) {
                     CError_Internal(MACRO_FILE, FLAG_LINE);
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodebefore(pc, makepcode(OPC(0x90), 1, (UInt16)(lo >> 16)));
                 insertpcodebefore(pc, makepcode(OPC(0xBF), pc->args[0].reg, 1, lo & 0xFFFF));
 #else
@@ -1098,7 +1113,7 @@ replace_with_p:
             insertpcodebefore(pc, p);
             deletepcode(pc);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x31):
         case MACRO_OP(0x33):
         case MACRO_OP(0x35):
@@ -1146,7 +1161,7 @@ replace_with_p:
             insertpcodebefore(pc, q);
             deletepcode(pc);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x42):
         case MACRO_OP(0x43):
         case MACRO_OP(0x95):
@@ -1161,7 +1176,7 @@ replace_with_p:
             IMM(pc->args[2]) = CInt64_Neg(IMM(pc->args[2]));
             func_0048B5D0(SELF, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x48):
         case MACRO_OP(0x6C): // l.d, s.d
 #else
@@ -1194,7 +1209,7 @@ replace_with_p:
             func_0048B5D0(&p, flag);
             func_0048B5D0(SELF, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x8E):
         case MACRO_OP(0x90): // sle with an immediate: slt with imm + 1
 #else
@@ -1205,7 +1220,7 @@ replace_with_p:
             IMM(pc->args[2]) = CInt64_Add(IMM(pc->args[2]), cint64_one);
             func_0048B5D0(SELF, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x00):
         case MACRO_OP(0x01):
         case MACRO_OP(0x2F):
@@ -1222,7 +1237,7 @@ replace_with_p:
                 pc->op = real;
                 break;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (!pc->unk38 &&
                 CInt64_Greater(IMM(pc->args[2]), cint64_zero) &&
 #else
@@ -1241,7 +1256,7 @@ replace_with_p:
                 insertpcodeafter(pc, p);
                 break;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (!pc->unk38 &&
                 CInt64_Less(IMM(pc->args[2]), cint64_zero) &&
 #else
@@ -1261,7 +1276,7 @@ replace_with_p:
                 break;
             }
             goto li_at_arg2;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x91):
         case MACRO_OP(0x92): // slt with an immediate
 #else
@@ -1288,7 +1303,7 @@ li_at_arg2:
             pc->alias = NULL;
             func_0048B5D0(&p, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x55):
         case MACRO_OP(0x77): // lw, sw
 #else
@@ -1311,7 +1326,7 @@ li_at_arg2:
                 split_unaligned2(SELF, flag, MACRO_OP(0x7D), MACRO_OP(0x7E), 3);
             }
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x4A):
         case MACRO_OP(0x6F): // ld, sd
 #else
@@ -1334,7 +1349,7 @@ li_at_arg2:
                 split_unaligned2(SELF, flag, MACRO_OP(0x73), MACRO_OP(0x74), 7);
             }
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x2D):
         case MACRO_OP(0x2E):
         case MACRO_OP(0x49):
@@ -1435,14 +1450,14 @@ memory:
                     pc->relobj = (Object*)MOP_OBJ(pc->args[1]);
                     break;
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 p = makepcode(OPC(0x90), 1, HI16(pc->args[1].value));
 #else
                 p = makepcode(0x90, 1, HI16(pc->args[1].value));
 #endif
                 p->unk38 = 5;
                 p->flags &= ~0x4000;
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
                 // 011126 (0x4AB2BE): the lui's alias is the operand object's
                 // whole, not the access's (b69 0x4AA8D5 copies it)
                 p->alias = make_alias((Object*)MOP_OBJ(pc->args[1]), 0, 0);
@@ -1465,13 +1480,13 @@ memory:
             if (addr.basereg == data_00625E3E && pc->args[2].reg != 28) {
                 value = pc->args[1].value;
                 if (value > 0x7FFF || value < -0x8000) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     p = makepcode(OPC(0x90), 1, HI16(value));
 #else
                     p = makepcode(0x90, 1, HI16(value));
 #endif
                     insertpcodebefore(pc, p);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     insertpcodebefore(
                         pc, makepcode(4, p->args[0].reg, pc->args[2].reg, p->args[0].reg)
                     );
@@ -1488,14 +1503,14 @@ memory:
                 break;
             }
             if (addr.basereg == 23) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 p = makepcode(OPC(0x90), 1, HI16(pc->args[1].value));
 #else
                 p = makepcode(0x90, 1, HI16(pc->args[1].value));
 #endif
                 p->unk38 = 5;
                 p->flags &= ~0x4000;
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
                 p->alias = make_alias((Object*)MOP_OBJ(pc->args[1]), 0, 0); // 011126 (0x4AB4A9)
 #endif
                 p->relobj = (Object*)MOP_OBJ(pc->args[1]);
@@ -1514,14 +1529,14 @@ memory:
             if (addr.basereg == -1) {
                 value = pc->args[1].value;
                 if (value > 0x7FFF || value < -0x8000) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     p = makepcode(OPC(0x90), 1, HI16(value));
 #else
                     p = makepcode(0x90, 1, HI16(value));
 #endif
                     insertpcodebefore(pc, p);
                     if (pc->args[2].reg) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         insertpcodebefore(
                             pc, makepcode(4, p->args[0].reg, pc->args[2].reg, p->args[0].reg)
                         );
@@ -1544,7 +1559,7 @@ memory:
                 pc->relobj = (Object*)MOP_OBJ(pc->args[1]);
                 break;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             p = makepcode(OPC(0x90), 1, HI16(pc->args[1].value));
 #else
             p = makepcode(0x90, 1, HI16(pc->args[1].value));
@@ -1552,7 +1567,7 @@ memory:
             p->unk38 = 5;
             p->flags &= ~0x4000;
             p->relobj = (Object*)MOP_OBJ(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             // b69 (0x4AACD0): both halves alias the whole object (the access
             // loses its part alias, so the scheduler orders it against any
             // access to the object)
@@ -1565,7 +1580,7 @@ memory:
             pc->args[1].value &= 0xFFFF;
             pc->unk38 = 6;
             pc->relobj = (Object*)MOP_OBJ(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             pc->alias = make_alias((Object*)MOP_OBJ(pc->args[1]), 0, 0);
 #endif
             p->pair = pc;
@@ -1591,7 +1606,7 @@ memory:
             func_0048B5D0(&p, flag);
             break;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x02):
         case MACRO_OP(0x69):
         case MACRO_OP(0x97): // and/or/xor with an immediate
@@ -1613,7 +1628,7 @@ memory:
             pc->args[2].flags = 1;
             func_0048B5D0(&p, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x8A):
         case MACRO_OP(0x8C): // sgt with an immediate
 #else
@@ -1630,7 +1645,7 @@ memory:
             pc->args[1] = AT_USE();
             func_0048B5D0(&p, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x85):
         case MACRO_OP(0x87):
         case MACRO_OP(0x89):
@@ -1650,7 +1665,7 @@ memory:
                 func_0048B5D0(SELF, flag);
             }
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x0D):
         case MACRO_OP(0x0E):
         case MACRO_OP(0x11):
@@ -1676,7 +1691,7 @@ memory:
             pc->args[1] = tmp;
             func_0048B5D0(SELF, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x8D):
         case MACRO_OP(0x8F): // sle with registers: swap, then xori 1
 #else
@@ -1688,7 +1703,7 @@ memory:
             tmp = pc->args[1];
             pc->args[1] = pc->args[2];
             pc->args[2] = tmp;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             insertpcodeafter(pc, makepcode(OPC(0xE5), pc->args[0].reg, pc->args[0].reg, 1));
 #else
             insertpcodeafter(pc, makepcode(PS2_OP(0xE5), pc->args[0].reg, pc->args[0].reg, 1));
@@ -1697,7 +1712,7 @@ memory:
                 func_0048B5D0(SELF, flag);
             }
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x86):
         case MACRO_OP(0x88): // sge with an immediate: slt, then xori 1
 #else
@@ -1706,7 +1721,7 @@ memory:
 #endif
             real = REAL(op);
             pc->op = real;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             insertpcodeafter(pc, makepcode(OPC(0xE5), pc->args[0].reg, pc->args[0].reg, 1));
 #else
             insertpcodeafter(pc, makepcode(PS2_OP(0xE5), pc->args[0].reg, pc->args[0].reg, 1));
@@ -1715,7 +1730,7 @@ memory:
                 func_0048B5D0(SELF, flag);
             }
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x05):
         case MACRO_OP(0x06):
         case MACRO_OP(0x09):
@@ -1759,7 +1774,7 @@ memory:
                 goto compare_zero;
             }
             goto compare_plus_one;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x0F):
         case MACRO_OP(0x10):
         case MACRO_OP(0x13):
@@ -1813,7 +1828,7 @@ compare_plus_one:
                 pc->op = 0x25;
                 goto compare_zero;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x0B):
         case MACRO_OP(0x0C):
         case MACRO_OP(0x23):
@@ -1845,7 +1860,7 @@ compare_zero:
             pc->args[1] = pc->args[2];
             pc->argcount--;
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x32):
         case MACRO_OP(0x34):
         case MACRO_OP(0x37):
@@ -1887,7 +1902,7 @@ compare_zero:
             deletepcode(pc);
             func_0048B5D0(&q, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x03):
         case MACRO_OP(0x04):
         case MACRO_OP(0x25):
@@ -1920,7 +1935,7 @@ compare_zero:
                 pc->op = PS2_OP(0xF8);
                 break;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             insertpcodebefore(pc, makepcode(OPC(0xF9), pc->args[0].reg + 1, pc->args[1].reg + 1));
 #else
             insertpcodebefore(
@@ -1929,7 +1944,7 @@ compare_zero:
 #endif
             pc->op = PS2_OP(0xF9);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x27):
         case MACRO_OP(0x28):
         case MACRO_OP(0x29):
@@ -1961,7 +1976,7 @@ compare_zero:
             pc->alias = NULL;
             func_0048B5D0(&p, flag);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x3C):
         case MACRO_OP(0x3E):
         case MACRO_OP(0x47):

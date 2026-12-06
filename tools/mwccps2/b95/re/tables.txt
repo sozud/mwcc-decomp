@@ -1,0 +1,10 @@
+// b95 addresses named by aligning the generated tables with b119's (table_names.py)
+Opt_AddAccessPath = 0x00410406; // parser_tables.c
+Opt_DummyLinkerRoutine = 0x00411362; // parser_tables.c
+Opt_HandleOutputName = 0x00410A5E; // parser_tables.c
+Opt_MaybeMoveAccessPaths = 0x00410A43; // parser_tables.c
+Opt_PrintVersion = 0x00410A27; // parser_tables.c
+Opt_SavePrefs = 0x00410A33; // parser_tables.c
+Opt_SetPragma = 0x004112D6; // parser_tables.c
+func_00493F90 = 0x0049F160; // exe_data.c
+func_00494AE0 = 0x0049F640; // exe_data.c

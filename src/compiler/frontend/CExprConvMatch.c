@@ -20,6 +20,11 @@
 #include "compiler/templates.h"
 #include "compiler/tokens.h"
 #include "compiler/types.h"
+#if OLD_IS(OLD_233) || MWCC_ARM
+// 2.3.3 has no 128-bit check: its expressions never go through CodeGen_CheckExpr (which returns
+// them as they are for it); mwccarm b137 has no CodeGen_CheckExpr either
+#define CodeGen_CheckExpr(expr) (expr)
+#endif
 
 #if !MWCCPSP // 3.0.1: natural alignment (StandardConv is 0x18)
 #pragma pack(push, 2)
@@ -36,6 +41,10 @@ typedef struct StandardConv {
     Boolean ref_binding;
     Boolean nonconst_ref_result;
 } StandardConv;
+#if MWCC_ARM
+// b137 packs what follows but not StandardConv (ImplicitConv is 0x1E bytes, its union at +2)
+#pragma pack(push, 2)
+#endif
 
 typedef enum EImplicitConvType {
     ICT_NONE,
@@ -55,6 +64,9 @@ typedef struct ImplicitConv {
             StandardConv standardConv;
         } standard;
     } u;
+#if MWCC_ARM
+    UInt8 unk1E[2]; // b137: 0x20 bytes (CExpr_IsBetterMatch steps by 0x20); where is not known yet
+#endif
 } ImplicitConv;
 
 typedef struct ConversionTypeList {
@@ -74,7 +86,7 @@ typedef struct Match {
     UInt32 qual2;
     ImplicitConv conv[3];
 } Match;
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 
@@ -91,23 +103,15 @@ static inline ENode* CExpr_DerivedToBase(
 extern void func_00500ED0(
     void* a, void* b, void* c, AccessType access, void* obj, void* unk
 ); // CClass_CheckPathAccess
-extern ENode* func_00539280(
-    ENode* expr,
-    Type* type2,
-    UInt32 qual2,
-    struct ImplicitConv* result,
-    Boolean doConvert,
-    Boolean isExplicit,
-    Boolean bindReference
-); // CExpr_UserConversion
-extern Boolean func_0053A8F0(
-    NameSpaceObjectList* list, TemplArg* templargs, Type* type, ENode** outExpr
-); // CExpr_OverloadFuncMatch
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-4)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 5 // b137 asserts
 #endif
 static Type* CExpr_GetImplictObjectParamType(Object* object, UInt32* qual) {
     Type* type;
@@ -121,14 +125,22 @@ static Type* CExpr_GetImplictObjectParamType(Object* object, UInt32* qual) {
     *qual = TYPE_METHOD(object->type)->args->qual & Q_CV;
     return type;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-4)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 19 // b137 asserts
 #endif
 static Type* CExpr_GetParamType(Object* object, int index, UInt32* qual) {
     FuncArg* arg;
@@ -147,14 +159,22 @@ static Type* CExpr_GetParamType(Object* object, int index, UInt32* qual) {
     *qual = arg->qual & Q_CV;
     return arg->type;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-4)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 19 // b137 asserts
 #endif
 static Boolean CExpr_HasNParams(Object* object, int count) {
     FuncArg* arg;
@@ -174,7 +194,11 @@ static Boolean CExpr_HasNParams(Object* object, int count) {
 
     return i == count;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -262,7 +286,7 @@ static Boolean CExpr_TypeCompare(
     return is_typesame(typeA, typeB);
 }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 int CExpr_IsReferenceCompatible(
     Type* typeA, UInt32 qualA, Type* typeB, UInt32 qualB
 ) { // 3.0.1: CInit.c calls it too
@@ -531,7 +555,7 @@ static Boolean CExpr_SetupStandardConversionResult(
             result->conversion = TRUE;
             break;
         default:
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             CError_FATAL(575);
 #else
             CError_FATAL(581);
@@ -560,6 +584,10 @@ static inline QualDiff CExpr_CompareQualifiers(UInt32 qual1, UInt32 qual2) {
     return QD_MORE;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 254 // b137 asserts
+#endif
 static Boolean CExpr_SetQualConversionResult(
     Type* type1, UInt32 qual1, Type* type2, UInt32 qual2, StandardConv* result
 ) {
@@ -613,6 +641,10 @@ static Boolean CExpr_SetQualConversionResult(
         }
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static Boolean CExpr_OverloadFuncMatch(
     NameSpaceObjectList* list, TemplArg* templargs, Type* type, ENode** outExpr
@@ -714,7 +746,11 @@ static Boolean CExpr_OverloadFuncMatch(
             expr = CExpr_MakeObjRefNode(found, TRUE);
             *outExpr = expr;
             expr->rtype = CDecl_NewPointerType(found->type);
+#if MWCC_ARM
+            ENode_SetQuals(expr, object->qual);
+#else
             expr->flags = object->qual & ENODE_FLAG_QUALS;
+#endif
             found->flags |= OBJECT_USED;
             if (found->datatype == DINLINEFUNC) {
                 CError_Error(ERR_ILLEGAL_USE_INLINE_FUNCTION);
@@ -727,7 +763,7 @@ static Boolean CExpr_OverloadFuncMatch(
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-6)
 #endif
@@ -738,13 +774,17 @@ static Boolean CExpr_OverloadFuncMatch(
 #define CExprConvMatch_LINE996 996
 #endif
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 passes the qualifiers through untruncated (the callee reads the low byte)
 extern ENode* getpointertomemberfunc301(ENode* expr, Type* type, UInt32 a, Boolean b, Boolean c);
 #elif MWCCPSP
 extern ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, Boolean c);
 #endif
 
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 312 // b137 asserts
 #endif
 static Boolean CExpr_StandardConversionMatch(
     ENode* expr, Type* type2, UInt32 qual2, Boolean implicit_object, StandardConv* result
@@ -774,6 +814,222 @@ static Boolean CExpr_StandardConversionMatch(
     type1 = expr->rtype;
     qual1 = ENODE_QUALS(expr);
 
+#if MWCC_ARM
+    // b137 (0x532C60): under -gccext, C accepts an int as a pointer and a pointer to another
+    // integral type, or with fewer qualifiers, with the implicit conversion warning
+    if (IS_TYPE_POINTER_ONLY(type2)) {
+        if (ENODE_IS(expr, EINTCONST) && CInt64_IsZero(&expr->data.intval)) {
+            if (IS_TYPE_INT(type1) || (!copts.cplusplus && IS_TYPE_ENUM(type1))) {
+                return CExpr_SetupStandardConversionResult(
+                    expr, type2, qual2, SSCR_CONVERSION, refFlag, implicit_object, result
+                );
+            }
+        }
+
+        if (IS_TYPE_INT(type1)) {
+            if (ENODE_IS_INDIRECT_TO(expr, EOBJREF) &&
+                (expr->data.monadic->data.objref->qual & Q_INLINE_DATA) &&
+                CInt64_IsZero(&expr->data.monadic->data.objref->u.data.u.intconst)) {
+                return CExpr_SetupStandardConversionResult(
+                    expr, type2, qual2, SSCR_CONVERSION, refFlag, implicit_object, result
+                );
+            }
+            if (copts.gcc_extensions && !copts.cplusplus) {
+                CError_Warning(ERR_ILLEGAL_IMPLICIT_CONVERSION_FROM, type1, qual1, type2, qual2);
+                return CExpr_SetupStandardConversionResult(
+                    expr, type2, qual2, SSCR_CONVERSION, refFlag, implicit_object, result
+                );
+            }
+        }
+
+        if (ENODE_IS(expr, EOBJACCESS)) {
+            return CExpr_OverloadFuncMatch(
+                       expr->data.objaccess.list, expr->data.objaccess.templargs, type2, NULL
+                   ) &&
+                CExpr_SetupStandardConversionResult(
+                       expr, type2, qual2, SSCR_EXACT, refFlag, implicit_object, result
+                );
+        }
+
+        if (ENODE_IS(expr, EOBJREF) && IS_TEMPL_FUNC(expr->data.objref->type)) {
+            list.next = NULL;
+            list.object = OBJ_BASE(expr->data.objref);
+            return CExpr_OverloadFuncMatch(&list, NULL, type2, NULL) &&
+                CExpr_SetupStandardConversionResult(
+                       expr, type2, qual2, SSCR_EXACT, refFlag, implicit_object, result
+                );
+        }
+
+        if (!IS_TYPE_POINTER_ONLY(type1)) {
+            return FALSE;
+        }
+
+        if (ENODE_IS(expr, ESTRINGCONST) &&
+            TPTR_TARGET(type2) == TPTR_TARGET(type1) &&
+            !(qual2 & Q_CONST) &&
+            !copts.no_conststringconv &&
+            (TPTR_TARGET(type2) == TYPE(&stchar) ||
+             TPTR_TARGET(type2) == TYPE(&stunsignedchar) ||
+             TPTR_TARGET(type2) == CParser_GetWCharType())) {
+            if (CExpr_SetupStandardConversionResult(
+                    expr, type2, qual2, SSCR_EXACT, refFlag, implicit_object, result
+                ) &&
+                CExpr_SetQualConversionResult(
+                    TPTR_TARGET(type2), qual2, TPTR_TARGET(type1), qual1 & ~Q_CONST, result
+                )) {
+                result->qual_adjust = TRUE;
+                return TRUE;
+            } else {
+                return FALSE;
+            }
+        }
+
+        if (IS_TYPE_VOID(TPTR_TARGET(type2)) ||
+            (!copts.cplusplus && IS_TYPE_VOID(TPTR_TARGET(type1)))) {
+            if (copts.cplusplus && copts.ANSIstrict && IS_TYPE_FUNC(TPTR_TARGET(type1))) {
+                return FALSE;
+            }
+            if (!CExpr_SetupStandardConversionResult(
+                    expr,
+                    type2,
+                    qual2,
+                    IS_TYPE_VOID(TPTR_TARGET(type1)) ? SSCR_EXACT : SSCR_CONVERSION,
+                    refFlag,
+                    implicit_object,
+                    result
+                )) {
+                return FALSE;
+            }
+            if ((copts.gcc_extensions || copts.cobj_extensions) && !copts.cplusplus) {
+                return TRUE;
+            }
+            switch (CExpr_CompareQualifiers(
+                qual2, CParser_GetCVTypeQualifiers(TPTR_TARGET(type1), qual1)
+            )) {
+                case QD_MORE:
+                    result->qual_adjust = TRUE;
+                case QD_SAME:
+                    return TRUE;
+                default:
+                    return FALSE;
+            }
+        }
+
+        inner2 = TPTR_TARGET(type2);
+        inner1 = TPTR_TARGET(type1);
+        while (inner2->type == inner1->type) {
+            switch (inner2->type) {
+                case TYPEPOINTER:
+                    inner2 = TPTR_TARGET(inner2);
+                    inner1 = TPTR_TARGET(inner1);
+                    continue;
+                case TYPEMEMBERPOINTER:
+                    if (!is_typesame(
+                            TYPE_MEMBER_POINTER(inner2)->ty2, TYPE_MEMBER_POINTER(inner1)->ty2
+                        )) {
+                        break;
+                    }
+                    inner2 = TYPE_MEMBER_POINTER(inner2)->ty1;
+                    inner1 = TYPE_MEMBER_POINTER(inner1)->ty1;
+                    if (!IS_TYPE_POINTER_ONLY(inner2) && !IS_TYPE_MEMBERPOINTER(inner2)) {
+                        if (!is_memberpointerequal(inner2, inner1)) {
+                            break;
+                        }
+                        if (CExpr_SetupStandardConversionResult(
+                                expr, type2, qual2, SSCR_EXACT, refFlag, implicit_object, result
+                            )) {
+                            return CExpr_SetQualConversionResult(
+                                TPTR_TARGET(type2), qual2, TPTR_TARGET(type1), qual1, result
+                            );
+                        }
+                        return FALSE;
+                    }
+                    continue;
+                case TYPEINT:
+                    if (inner2 != inner1 && copts.gcc_extensions && !copts.cplusplus) {
+                        if (inner2->size != inner1->size) {
+                            CError_Warning(
+                                ERR_ILLEGAL_IMPLICIT_CONVERSION_FROM, type1, qual1, type2, qual2
+                            );
+                        }
+                        if (CExpr_SetupStandardConversionResult(
+                                expr,
+                                type2,
+                                qual2,
+                                SSCR_CONVERSION,
+                                refFlag,
+                                implicit_object,
+                                result
+                            )) {
+                            return TRUE;
+                        }
+                    }
+                default:
+                    if (!is_typesame(inner2, inner1)) {
+                        break;
+                    }
+                    if (!CExpr_SetupStandardConversionResult(
+                            expr, type2, qual2, SSCR_EXACT, refFlag, implicit_object, result
+                        )) {
+                        return FALSE;
+                    }
+                    if (CExpr_SetQualConversionResult(
+                            TPTR_TARGET(type2), qual2, TPTR_TARGET(type1), qual1, result
+                        )) {
+                        return TRUE;
+                    }
+                    if ((copts.gcc_extensions || copts.cobj_extensions) && !copts.cplusplus) {
+                        CError_Warning(
+                            ERR_ILLEGAL_IMPLICIT_CONVERSION_FROM, type1, qual1, type2, qual2
+                        );
+                        return TRUE;
+                    }
+                    return FALSE;
+            }
+            break;
+        }
+
+        if (IS_TYPE_CLASS(TPTR_TARGET(type2)) && IS_TYPE_CLASS(TPTR_TARGET(type1))) {
+            short depth;
+            Boolean isambigbase;
+            if (CClass_GetBasePath(
+                    TYPE_CLASS(TPTR_TARGET(type1)),
+                    TYPE_CLASS(TPTR_TARGET(type2)),
+                    &depth,
+                    &isambigbase
+                )) {
+                if (CExpr_SetupStandardConversionResult(
+                        expr, type2, qual2, SSCR_CONVERSION, refFlag, implicit_object, result
+                    )) {
+                    return CExpr_SetQualConversionResult(
+                        TPTR_TARGET(type2), qual2, TPTR_TARGET(type1), qual1, result
+                    );
+                }
+                return FALSE;
+            }
+        }
+
+        if (copts.cplusplus) {
+            return FALSE;
+        }
+        if (copts.cobj_extensions &&
+            IS_TYPE_INT(TPTR_TARGET(type2)) &&
+            IS_TYPE_INT(TPTR_TARGET(type1)) &&
+            TPTR_TARGET(type2)->size == TPTR_TARGET(type1)->size &&
+            CExpr_SetupStandardConversionResult(
+                expr, type2, qual2, SSCR_CONVERSION, refFlag, implicit_object, result
+            )) {
+            return TRUE;
+        }
+        if (copts.mpwc_relax &&
+            CExpr_SetupStandardConversionResult(
+                expr, type2, qual2, SSCR_CONVERSION, refFlag, implicit_object, result
+            )) {
+            return TRUE;
+        }
+        return FALSE;
+    }
+#else
     if (IS_TYPE_POINTER_ONLY(type2)) {
         if (ENODE_IS(expr, EINTCONST) && CInt64_IsZero(&expr->data.intval)) {
             if (IS_TYPE_INT(type1) || (!copts.cplusplus && IS_TYPE_ENUM(type1))) {
@@ -845,7 +1101,7 @@ static Boolean CExpr_StandardConversionMatch(
 #if MWCCPSP
             if (COPTS_GONE(objective_c) && CObjC_IsCompatibleType(expr->rtype, type2)) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (COPTS_X.objective_c && CObjC_IsCompatibleType(expr->rtype, type2)) {
 #else
             if (copts.objective_c && CObjC_IsCompatibleType(expr->rtype, type2)) {
@@ -976,6 +1232,7 @@ static Boolean CExpr_StandardConversionMatch(
 
         return FALSE;
     }
+#endif
 
     if (is_typesame(type2, type1)) {
         return CExpr_SetupStandardConversionResult(
@@ -1161,6 +1418,17 @@ static Boolean CExpr_StandardConversionMatch(
             break;
         }
 
+#if MWCC_ARM
+        // b137 (0x5336D4): under -gccext, C takes a pointer as any other type with the
+        // implicit conversion warning
+        case TYPEPOINTER:
+            if (!copts.gcc_extensions || copts.cplusplus) {
+                return FALSE;
+            }
+            CError_Warning(ERR_ILLEGAL_IMPLICIT_CONVERSION_FROM, type1, qual1, type2, qual2);
+            break;
+#endif
+
         default:
             return FALSE;
     }
@@ -1169,7 +1437,11 @@ static Boolean CExpr_StandardConversionMatch(
         expr, type2, qual2, mode, refFlag, implicit_object, result
     );
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1269,7 +1541,11 @@ static ENode* CExpr_UserConversion(
 
             newExpr = CExpr_NewENode(ETEMP);
             newExpr->rtype = tfunc->functype;
+#if MWCC_ARM
+            ENode_SetQuals(newExpr, tfunc->qual);
+#else
             newExpr->flags = tfunc->qual & ENODE_FLAG_QUALS;
+#endif
             nonconst_ref = FALSE;
 
             if (IS_TYPE_REFERENCE(newExpr->rtype)) {
@@ -1355,7 +1631,7 @@ static ENode* CExpr_UserConversion(
 
                 if (CExpr_StandardConversionMatch(expr, argtype, arg->qual, FALSE, &cand_std)) {
                     if (best_ctor) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         if (OBJ_FUNC_INST(cand) && !OBJ_FUNC_INST(best_ctor)) {
 #else
                         if (cand->u.func.inst && !best_ctor->u.func.inst) {
@@ -1367,7 +1643,7 @@ static ENode* CExpr_UserConversion(
                         }
 
                         if (!CExpr_IsBetterStandardConv(&cand_std, &ctor_std)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                             if (!OBJ_FUNC_INST(cand) && OBJ_FUNC_INST(best_ctor)) {
 #else
                             if (!cand->u.func.inst && best_ctor->u.func.inst) {
@@ -1442,7 +1718,7 @@ static ENode* CExpr_UserConversion(
             expr, CDecl_NewPointerType(TYPE(TYPE_METHOD(tfunc)->theclass)), expr->flags, FALSE
         );
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
         newExpr = CExpr_NewENode(EFUNCCALL);
 #else
         newExpr = lalloc(sizeof(ENode));
@@ -1450,7 +1726,11 @@ static ENode* CExpr_UserConversion(
 #endif
         newExpr->cost = 4;
         newExpr->rtype = tfunc->functype;
+#if MWCC_ARM
+        ENode_SetQuals(newExpr, tfunc->qual);
+#else
         newExpr->flags = tfunc->qual & ENODE_FLAG_QUALS;
+#endif
         newExpr->data.funccall.funcref = funcref;
         newExpr->data.funccall.args = arglist;
         newExpr->data.funccall.functype = TYPE_FUNC(best_conv->type);
@@ -1526,7 +1806,7 @@ static Boolean CExpr_UserConversionMatch(
         bindReference = FALSE;
     }
 
-    if (CExpr_UserConversion(expr, type2, qual2, result, FALSE, FALSE, bindReference)) {
+    if (CExpr_UserConversion(expr, type2, qual2, result, FALSE, FALSE, bindReference) != NULL) {
         return TRUE;
     }
 
@@ -1598,7 +1878,11 @@ static inline ENode* CExpr_DerivedToBase(
             expr = CExpr_ClassPointerCast(path, expr, nullcheckflag);
             expr = makemonadicnode(expr, EINDIRECT);
             expr->rtype = type2;
+#if MWCC_ARM
+            ENode_SetQuals(expr, qual2);
+#else
             expr->flags = qual2 & ENODE_FLAG_QUALS;
+#endif
         }
 
         return expr;
@@ -1607,13 +1891,17 @@ static inline ENode* CExpr_DerivedToBase(
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-7)
 #endif
 #if MWCCPSP
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -1 // b145 asserts
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 460 // b137 asserts
 #endif
 static ENode* CExpr_ClassReferenceConversion(
     ENode* expr, Type* type2, UInt32 qual2, Boolean pathcheckflag
@@ -1630,7 +1918,11 @@ static ENode* CExpr_ClassReferenceConversion(
 #endif
                 expr = CExpr_DerivedToBase(expr, type2, qual2, pathcheckflag, FALSE, TRUE);
             }
+#if MWCC_ARM
+            ENode_SetQuals(expr, qual2);
+#else
             expr->flags = qual2 & ENODE_FLAG_QUALS;
+#endif
             return expr;
         }
 
@@ -1651,24 +1943,28 @@ static ENode* CExpr_ClassReferenceConversion(
 #endif
             expr = makemonadicnode(expr, EINDIRECT);
             expr->rtype = type2;
+#if MWCC_ARM
+            ENode_SetQuals(expr, qual2);
+#else
             expr->flags = qual2 & ENODE_FLAG_QUALS;
+#endif
             return expr;
         }
     }
 
     if (IS_TYPE_CLASS(expr->rtype)) {
-#if MWCCPSP
-        if ((expr = func_00539280(expr, type2, qual2, NULL, TRUE, FALSE, TRUE))) {
-#else
         if ((expr = CExpr_UserConversion(expr, type2, qual2, NULL, TRUE, FALSE, TRUE))) {
-#endif
             return expr;
         }
     }
 
     return NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -1677,7 +1973,7 @@ static ENode* CExpr_ClassReferenceConversion(
 #define CError_B145_SHIFT 0
 #endif
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1 (0x538A10): binds to a function overload or an lvalue (or, unless
 // noRvalue, a class rvalue); the binding to a temporary copy is
 // CExpr_Convert's, so this returns NULL for it after the diagnostics
@@ -1692,11 +1988,20 @@ ENode* CExpr_BindToReference(
 
     cv = CParser_GetCVTypeQualifiers(type2, qual2);
 
+#if MWCC_OLD_LATE
+    // b52's expression nodes are b69's: an overload set is an EOBJLIST
+    if (IS_TYPE_FUNC(type2) && ENODE_IS(expr, EOBJLIST)) {
+        type2 = CDecl_NewPointerType(type2);
+        if (CExpr_OverloadFuncMatch(
+                expr->data.objlist.list, expr->data.objlist.templargs, type2, &expr
+            )) {
+#else
     if (IS_TYPE_FUNC(type2) && ENODE_IS(expr, EOBJACCESS)) {
         type2 = CDecl_NewPointerType(type2);
-        if (func_0053A8F0(
+        if (CExpr_OverloadFuncMatch(
                 expr->data.objaccess.list, expr->data.objaccess.templargs, type2, &expr
             )) {
+#endif
             return expr;
         }
         return NULL;
@@ -1722,7 +2027,7 @@ ENode* CExpr_BindToReference(
     }
 
     if (IS_TYPE_CLASS(expr->rtype)) {
-        if ((converted = func_00539280(expr, type2, qual2, NULL, TRUE, FALSE, TRUE))) {
+        if ((converted = CExpr_UserConversion(expr, type2, qual2, NULL, TRUE, FALSE, TRUE))) {
             return getnodeaddress(converted, FALSE);
         }
     }
@@ -1798,9 +2103,7 @@ static ENode* CExpr_BindToReference(ENode* expr, Type* type2, UInt32 qual2) {
 }
 #endif
 
-#if MWCCPSP
-// 3.0.1 versions of this file's statics (still the original code)
-
+#if MWCCPSP || MWCC_OLD_LATE
 // binds a reference: to the object itself, or to a converted copy
 static inline ENode* CExpr_BindToReference301(ENode* expr, Type* type, UInt32 qual) {
     ENode* bound;
@@ -1822,6 +2125,10 @@ static inline ENode* CExpr_BindToReference301(ENode* expr, Type* type, UInt32 qu
     }
     return get_address_of_temp_copy(newExpr, TRUE);
 }
+#endif
+
+#if MWCCPSP
+// 3.0.1 versions of this file's statics (still the original code)
 
 // 3.0.1 (0x538240): a reference to a temporary binds without an explicit
 // cast, the base class conversion is inline, and an impossible explicit
@@ -1883,7 +2190,7 @@ ENode* CExpr_Convert(
     }
 
     if (ENODE_IS(expr, EOBJACCESS) && !IS_TYPE_MEMBERPOINTER(type)) {
-        if (func_0053A8F0(
+        if (CExpr_OverloadFuncMatch(
                 expr->data.objaccess.list, expr->data.objaccess.templargs, type, &refExpr
             )) {
             return refExpr;
@@ -1896,7 +2203,7 @@ ENode* CExpr_Convert(
     if (ENODE_IS(expr, EOBJREF) && IS_TEMPL_FUNC(expr->data.objref->type)) {
         myList.next = NULL;
         myList.object = OBJ_BASE(expr->data.objref);
-        if (func_0053A8F0(&myList, NULL, type, &refExpr)) {
+        if (CExpr_OverloadFuncMatch(&myList, NULL, type, &refExpr)) {
             return refExpr;
         }
         goto error;
@@ -1922,7 +2229,7 @@ ENode* CExpr_Convert(
             }
         }
 
-        refExpr = func_00539280(expr, type, qual, NULL, TRUE, isExplicit, FALSE);
+        refExpr = CExpr_UserConversion(expr, type, qual, NULL, TRUE, isExplicit, FALSE);
         if (!refExpr) {
             goto error;
         }
@@ -1930,6 +2237,28 @@ ENode* CExpr_Convert(
         return refExpr;
     }
 
+#if MWCC_ARM
+    // b137 0x5354E0: a scalar load whose qualifiers change is converted; an aggregate's is only
+    // marked 0x1000, and the node keeps its other flags
+    if (!isExplicit && is_typesame(expr->rtype, type)) {
+        if (ENODE_IS(expr, EINDIRECT) && ENode_GetQuals(expr) != (cv & 0x1F200003)) {
+            switch (expr->rtype->type) {
+                case TYPEINT:
+                case TYPEFLOAT:
+                case TYPEENUM:
+                case TYPEPOINTER:
+                    expr = makemonadicnode(expr, ETYPCON);
+                    break;
+                default:
+                    ENode_AddFlags(expr, 0x1000);
+                    break;
+            }
+        }
+        expr->rtype = type;
+        ENode_SetQuals(expr, cv);
+        return expr;
+    }
+#else
     if (!isExplicit && is_typesame(expr->rtype, type)) {
         if (ENODE_IS(expr, EINDIRECT) && ENODE_QUALS(expr) != (cv & Q_CV)) {
             expr = makemonadicnode(expr, ETYPCON);
@@ -1938,6 +2267,7 @@ ENode* CExpr_Convert(
         expr->flags = cv;
         return expr;
     }
+#endif
 
     if (copts.warn_implicitconv &&
         !isExplicit &&
@@ -1966,6 +2296,25 @@ ENode* CExpr_Convert(
                     case TYPEINT:
                     case TYPEFLOAT:
 do_int_float_conversion:
+#if MWCC_ARM
+                        // b137 0x535132, 0x5355C0: the mark is 8, the node keeps its other flags,
+                        // and the back end does not look at it here
+                        if (ENODE_IS(expr, ETYPCON) &&
+                            expr->rtype->type == type->type &&
+                            expr->rtype->size == type->size &&
+                            is_unsigned(expr->rtype) == is_unsigned(type) &&
+                            ENode_GetQuals(expr) == qual) {
+                            expr->rtype = type;
+                            ENode_AddFlags(expr, 8);
+                            return expr;
+                        }
+                        refExpr = promote(expr, type);
+                        ENode_SetQuals(refExpr, cv);
+                        if (ENODE_IS(refExpr, ETYPCON) && refExpr != expr) {
+                            ENode_AddFlags(refExpr, 8);
+                        }
+                        return refExpr;
+#else
                         if (ENODE_IS(expr, ETYPCON) &&
                             expr->rtype->type == type->type &&
                             expr->rtype->size == type->size &&
@@ -1981,6 +2330,7 @@ do_int_float_conversion:
                             refExpr->flags |= ENODE_FLAG_SAME_TYPE_CAST;
                         }
                         return CodeGen_CheckExpr(refExpr);
+#endif
                     case TYPEPOINTER:
                         if (expr->rtype->size > type->size && copts.warn_ptr_int_conv) {
                             CError_Warning(ERR_INTEGRAL_TYPE_TOO_SMALL_FOR_POINTER);
@@ -2138,7 +2488,11 @@ ENode* CExpr_Convert(
             expr->rtype = TPTR_TARGET(type);
             expr->flags = cv;
         } else {
+#if MWCC_OLD_LATE
+            expr = CExpr_BindToReference301(expr, TPTR_TARGET(type), qual);
+#else
             expr = CExpr_BindToReference(expr, TPTR_TARGET(type), qual);
+#endif
         }
         return expr;
     }
@@ -2233,7 +2587,7 @@ do_int_float_conversion:
                             } else {
                                 refExpr = promote(expr, type);
                                 refExpr->flags = cv;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 // b52 (0x4F283B) marks a new implicit conversion
                                 // node (0x80): the optimizer's expression compare
                                 // then tells it from an explicit cast
@@ -2246,7 +2600,7 @@ do_int_float_conversion:
                             }
                             break;
                         case TYPEPOINTER:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                             if (expr->rtype->size > type->size && COPTS_T.warn_ptr_int_conv) {
 #else
                             if (expr->rtype->size > type->size && copts.warn_ptr_int_conv) {
@@ -2259,7 +2613,7 @@ do_int_float_conversion:
                                     inner->rtype = type;
                                     inner->flags = cv;
                                     inner->data.intval = CExpr_IntConstConvert(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                         type, TYPE(&stofsulong), inner->data.intval
 #else
                                         type, TYPE(&stunsignedlong), inner->data.intval
@@ -2270,7 +2624,7 @@ do_int_float_conversion:
                             }
                             if (type->size != 4) {
                                 expr = makemonadicnode(expr, ETYPCON);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                 expr->rtype = TYPE(&stofsulong);
 #else
                                 expr->rtype = TYPE(&stunsignedlong);
@@ -2317,7 +2671,7 @@ do_int_float_conversion:
                             if (!ENODE_IS(expr, EINTCONST)) {
                                 expr = makemonadicnode(expr, ETYPCON);
                             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             expr->rtype = TYPE(&stofsulong);
 #else
                             expr->rtype = TYPE(&stunsignedlong);
@@ -2391,13 +2745,16 @@ do_int_float_conversion:
 #if MWCCPSP
 
 #endif
+#if MWCC_OLD_LATE
+static ENode* CExpr_B52MemberFuncForError(ENode* expr);
+#endif
 ENode* CExpr_AssignmentPromotion(ENode* expr, Type* type2, UInt32 qual2, Boolean checkAccess) {
     ImplicitConv result;
 #if MWCCPSP
     ObjBase* obj;
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (COPTS_T.old_argmatch) {
 #else
     if (copts.old_argmatch) {
@@ -2427,11 +2784,16 @@ ENode* CExpr_AssignmentPromotion(ENode* expr, Type* type2, UInt32 qual2, Boolean
     return CExpr_Convert(expr, type2, qual2, FALSE, checkAccess);
 #endif
 
-    if (ENODE_IS(expr, EMEMBER)) {
+    // b52 (0x4F2AA0), as 3.0.1: a member function access is resolved by the
+    // match and again by the conversion (each makes its data object)
+    if (!MWCC_OLD_LATE && ENODE_IS(expr, EMEMBER)) {
         expr = getpointertomemberfunc(expr, type2, TRUE);
     }
 
     if (!CExpr_ImplicitConversionMatch(expr, type2, qual2, &result)) {
+#if MWCC_OLD_LATE
+        expr = CExpr_B52MemberFuncForError(expr);
+#endif
         CError_Error(
             ERR_ILLEGAL_IMPLICIT_CONVERSION_FROM, expr->rtype, ENODE_QUALS(expr), type2, qual2
         );
@@ -2441,9 +2803,17 @@ ENode* CExpr_AssignmentPromotion(ENode* expr, Type* type2, UInt32 qual2, Boolean
     return CExpr_Convert(expr, type2, qual2, FALSE, checkAccess);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (45)
+#endif
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT -1 // b119 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -1 // b151 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 656 // b137 asserts
 #endif
 static Boolean CExpr_IsBetterMatch(Match* a, Match* b, int count) {
     ImplicitConv* convA;
@@ -2480,8 +2850,12 @@ static Boolean CExpr_IsBetterMatch(Match* a, Match* b, int count) {
     }
 
     if (b->object) {
+#if MWCCPSP
+        CError_ASSERT(2211, IS_TYPE_FUNC(b->object->type));
+#else
         CError_ASSERT(2165, IS_TYPE_FUNC(b->object->type));
-#if MWCC_CORE == MWCC_CORE_B233
+#endif
+#if OLD_IS(OLD_233)
         if (OBJ_FUNC_INST(b->object)) {
 #else
         if (b->object->u.func.inst) {
@@ -2490,8 +2864,12 @@ static Boolean CExpr_IsBetterMatch(Match* a, Match* b, int count) {
                 return TRUE;
             }
 
+#if MWCCPSP
+            CError_ASSERT(2215, IS_TYPE_FUNC(a->object->type));
+#else
             CError_ASSERT(2169, IS_TYPE_FUNC(a->object->type));
-#if MWCC_CORE == MWCC_CORE_B233
+#endif
+#if OLD_IS(OLD_233)
             if (!OBJ_FUNC_INST(a->object)) {
 #else
             if (!a->object->u.func.inst) {
@@ -2499,7 +2877,11 @@ static Boolean CExpr_IsBetterMatch(Match* a, Match* b, int count) {
                 return TRUE;
             }
 
+#if MWCCPSP
+            CError_ASSERT(2220, a->specialfunc && b->specialfunc);
+#else
             CError_ASSERT(2174, a->specialfunc && b->specialfunc);
+#endif
             if (CTempl_FuncIsMoreSpecialized(a->specialfunc, b->specialfunc)) {
                 return TRUE;
             }
@@ -2508,17 +2890,63 @@ static Boolean CExpr_IsBetterMatch(Match* a, Match* b, int count) {
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
+#if MWCCPSP
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT -1 // b119 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -1 // b151 asserts
+static Boolean CExpr_MatchThisArg(ENode* expr, Object* func, ImplicitConv* conv) {
+    FuncArg* args;
+    ENode* newExpr;
+    Type* type;
+
+    if (expr == NULL) {
+        return FALSE;
+    }
+
+    newExpr = CExpr_NewENode(EINTCONST);
+    newExpr->flags = expr->flags;
+    newExpr->rtype = CDecl_NewPointerType(expr->rtype);
+
+    args = TYPE_FUNC(func->type)->args;
+    if (func->datatype == DALIAS) {
+        CError_ASSERT(2257, func->u.alias.member != NULL);
+        type = CDecl_NewPointerType(TYPE(func->u.alias.member));
+    } else {
+        type = args->type;
+    }
+
+    return CExpr_ImplicitConversionMatch(newExpr, type, args->qual, conv);
+}
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+
+#endif
 static Boolean CExpr_MatchArgs(
     Object* func, ENodeList* argexprs, ENode* expr, ImplicitConv* convs
 ) {
+#if !MWCCPSP
     ENode* newExpr;
+#endif
     FuncArg* args;
+#if !MWCCPSP
     Type* type;
+#endif
 
     args = TYPE_FUNC(func->type)->args;
 
@@ -2530,11 +2958,16 @@ static Boolean CExpr_MatchArgs(
         convs->type = ICT_NONE;
         args = args->next;
     } else {
+#if MWCCPSP
+        if (!CExpr_MatchThisArg(expr, func, convs)) {
+            return FALSE;
+        }
+#else
         if (!expr) {
             return FALSE;
         }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         newExpr = CExpr_NewENode(EINTCONST);
 #else
         newExpr = lalloc(sizeof(ENode));
@@ -2555,6 +2988,7 @@ static Boolean CExpr_MatchArgs(
         if (!CExpr_ImplicitConversionMatch(newExpr, type, args->qual, convs)) {
             return FALSE;
         }
+#endif
         args = args->next;
     }
 
@@ -2614,7 +3048,7 @@ static Object* CExpr_GetMatchObject(Match* match, HashNameNode* name) {
     arg->qual = match->qual;
     tfunc->args = arg;
 
-    if (match->type2) {
+    if (match->type2 != NULL) {
         arg = lalloc(sizeof(FuncArg));
         memclrw(arg, sizeof(FuncArg));
         arg->type = match->type2;
@@ -2624,10 +3058,12 @@ static Object* CExpr_GetMatchObject(Match* match, HashNameNode* name) {
 
     object = lalloc(sizeof(Object));
     memclrw(object, sizeof(Object));
-#if MWCCPSP
-    object->otype = OT_OBJECT; // 3.0.1 lists built-in candidates in errors
-#endif
+#if MWCCPSP || MWCC_OLD_LATE
     object->name = name;
+    object->otype = OT_OBJECT;
+#else
+    object->name = name;
+#endif
     object->datatype = DFUNC;
     object->nspace = cscope_root;
     object->type = TYPE(tfunc);
@@ -2637,7 +3073,7 @@ static Object* CExpr_GetMatchObject(Match* match, HashNameNode* name) {
 static Match* CExpr_FindBestMatch(
     Match* matches, int count, HashNameNode* name, ObjectList** outList, ENodeList* argExprs
 ) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Match* b69_dead;
 #endif
     Match* best;
@@ -2646,7 +3082,7 @@ static Match* CExpr_FindBestMatch(
     ObjectList* list;
 
     best = matches;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (b69_dead = scan = matches->next; scan; scan = scan->next) {
 #else
     for (scan = matches->next; scan; scan = scan->next) {
@@ -2667,10 +3103,14 @@ static Match* CExpr_FindBestMatch(
 
     if (!outList) {
         if (listHead) {
-#if MWCCPSP // 3.0.1 names the call and its arguments
-            CError_OverloadedFunctionError2(
-                CExpr_GetMatchObject(best, name), listHead, NULL, argExprs
-            );
+#if MWCCPSP
+            if (argExprs != NULL) {
+                CError_OverloadedFunctionError2(
+                    CExpr_GetMatchObject(best, name), listHead, NULL, argExprs
+                );
+            } else {
+                CError_OverloadedFunctionError(CExpr_GetMatchObject(best, name), listHead);
+            }
 #else
             CError_OverloadedFunctionError(CExpr_GetMatchObject(best, name), listHead);
 #endif
@@ -2714,6 +3154,7 @@ void CExpr_FuncArgMatch(
         if (object->otype == OT_OBJECT &&
             IS_TYPE_FUNC(type = object->type) &&
             (!excludeExplicit || !(object->qual & Q_EXPLICIT))) {
+#if !MWCCPSP
             if (object->datatype == DALIAS && (TYPE_FUNC(type)->flags & FUNC_METHOD)) {
                 for (j = list; j; j = j->next) {
                     if (j == i) {
@@ -2746,6 +3187,7 @@ void CExpr_FuncArgMatch(
                 }
             }
 
+#endif
             if (TYPE_FUNC(object->type)->flags & FUNC_IS_TEMPL) {
                 specialfunc = object;
                 object = CTempl_DeduceFromFunctionCall(object, templargs, argexprs);
@@ -2883,7 +3325,7 @@ static Type* CExpr_NextArithmeticType(int* p) {
 }
 
 static Type* CExpr_NextPromotedArithmeticType(int* p) {
-#if MWCCPSP && !MWCC_CORE
+#if !MWCC_OLD
     // 3.0.1 counts float among the promoted arithmetic types (so float * float
     // resolves to the float operator, not double's)
     switch (++(*p)) {
@@ -2948,6 +3390,24 @@ static Match* CExpr_MatchBuiltin(
             CExpr_ImplicitConversionMatch(right, rightType, rightQual, &mymatch.conv[1])) {
             if (right) {
                 for (scan = matches; scan; scan = scan->next) {
+#if MWCCPSP
+                    if (scan->object != NULL) {
+                        if (IS_TYPE_ENUM(leftType) &&
+                            IS_TYPE_ENUM(rightType) &&
+                            IS_TYPE_FUNC(scan->object->type) &&
+                            TYPE_FUNC(scan->object->type)->args != NULL &&
+                            TYPE_FUNC(scan->object->type)->args->type == leftType &&
+                            TYPE_FUNC(scan->object->type)->args->next != NULL &&
+                            TYPE_FUNC(scan->object->type)->args->next->type == rightType) {
+                            return matches;
+                        }
+                    } else if (is_typesame(scan->type, leftType) &&
+                               scan->qual == leftQual &&
+                               is_typesame(scan->type2, rightType) &&
+                               scan->qual2 == rightQual) {
+                        return matches;
+                    }
+#else
                     if (!scan->object &&
                         is_typesame(scan->type, leftType) &&
                         scan->qual == leftQual &&
@@ -2955,6 +3415,7 @@ static Match* CExpr_MatchBuiltin(
                         scan->qual2 == rightQual) {
                         return matches;
                     }
+#endif
                 }
             }
 
@@ -2974,6 +3435,7 @@ static Match* CExpr_MatchBuiltin(
     return matches;
 }
 
+//! @matching_workaround the original compares the token as an int
 static Match* CExpr_CheckIncDecBuiltin(Match* matches, short token, ENode* expr1, ENode* expr2) {
     Object* object;
     Type* type;
@@ -2989,7 +3451,11 @@ static Match* CExpr_CheckIncDecBuiltin(Match* matches, short token, ENode* expr1
                 type = TPTR_TARGET(type);
                 switch (type->type) {
                     case TYPEINT:
+#if MWCCPSP
+                        if (type == TYPE(&stbool) && (int)token == TK_DECREMENT) {
+#else
                         if (type == TYPE(&stbool) && token == TK_DECREMENT) {
+#endif
                             break;
                         }
                     case TYPEFLOAT:
@@ -3093,6 +3559,10 @@ static Match* CExpr_CheckBinaryBuiltin(Match* matches, ENode* left, short token,
         case TK_LOGICAL_NE:
         case TK_LESS_EQUAL:
         case TK_GREATER_EQUAL:
+#if MWCCPSP
+        case TK_LESS_QUESTION:
+        case TK_GREATER_QUESTION:
+#endif
             typenum1 = 0;
             while ((type1 = CExpr_NextPromotedArithmeticType(&typenum1))) {
                 typenum2 = 0;
@@ -3102,6 +3572,40 @@ static Match* CExpr_CheckBinaryBuiltin(Match* matches, ENode* left, short token,
             }
             break;
 
+#if MWCCPSP
+        case TK_MULT_ASSIGN:
+        case TK_DIV_ASSIGN:
+        case TK_ADD_ASSIGN:
+        case TK_SUB_ASSIGN:
+            if (CParser_IsConst(left->rtype, ENODE_QUALS(left))) {
+                return matches;
+            }
+            if (IS_TYPE_INT_OR_FLOAT(left->rtype)) {
+                typenum2 = 0;
+                while ((type2 = CExpr_NextPromotedArithmeticType(&typenum2))) {
+                    matches = CExpr_MatchBuiltin(matches, left, left->rtype, 0, right, type2, 0);
+                }
+            }
+            break;
+
+        case TK_MOD_ASSIGN:
+        case TK_SHL_ASSIGN:
+        case TK_SHR_ASSIGN:
+        case TK_AND_ASSIGN:
+        case TK_XOR_ASSIGN:
+        case TK_OR_ASSIGN:
+            if (CParser_IsConst(left->rtype, ENODE_QUALS(left))) {
+                return matches;
+            }
+            if (IS_TYPE_INT(left->rtype)) {
+                typenum2 = 0;
+                while ((type2 = CExpr_NextPromotedIntegralType(&typenum2))) {
+                    matches = CExpr_MatchBuiltin(matches, left, left->rtype, 0, right, type2, 0);
+                }
+            }
+            return matches;
+
+#endif
         case '%':
         case '&':
         case '^':
@@ -3132,6 +3636,12 @@ static Match* CExpr_CheckBinaryBuiltin(Match* matches, ENode* left, short token,
         case '-':
             allowPtrDiffOnRight = allowPtrCV = TRUE;
             break;
+#if MWCCPSP
+        case TK_ADD_ASSIGN:
+        case TK_SUB_ASSIGN:
+            allowPtrDiffOnRight = TRUE;
+            break;
+#endif
         case ':':
         case TK_LOGICAL_EQ:
         case TK_LOGICAL_NE:
@@ -3250,7 +3760,213 @@ static Boolean CExpr_MatchOperands(
     return TRUE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT -1 // b119 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -1 // b151 asserts
+static Match* CExpr_AddCallMatch(
+    Object* func, Type* type, UInt32 qual, ENodeList* args, Match* matches, int count
+) {
+    Match* match;
+    ImplicitConv* convs;
+    Object* specialfunc;
+    FuncArg* arg;
+
+    specialfunc = NULL;
+    match = lalloc(sizeof(Match) + ((count - 2) * sizeof(ImplicitConv)));
+    convs = match->conv;
+    convs->type = ICT_NONE;
+
+    if (type == NULL) {
+        if (!IS_TYPE_METHOD(func->type)) {
+            return matches;
+        }
+        if (TYPE_FUNC(func->type)->flags & FUNC_IS_TEMPL) {
+            specialfunc = func;
+            func = CTempl_DeduceFromFunctionCall(func, NULL, args->next);
+            if (func == NULL) {
+                return matches;
+            }
+        }
+        arg = TYPE_FUNC(func->type)->args;
+        if (arg == NULL || args == NULL) {
+            return matches;
+        }
+        if (!CExpr_MatchThisArg(args->node, func, &convs[1])) {
+            return matches;
+        }
+        convs += 2;
+        args = args->next;
+        arg = arg->next;
+    } else {
+        if (!CExpr_ImplicitConversionMatch(args->node, type, qual, &convs[1])) {
+            return matches;
+        }
+        if (IS_TYPE_POINTER_ONLY(type) && IS_TYPE_FUNC(TPTR_TARGET(type))) {
+            arg = TYPE_FUNC(TPTR_TARGET(type))->args;
+        } else {
+            CError_ASSERT(3083, IS_TYPE_FUNC(type));
+            arg = TYPE_FUNC(type)->args;
+        }
+        args = args->next;
+        convs += 2;
+    }
+
+    while (1) {
+        if (!arg || arg->type == &stvoid) {
+            if (args) {
+                return matches;
+            }
+            break;
+        }
+
+        if (arg == &elipsis || arg == &oldstyle) {
+            while (args) {
+                convs->type = ICT_ELLIPSIS;
+                convs++;
+                args = args->next;
+            }
+            break;
+        }
+
+        if (!args) {
+            if (arg->dexpr) {
+                break;
+            }
+            return matches;
+        }
+
+        if (ENODE_IS(args->node, EOBJACCESS) && args->node->data.objaccess.nonstatic) {
+            args->node = getpointertomemberfunc301(args->node, arg->type, arg->qual, TRUE, FALSE);
+        }
+        if (!CExpr_ImplicitConversionMatch(args->node, arg->type, arg->qual, convs)) {
+            return matches;
+        }
+
+        convs++;
+        args = args->next;
+        arg = arg->next;
+    }
+
+    match->object = func;
+    match->specialfunc = specialfunc;
+    match->next = matches;
+    return match;
+}
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT -1 // b119 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -1 // b151 asserts
+ENode* func_00535E10(ENode* funcexpr, ENodeList* args) {
+    NameResult pr;
+    ConversionIterator convIter;
+    HashNameNode* name;
+    ENodeList* allargs;
+    ENodeList* scan;
+    NameSpaceObjectList* list;
+    Match* matches;
+    Object* object;
+    Type* type;
+    UInt32 qual;
+    ENode* expr;
+    int count;
+    TypeFunc* tfunc;
+
+    CError_ASSERT(3156, IS_TYPE_CLASS(funcexpr->rtype));
+    CDecl_CompleteType(funcexpr->rtype);
+
+    count = 1;
+    for (scan = args; scan; scan = scan->next) {
+        CDecl_CompleteType(scan->node->rtype);
+        count++;
+    }
+
+    allargs = lalloc(sizeof(ENodeList));
+    allargs->node = funcexpr;
+    allargs->next = args;
+
+    matches = NULL;
+    name = CMangler_OperatorName('(');
+    if (CScope_FindClassMemberObject(TYPE_CLASS(funcexpr->rtype), &pr, name)) {
+        for (list = pr.objects; list; list = list->next) {
+            if (list->object->otype == OT_OBJECT) {
+                matches =
+                    CExpr_AddCallMatch(OBJECT(list->object), NULL, 0, allargs, matches, count);
+            }
+        }
+    }
+
+    CExpr_ConversionIteratorInit(&convIter, TYPE_CLASS(funcexpr->rtype));
+    while ((object = CExpr_ConversionIteratorNext(&convIter))) {
+        tfunc = TYPE_FUNC(object->type);
+        if (!(tfunc->flags & FUNC_IS_TEMPL)) {
+            type = tfunc->functype;
+            qual = tfunc->qual;
+            if (IS_TYPE_REFERENCE(type)) {
+                type = TPTR_TARGET(type);
+            }
+            if (IS_TYPE_FUNC(type) ||
+                (IS_TYPE_POINTER_ONLY(type) && IS_TYPE_FUNC(TPTR_TARGET(type)))) {
+                if ((!(funcexpr->flags & ENODE_FLAG_CONST) || (tfunc->flags & FUNC_CONST)) &&
+                    (!(funcexpr->flags & ENODE_FLAG_VOLATILE) || (tfunc->flags & FUNC_VOLATILE))) {
+                    matches = CExpr_AddCallMatch(object, type, qual, allargs, matches, count);
+                }
+            }
+        }
+    }
+
+    if (matches != NULL) {
+        matches = CExpr_FindBestMatch(matches, count, name, NULL, args);
+        object = matches->object;
+        tfunc = TYPE_FUNC(object->type);
+        if (tfunc->flags & FUNC_CONVERSION) {
+            type = tfunc->functype;
+            qual = tfunc->qual;
+            if (IS_TYPE_REFERENCE(type)) {
+                if (IS_TYPE_FUNC(TPTR_TARGET(type))) {
+                    funcexpr = CExpr_Convert(funcexpr, type, qual, FALSE, TRUE);
+                } else {
+                    type = TPTR_TARGET(type);
+                    CError_ASSERT(
+                        3225, IS_TYPE_POINTER_ONLY(type) && IS_TYPE_FUNC(TPTR_TARGET(type))
+                    );
+                    funcexpr = CExpr_Convert(funcexpr, type, qual, FALSE, TRUE);
+                }
+            } else {
+                CError_ASSERT(3231, IS_TYPE_POINTER_ONLY(type) && IS_TYPE_FUNC(TPTR_TARGET(type)));
+                funcexpr = CExpr_Convert(funcexpr, type, qual, FALSE, TRUE);
+            }
+            return CExpr_MakeFunctionCall(funcexpr, args);
+        }
+
+        expr = CExpr_NewENode(EOBJACCESS);
+        expr->rtype = &stvoid;
+        expr->data.objaccess.tclass = (TypeClass*)pr.basePath;
+        expr->data.objaccess.memberclass = pr.memberclass;
+        expr->data.objaccess.expr = funcexpr;
+        expr->data.objaccess.nonstatic = TRUE;
+        expr->data.objaccess.list = galloc(sizeof(NameSpaceObjectList));
+        expr->data.objaccess.list->next = NULL;
+        expr->data.objaccess.list->object = OBJ_BASE(matches->object);
+        return CExpr_MakeFunctionCall(expr, args);
+    }
+
+    CError_Error(ERR_CALL_NON_FUNCTION);
+    return nullnode();
+}
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#endif
+
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (94)
 #endif
@@ -3258,24 +3974,6 @@ static Boolean CExpr_MatchOperands(
 // b210 (3.0.1): CondOperatorMatch (0x545EE0) and OperatorMatch (0x544CF0)
 // call b210's 3.0.1 builtin matchers, operand matcher and overload
 // resolution; this file still has those in their 2.4.7 forms.
-extern Match* ps2_CExpr_FindBestMatch(
-    Match* matches, int count, HashNameNode* name, ObjectList** list, ENodeList* argexprs
-);
-extern Boolean ps2_CExpr_MatchOperands(
-    ENode* left,
-    Type* leftType,
-    UInt32 leftQual,
-    ENode* right,
-    Type* rightType,
-    UInt32 rightQual,
-    ImplicitConv* twoResults,
-    Boolean leftStandardOnly
-);
-extern Match* ps2_CExpr_BinaryBuiltin(Match* matches, ENode* left, short token, ENode* right);
-extern Match* ps2_CExpr_UnaryBuiltin(Match* matches, short token, ENode* expr);
-extern ENode* ps2_CExpr_FuncCall_533660(
-    void* a, void* b, Object* func, void* c, ENodeList* args, Boolean d
-);
 extern ENode* CExpr_GenericFuncCall301(
     EObjAccess* acc, Object* func, ENodeList* args, Boolean a, Boolean checkAccess
 );
@@ -3335,8 +4033,8 @@ static inline Boolean CExpr_HasNParams301(Object* object, int count) {
 Boolean CExpr_CondOperatorMatch(ENode* left, ENode* right, Conversion* conv) {
     Match* match;
 
-    if ((match = ps2_CExpr_BinaryBuiltin(NULL, left, ':', right)) != NULL) {
-        match = ps2_CExpr_FindBestMatch(match, 1, GetHashNameNodeExport("operator?:"), NULL, NULL);
+    if ((match = CExpr_CheckBinaryBuiltin(NULL, left, ':', right)) != NULL) {
+        match = CExpr_FindBestMatch(match, 1, GetHashNameNodeExport("operator?:"), NULL, NULL);
         CError_ASSERT(3026, !match->object);
 
         conv->expression = NULL;
@@ -3399,7 +4097,8 @@ Boolean CExpr_OperatorMatch(short token, ENode* left, ENode* right, Conversion* 
     if (IS_TYPE_CLASS(left->rtype) &&
         CScope_FindClassMemberObject(TYPE_CLASS(left->rtype), &pr, name)) {
         // 3.0.1: the class the name was found in at +0x18, the path at +0x1C
-        if (token != '=' || ((Type*)pr.basePath == left->rtype && (void*)pr.basePath == pr.unk1C)) {
+        if (token != '=' ||
+            ((Type*)pr.basePath == left->rtype && (TypeClass*)pr.basePath == pr.memberclass)) {
             if (pr.object) {
                 myList.next = NULL;
                 myList.object = pr.object;
@@ -3433,7 +4132,7 @@ Boolean CExpr_OperatorMatch(short token, ENode* left, ENode* right, Conversion* 
                         }
                     }
 
-                    if (ps2_CExpr_MatchOperands(
+                    if (CExpr_MatchOperands(
                             left,
                             leftType,
                             leftQual,
@@ -3449,7 +4148,7 @@ Boolean CExpr_OperatorMatch(short token, ENode* left, ENode* right, Conversion* 
                         matches = lalloc(sizeof(Match));
                         *matches = myMatch;
                         acc.tclass = (TypeClass*)pr.basePath;
-                        acc.path = pr.unk1C;
+                        acc.memberclass = pr.memberclass;
                     }
                 }
             }
@@ -3495,7 +4194,7 @@ Boolean CExpr_OperatorMatch(short token, ENode* left, ENode* right, Conversion* 
                 }
             }
 
-            if (ps2_CExpr_MatchOperands(
+            if (CExpr_MatchOperands(
                     left, leftType, leftQual, right, rightType, rightQual, myMatch.conv, FALSE
                 )) {
                 myMatch.object = object;
@@ -3508,9 +4207,9 @@ Boolean CExpr_OperatorMatch(short token, ENode* left, ENode* right, Conversion* 
     }
 
     if (right) {
-        matches = ps2_CExpr_BinaryBuiltin(matches, left, token, right);
+        matches = CExpr_CheckBinaryBuiltin(matches, left, token, right);
     } else {
-        matches = ps2_CExpr_UnaryBuiltin(matches, token, left);
+        matches = CExpr_CheckUnaryBuiltin(matches, token, left);
     }
 
     if (matches) {
@@ -3518,7 +4217,7 @@ Boolean CExpr_OperatorMatch(short token, ENode* left, ENode* right, Conversion* 
         conv->left = NULL;
         conv->right = NULL;
 
-        matches = ps2_CExpr_FindBestMatch(matches, hasArg, name, NULL, argExprs);
+        matches = CExpr_FindBestMatch(matches, hasArg, name, NULL, argExprs);
         object = matches->object;
         if (!object) {
             if (IS_TYPE_CLASS(left->rtype)) {
@@ -3574,7 +4273,7 @@ Boolean CExpr_CondOperatorMatch(ENode* left, ENode* right, Conversion* conv) {
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -3925,58 +4624,13 @@ static ENode* CExpr_ClassCopyInit(TypeClass* tclass, ENode* expr1, ENode* expr2)
 #if MWCCPSP
 
 #endif
-#if MWCCPSP_NATIVE && (!MWCC_CORE || MWCC_CORE > MWCC_CORE_B52)
-// The native build runs 2.4.7's versions where 3.0.1's are not written yet
-// (the hybrid build calls the original's code at these addresses).
-ENode* func_00539280(
-    ENode* expr,
-    Type* type2,
-    UInt32 qual2,
-    ImplicitConv* result,
-    Boolean doConvert,
-    Boolean isExplicit,
-    Boolean bindReference
-) {
-    return CExpr_UserConversion(expr, type2, qual2, result, doConvert, isExplicit, bindReference);
-}
 
-Boolean func_0053A8F0(NameSpaceObjectList* list, TemplArg* templargs, Type* type, ENode** outExpr) {
-    return CExpr_OverloadFuncMatch(list, templargs, type, outExpr);
-}
-
-// 0x535E10, a call through a class object. 3.0.1 picks among the
-// operator() members and surrogate calls through conversions to function
-// pointers, then calls the winner through an EOBJACCESS node. Until that
-// overload resolution is written, the native build hands every operator()
-// to the 3.0.1 call path, which resolves the overload itself; surrogate
-// calls are not supported.
-ENode* func_00535E10(ENode* funcexpr, ENodeList* args) {
-    NameResult pr;
-    ENode* expr;
-
-    CDecl_CompleteType(funcexpr->rtype);
-    if (CScope_FindClassMemberObject(
-            TYPE_CLASS(funcexpr->rtype), &pr, CMangler_OperatorName('(')
-        ) &&
-        (pr.objects ||
-         (pr.object && pr.object->otype == OT_OBJECT && IS_TYPE_FUNC(OBJECT(pr.object)->type)))) {
-        expr = CExpr_NewENode(EOBJACCESS);
-        expr->rtype = &stvoid;
-        expr->data.objaccess.tclass = (TypeClass*)pr.basePath;
-        expr->data.objaccess.path = pr.unk1C;
-        expr->data.objaccess.expr = funcexpr;
-        expr->data.objaccess.nonstatic = TRUE;
-        if (pr.objects) {
-            expr->data.objaccess.list = pr.objects;
-        } else {
-            expr->data.objaccess.list = galloc(sizeof(NameSpaceObjectList));
-            expr->data.objaccess.list->next = NULL;
-            expr->data.objaccess.list->object = pr.object;
-        }
-        return CExpr_MakeFunctionCall(expr, args);
+#if MWCC_OLD_LATE
+// the error message names a member function access by the function's address
+static ENode* CExpr_B52MemberFuncForError(ENode* expr) {
+    if (ENODE_IS(expr, EMEMBER) && expr->data.emember->list->object->otype == OT_OBJECT) {
+        return CExpr_MakeObjRefNode(OBJECT(expr->data.emember->list->object), FALSE);
     }
-
-    CError_Error(ERR_CALL_NON_FUNCTION);
-    return nullnode();
+    return expr;
 }
 #endif

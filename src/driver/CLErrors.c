@@ -9,9 +9,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 static char* CLGetErrorString(SInt16 errid, char* buffer) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     GetIndString((StringPtr)buffer, 12000, errid);
     p2cstr((StringPtr)buffer);
 #else

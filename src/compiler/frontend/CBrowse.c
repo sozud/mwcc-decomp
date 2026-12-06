@@ -8,6 +8,9 @@
 #include "compiler/CPrep.h"
 #include "compiler/CTemplateTools.h"
 #include "compiler/objects.h"
+#if MWCC_ARM
+#include "arm/CPreprocessor.h"
+#endif
 #include "compiler/templates.h"
 #include "compiler/tokens.h"
 #include "compiler/types.h"
@@ -165,7 +168,7 @@ void CBrowse_Finish(CompilerLinkerParamBlk* params) {
 void CBrowse_Finish(CompilerLinkerParamBlk* params) {
     CWMemHandle hnd;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(149, params != NULL);
 #else
     CError_ASSERT(151, params != NULL);
@@ -198,9 +201,13 @@ static void AppendGList(GList* dst, GList* src) {
     memcpy(*dst->data + offset, *src->data, src->size);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-1)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 22 // b137 asserts
 #endif
 static void RecordName(GList* gl, const char* str, SInt32 id) {
     HashNameNode* name;
@@ -208,7 +215,7 @@ static void RecordName(GList* gl, const char* str, SInt32 id) {
 #if MWCCPSP
     CError_ASSERT(189, gl && str && *str);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(188, gl && str && *str);
 #else
     CError_ASSERT(190, gl && str && *str);
@@ -235,7 +242,11 @@ static void RecordName(GList* gl, const char* str, SInt32 id) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -253,7 +264,7 @@ void CBrowse_BeginClass(DeclInfo* di, GList* gl) {
 
     if (!di->file ||
         !di->file->fileID ||
-        !di->file->recordbrowseinfo ||
+        !CPREP_RECORDSBROWSEINFO(di->file) ||
         !di->file2 ||
         !di->file2->fileID ||
         di->sourceoffset <= 0) {
@@ -341,7 +352,7 @@ void CBrowse_BeginClass(DeclInfo* di, GList* gl) {
     char* baseName;
     char* buf;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(225, di && di->thetype && gl);
 #else
     CError_ASSERT(227, di && di->thetype && gl);
@@ -351,7 +362,7 @@ void CBrowse_BeginClass(DeclInfo* di, GList* gl) {
 
     if (!di->file ||
         !di->file->fileID ||
-        !di->file->recordbrowseinfo ||
+        !CPREP_RECORDSBROWSEINFO(di->file) ||
         !di->file2 ||
         !di->file2->fileID ||
         di->sourceoffset <= 0) {
@@ -369,7 +380,7 @@ void CBrowse_BeginClass(DeclInfo* di, GList* gl) {
     AppendGListWord(&gClassData, di->file->fileID);
     AppendGListWord(&gClassData, di->file2->fileID);
     AppendGListLong(&gClassData, di->sourceoffset - 1);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(268, gClassData.size == 9);
 #else
     CError_ASSERT(270, gClassData.size == 9);
@@ -451,7 +462,7 @@ void CBrowse_AddClassMemberVar(ObjMemberVar* ivar, SInt32 startOffset, SInt32 en
 #if MWCCPSP
     CError_ASSERT(372, ivar);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(358, ivar);
 #else
     CError_ASSERT(360, ivar);
@@ -475,6 +486,10 @@ void CBrowse_AddClassMemberVar(ObjMemberVar* ivar, SInt32 startOffset, SInt32 en
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 18 // b137 asserts
+#endif
 void CBrowse_AddClassMemberFunction(Object* object, SInt32 startOffset, SInt32 endOffset) {
     SInt32 flags;
     SInt32 id;
@@ -483,14 +498,15 @@ void CBrowse_AddClassMemberFunction(Object* object, SInt32 startOffset, SInt32 e
 #if MWCCPSP
     CError_ASSERT(392, object);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(378, object);
 #else
     CError_ASSERT(380, object);
 #endif
 #endif
 
-#if !(MWCCPS2 && !MWCC_CORE) // mwccps2 (b198, b210): temporaries are recorded too
+// mwccps2 (b198, b210): temporaries are recorded too
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD
     if (IsTempName(object->name)) {
         return;
     }
@@ -501,7 +517,7 @@ void CBrowse_AddClassMemberFunction(Object* object, SInt32 startOffset, SInt32 e
 #if MWCCPSP
         CError_ASSERT(403, object->type && IS_TYPE_FUNC(object->type));
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(389, object->type && IS_TYPE_FUNC(object->type));
 #else
         CError_ASSERT(391, object->type && IS_TYPE_FUNC(object->type));
@@ -545,6 +561,10 @@ void CBrowse_AddClassMemberFunction(Object* object, SInt32 startOffset, SInt32 e
         }
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CBrowse_AddClassMemberData(Object* object, SInt32 startOffset, SInt32 endOffset) {
     short len;
@@ -552,7 +572,7 @@ void CBrowse_AddClassMemberData(Object* object, SInt32 startOffset, SInt32 endOf
 #if MWCCPSP
     CError_ASSERT(447, object);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(433, object);
 #else
     CError_ASSERT(435, object);
@@ -562,7 +582,7 @@ void CBrowse_AddClassMemberData(Object* object, SInt32 startOffset, SInt32 endOf
     if (gClassData.data &&
         startOffset > 0 &&
         endOffset >= startOffset &&
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         CParser_IsDataObject(object)) {
 #else
         object->datatype == DDATA) {
@@ -587,7 +607,7 @@ void CBrowse_EndClass(SInt32 offset, GList* gl) {
 #if MWCCPSP
     CError_ASSERT(465, gl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(451, gl);
 #else
     CError_ASSERT(453, gl);
@@ -609,6 +629,10 @@ void CBrowse_EndClass(SInt32 offset, GList* gl) {
     gClassData = *gl;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 18 // b137 asserts
+#endif
 void CBrowse_BeginStruct(DeclInfo* di, TypeStruct* tstruct, GList* gl) {
     HashNameNode* name;
 
@@ -622,7 +646,7 @@ void CBrowse_BeginStruct(DeclInfo* di, TypeStruct* tstruct, GList* gl) {
 
     if (!di->file ||
         !di->file->fileID ||
-        !di->file->recordbrowseinfo ||
+        !CPREP_RECORDSBROWSEINFO(di->file) ||
         !di->file2 ||
         !di->file2->fileID ||
         di->sourceoffset <= 0) {
@@ -636,7 +660,7 @@ void CBrowse_BeginStruct(DeclInfo* di, TypeStruct* tstruct, GList* gl) {
         return;
     }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     if (InitGList(
             &gClassData, 0x4000
         )) { // mwccps2 (b198, b210): checked (the PS2 b198 decompilation's)
@@ -661,6 +685,10 @@ void CBrowse_BeginStruct(DeclInfo* di, TypeStruct* tstruct, GList* gl) {
     AppendGListLong(&gClassData, 0);
     AppendGListByte(&gClassData, 0);
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CBrowse_AddStructMember(StructMember* member, SInt32 startOffset, SInt32 endOffset) {
     short len;
@@ -682,11 +710,15 @@ void CBrowse_AddStructMember(StructMember* member, SInt32 startOffset, SInt32 en
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 14 // b137 asserts
+#endif
 void CBrowse_EndStruct(SInt32 offset, GList* gl) {
 #if MWCCPSP
     CError_ASSERT(570, gl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(556, gl);
 #else
     CError_ASSERT(558, gl);
@@ -704,8 +736,12 @@ void CBrowse_EndStruct(SInt32 offset, GList* gl) {
 
     gClassData = *gl;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (12)
 #endif
@@ -723,7 +759,7 @@ static void EmitStandardData(
 #if MWCCPSP
     CError_ASSERT(596, str);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(582, str);
 #else
     CError_ASSERT(584, str);
@@ -744,12 +780,12 @@ static void EmitStandardData(
         AppendGListWord(&gBrowseData, 0);
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (12)
 #endif
@@ -768,7 +804,7 @@ void CBrowse_NewTypedef(
 #endif
 
     if (file2 && file2->fileID && startOffset > 0 && endOffset >= startOffset) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // mwccps2 (b198, b210): the qualified name made first (the PS2 b198 decompilation's)
         char* qname = CError_GetQualifiedName(nspace, name);
         EmitStandardData(
@@ -797,12 +833,12 @@ void CBrowse_NewTypedef(
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (12)
 #endif
@@ -821,7 +857,7 @@ void CBrowse_NewEnum(
 #endif
 
     if (file2 && file2->fileID && startOffset > 0 && endOffset >= startOffset) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // mwccps2 (b198, b210): the qualified name made first (the PS2 b198 decompilation's)
         char* qname = CError_GetQualifiedName(nspace, name);
         EmitStandardData(
@@ -850,12 +886,12 @@ void CBrowse_NewEnum(
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (12)
 #endif
@@ -891,13 +927,13 @@ void CBrowse_NewEnumConstant(
         );
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 static HashNameNode* CBrowse_GetLinkName(Object* object) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // b210: the export name of the object's display name
     return GetHashNameNodeExport(CError_GetObjectName(object));
 #else
@@ -905,7 +941,7 @@ static HashNameNode* CBrowse_GetLinkName(Object* object) {
 #endif
 }
 
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x004D25A0, b210): the PS2 b198 decompilation's RecordFunction
 static void RecordFunction(
     Object* object, int fileID1, int fileID2, SInt32 startOffset, SInt32 endOffset
@@ -1114,13 +1150,36 @@ static void RecordFunction(
 }
 #endif
 
+#if MWCC_ARM
+// b137 (0x4F2DF0): the checks are its own, over b137's files; the end stays within the first file
+void CBrowse_NewFunction(
+    Object* object, CPrepFileInfo* file1, CPrepFileInfo* file2, SInt32 startOffset, SInt32 endOffset
+) {
+    PrepFile* f1 = (PrepFile*)file1;
+    PrepFile* f2 = (PrepFile*)file2;
+
+    if (f1 &&
+        f1->kind == PREPFILE_FILE &&
+        f1->recordbrowseinfo &&
+        f2 &&
+        f2->kind == PREPFILE_FILE &&
+        f2->u.f.fileID &&
+        startOffset > 0 &&
+        endOffset >= startOffset) {
+        if (endOffset < f1->length) {
+            endOffset++;
+        }
+        RecordFunction(object, f1->u.f.fileID, f2->u.f.fileID, startOffset, endOffset);
+    }
+}
+#else
 void CBrowse_NewFunction(
     Object* object, CPrepFileInfo* file1, CPrepFileInfo* file2, SInt32 startOffset, SInt32 endOffset
 ) {
 #if MWCCPSP
     CError_ASSERT(952, file1 && file1->recordbrowseinfo);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(888, file1 && file1->recordbrowseinfo);
 #else
     CError_ASSERT(890, file1 && file1->recordbrowseinfo);
@@ -1131,8 +1190,9 @@ void CBrowse_NewFunction(
         RecordFunction(object, file1->fileID, file2->fileID, startOffset, endOffset + 1);
     }
 }
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (62)
 #endif
@@ -1185,12 +1245,12 @@ void CBrowse_NewData(
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (62)
 #endif
@@ -1198,7 +1258,7 @@ void CBrowse_NewMacro(Macro* macro, CPrepFileInfo* file, SInt32 startOffset, SIn
 #if MWCCPSP
     CError_ASSERT(1013, !file || (file->recordbrowseinfo && !macro->is_special));
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(949, !file || (file->recordbrowseinfo && !macro->is_special));
 #else
     CError_ASSERT(951, !file || (file->recordbrowseinfo && !macro->is_special));
@@ -1219,7 +1279,7 @@ void CBrowse_NewMacro(Macro* macro, CPrepFileInfo* file, SInt32 startOffset, SIn
         );
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1227,10 +1287,10 @@ void CBrowse_NewMacro(Macro* macro, CPrepFileInfo* file, SInt32 startOffset, SIn
 void CBrowse_NewTemplateClass(
     TemplClass* tmclass, CPrepFileInfo* file, SInt32 startOffset, SInt32 endOffset
 ) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     CError_ASSERT(1025, !file || file->recordbrowseinfo);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(963, !file || file->recordbrowseinfo);
 #else
     CError_ASSERT(965, !file || file->recordbrowseinfo);
@@ -1238,7 +1298,7 @@ void CBrowse_NewTemplateClass(
 #endif
 
     if (file && file->fileID && startOffset > 0 && endOffset >= startOffset) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // mwccps2 (b198 0x004D20C0, b210): recorded under its full type name (the PS2 b198
         // decompilation's)
         HashNameNode* objname =
@@ -1272,10 +1332,10 @@ void CBrowse_NewTemplateClass(
 }
 
 void CBrowse_NewTemplateFunc(TemplateFunction* tmfunc) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     CError_ASSERT(1047, !tmfunc->srcfile || tmfunc->srcfile->recordbrowseinfo);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(977, !tmfunc->srcfile || tmfunc->srcfile->recordbrowseinfo);
 #else
     CError_ASSERT(979, !tmfunc->srcfile || tmfunc->srcfile->recordbrowseinfo);
@@ -1286,7 +1346,7 @@ void CBrowse_NewTemplateFunc(TemplateFunction* tmfunc) {
         tmfunc->srcfile->fileID &&
         tmfunc->startoffset > 0 &&
         tmfunc->endoffset >= tmfunc->startoffset) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
         // mwccps2 (b198 0x004D1F90, b210): recorded under its full name (the PS2 b198 decompilation's)
         HashNameNode* objname = GetHashNameNodeExport(CError_GetObjectName(tmfunc->tfunc));
         EmitStandardData(

@@ -33,7 +33,7 @@ struct Incls {
     char* buffer;
     struct Paths* allPaths;
 };
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern SInt16* CLT_filesp;
 extern struct CPrepFileInfo** CLT_filestack;
 

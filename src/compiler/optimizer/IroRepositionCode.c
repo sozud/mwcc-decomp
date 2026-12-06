@@ -31,8 +31,6 @@
 #include <string.h>
 
 // IroLoop.c (3.0.1)
-extern IRONaturalLoop* IRO_FindLoopHeaders301(void);
-extern void func_00589A80(IRONaturalLoop* loops); // free the loop records
 // IroUtil.c (3.0.1): the semantic expression compare
 extern Boolean func_00555190(IROLinear* a, IROLinear* b);
 

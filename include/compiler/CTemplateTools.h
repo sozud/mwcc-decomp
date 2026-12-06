@@ -8,7 +8,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
 extern short ctempl_instdepth;
 
@@ -33,8 +33,8 @@ extern Boolean CTemplTool_InitDeduceInfo(
 );
 extern void CTemplTool_InsertTemplateParameter(NameSpace* nspace, TemplParam* param);
 extern TemplArg* CTemplTool_MakeTemplArgList(DeduceInfo* info);
-extern Type* CTemplTool_GetSelfRefTemplate(Type* type);
-extern TemplateFunction* CTemplTool_GetFuncTempl(Object* object);
+extern Type* CTemplTool_GetSelfRefTemplate(const Type* type);
+extern TemplateFunction* CTemplTool_GetFuncTempl(const Object* object);
 extern void CTemplTool_MergeDefaultArgs(TemplParam* dest, TemplParam* src);
 extern void CTemplTool_MergeArgNames(TypeFunc* src, TypeFunc* dest);
 extern Boolean CTemplTool_EqualParams(TemplParam* a, TemplParam* b, Boolean copyNames);
@@ -50,6 +50,10 @@ extern void CTemplTool_RemoveTemplateArgumentNameSpace(
     NameSpace* nspace, TemplClassInst* inst, CScopeSave* save
 );
 extern Boolean CTemplTool_IsTemplateArgumentDependentType(Type* type);
+#if MWCC_ARM
+extern FuncArg* CTemplTool_GetFirstRealArg(TypeFunc* tfunc);
+extern void* func_004AF640(void* header);
+#endif
 extern Boolean CTemplTool_IsTemplateArgumentDependentExpression(ENode* expr);
 extern Boolean CTemplTool_IsSameTemplate(TemplParam* params, TemplArg* args);
 extern TemplClass* CTemplTool_IsTemplate(TypeTemplDep* ttd);
@@ -67,11 +71,11 @@ extern ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr);
 extern ENode* CTemplTool_DeduceDefaultArg(Object* func, ENode* expr);
 extern Type* CTemplTool_DeduceTypeCopy(TypeDeduce* deduce, Type* type, UInt32* resultQual);
 extern Type* CTemplTool_ResolveMemberSelfRefs(TemplClass* templ, Type* type, UInt32* resultQual);
-extern Boolean CTemplTool_IsSameTemplateType(Type* a, Type* b);
+extern Boolean CTemplTool_IsSameTemplateType(const Type* a, const Type* b);
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
-extern TemplClass* CTemplTool_GetTemplClass(TypeClass* tclass);
+extern TemplClass* CTemplTool_GetTemplClass(const TypeClass* tclass);
 extern TemplClassInst* CTemplTool_GetTemplClassInst(TypeClass* tclass);
 #endif
 #if MWCCPS2
@@ -81,6 +85,11 @@ extern TemplClassInst* CTemplTool_TemplClassInstFromHeader(void* header);
 #if MWCCPSP
 
 #endif
+#endif
+#if MWCC_OLD_LATE
+// 3.0.1's checked casts, which b52 has too (CClass's access checks use them)
+extern TemplClass* CTemplTool_GetTemplClass(const TypeClass* tclass);
+extern TemplClassInst* CTemplTool_GetTemplClassInst(TypeClass* tclass);
 #endif
 #ifdef __cplusplus
 }

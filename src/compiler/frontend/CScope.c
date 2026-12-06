@@ -21,7 +21,7 @@
 typedef enum ELookupType {
     Lookup_Object,
     Lookup_Tag,
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     Lookup_Type, // 3.0.1: a tag or a typedef name (CScope_ParseTypeName)
 #endif
     Lookup_NameSpace
@@ -65,7 +65,7 @@ void CScope_Cleanup(void) {
     cscope_currentclass = NULL;
 }
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 void CScope_Cleanup(void) {
     cscope_currentfunc = NULL; // b52 (0x44CDE0)
     cscope_currentclass = NULL;
@@ -94,6 +94,10 @@ void CScope_SetNameSpaceScope(NameSpace* nspace, CScopeSave* save) {
     cscope_is_member_func = FALSE;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
+#endif
 void CScope_SetClassScope(TypeClass* cls, CScopeSave* save) {
     save->current = cscope_current;
     save->currentclass = cscope_currentclass;
@@ -108,7 +112,15 @@ void CScope_SetClassScope(TypeClass* cls, CScopeSave* save) {
     CError_ASSERT(250, cscope_current);
 #endif
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
+#endif
 void CScope_SetClassDefScope(TypeClass* cls, CScopeSave* save) {
     save->current = cscope_current;
     save->currentclass = cscope_currentclass;
@@ -121,6 +133,10 @@ void CScope_SetClassDefScope(TypeClass* cls, CScopeSave* save) {
     CError_ASSERT(269, cscope_current);
 #endif
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CScope_SetFunctionScope(Object* function, CScopeSave* save) {
     save->current = cscope_current;
@@ -164,9 +180,13 @@ static Boolean CScope_ObjectIsFunction(Object* obj) {
     return obj->otype == OT_OBJECT && IS_TYPE_FUNC(obj->type);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (123)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
 #endif
 Boolean CScope_IsEmptySymTable(void) {
     NameSpaceObjectList* scan;
@@ -192,7 +212,11 @@ Boolean CScope_IsEmptySymTable(void) {
 
     return TRUE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -229,10 +253,10 @@ static void CScope_AmbigNameError(NameSpace* nspace1, NameSpace* nspace2, HashNa
     }
 }
 
-NameSpaceObjectList* CScope_FindName(NameSpace* nspace, HashNameNode* name) {
+NameSpaceObjectList* CScope_FindName(const NameSpace* nspace, HashNameNode* name) {
     NameSpaceName* scan;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (!nspace) {
         return NULL;
     }
@@ -261,7 +285,11 @@ NameSpaceObjectList* CScope_FindName(NameSpace* nspace, HashNameNode* name) {
     return NULL;
 }
 
+#if MWCC_ARM
+NameSpaceObjectList* CScope_FindQualName(NameSpace* nspace, HashNameNode* name) { // CIRStreamType.c
+#else
 static NameSpaceObjectList* CScope_FindQualName(NameSpace* nspace, HashNameNode* name) {
+#endif
     NameSpaceName* scan;
 
     if (!nspace->is_hash) {
@@ -324,9 +352,13 @@ NameSpaceObjectList* CScope_InsertName(NameSpace* nspace, HashNameNode* name) {
     return &nsname->first;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (150)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 56 // b137 asserts
 #endif
 static NameSpaceObjectList* CScope_AppendName(NameSpace* nspace, HashNameNode* name) {
     NameSpaceName* nsname;
@@ -334,7 +366,7 @@ static NameSpaceObjectList* CScope_AppendName(NameSpace* nspace, HashNameNode* n
 #if MWCCPSP
     CError_ASSERT(537, !nspace->is_hash);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(369, !nspace->is_hash);
 #else
     CError_ASSERT(387, !nspace->is_hash);
@@ -364,7 +396,11 @@ static NameSpaceObjectList* CScope_AppendName(NameSpace* nspace, HashNameNode* n
 
     return &nsname->first;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -374,7 +410,7 @@ static NameSpaceList* CScope_AddNameSpaceToList(NameSpaceList* list, NameSpace* 
     NameSpaceList* newlist;
     ClassList* clslist;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (newlist = list; newlist; newlist = newlist->next) {
         if (newlist->nspace == nspace) {
 #else
@@ -438,7 +474,7 @@ restart:
             list = CScope_AddNameSpaceToList(list, TYPE_CLASS(type)->nspace);
             break;
         default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(476);
 #else
             CError_FATAL(494);
@@ -503,6 +539,10 @@ NameSpaceObjectList* CScope_ArgumentDependentNameLookup(
     return list;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
+#endif
 NameSpace* CScope_NewHashNameSpace(HashNameNode* name) {
     NameSpace* nspace;
     void* buffer;
@@ -517,7 +557,15 @@ NameSpace* CScope_NewHashNameSpace(HashNameNode* name) {
     nspace->is_global = TRUE;
     return nspace;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
+#endif
 NameSpace* CScope_NewListNameSpace(HashNameNode* name, Boolean is_global) {
     NameSpace* nspace;
     if (is_global) {
@@ -532,10 +580,14 @@ NameSpace* CScope_NewListNameSpace(HashNameNode* name, Boolean is_global) {
     nspace->is_global = is_global;
     return nspace;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 NameSpace* CScope_FindNonClassNonFunctionNS(NameSpace* nspace) {
     while (nspace) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         if (nspace->theclass == NULL && !nspace->is_templ) {
 #else
         if (!nspace->theclass && !nspace->is_templ) {
@@ -565,15 +617,19 @@ Boolean CScope_IsStdNameSpace(NameSpace* nspace) {
         !strcmp(nspace->name->name, "std");
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (202)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 61 // b137 asserts
 #endif
 Boolean CScope_IsEmptyNameSpace(NameSpace* nspace) {
 #if MWCCPSP
     CError_ASSERT(866, !nspace->is_hash);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(646, !nspace->is_hash);
 #else
     CError_ASSERT(664, !nspace->is_hash);
@@ -581,12 +637,16 @@ Boolean CScope_IsEmptyNameSpace(NameSpace* nspace) {
 #endif
     return nspace->data.list == NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (202)
 #endif
@@ -596,7 +656,7 @@ void CScope_MergeNameSpace(NameSpace* dst, NameSpace* src) {
 #if MWCCPSP
     CError_ASSERT(880, !dst->is_hash && !src->is_hash);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(660, !dst->is_hash && !src->is_hash);
 #else
     CError_ASSERT(678, !dst->is_hash && !src->is_hash);
@@ -612,12 +672,12 @@ void CScope_MergeNameSpace(NameSpace* dst, NameSpace* src) {
         dst->data.list = src->data.list;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (202)
 #endif
@@ -726,7 +786,7 @@ void CScope_AddObject(NameSpace* nspace, HashNameNode* name, ObjBase* obj) {
     }
 done:;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -736,6 +796,10 @@ void CScope_AddGlobalObject(Object* obj) {
     CScope_AddObject(cscope_root, obj->name, OBJ_BASE(obj));
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 2 // b137 asserts
+#endif
 NameSpaceLookupList* CScope_BuildNameSpaceLookupList(NameSpace* nspace) {
     NameSpaceLookupList* lookup;
     NameSpaceList list;
@@ -781,10 +845,10 @@ NameSpaceLookupList* CScope_BuildNameSpaceLookupList(NameSpace* nspace) {
                     }
                 }
             }
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             CError_FATAL(138);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(835);
 #else
             CError_FATAL(853);
@@ -807,16 +871,19 @@ foundIt:
 
     return lookup;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static Boolean CScope_IsInLookup(NameSpaceLookupList* list, NameSpace* nspace) {
-    NameSpaceLookupList* scan;
     NameSpaceList* iscan;
 
-    for (scan = list; scan; scan = scan->next) {
-        if (scan->nspace == nspace) {
+    for (; list; list = list->next) {
+        if (list->nspace == nspace) {
             return TRUE;
         }
-        for (iscan = scan->namespaces; iscan; iscan = iscan->next) {
+        for (iscan = list->namespaces; iscan; iscan = iscan->next) {
             if (iscan->nspace == nspace) {
                 return TRUE;
             }
@@ -882,7 +949,7 @@ static NameSpaceLookupList* CScope_BuildNameSpaceMemberLookupList(NameSpace* nsp
 NameSpaceObjectList* CScope_CopyNameSpaceObjectList(NameSpaceObjectList* list, Boolean global) {
     NameSpaceObjectList *current, *first;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     current = first =
         global ? galloc(sizeof(NameSpaceObjectList)) : lalloc(sizeof(NameSpaceObjectList));
 #else
@@ -925,9 +992,13 @@ static NameSpaceObjectList* CScope_CopyNameSpaceObjectList(NameSpaceObjectList* 
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (91)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -655 // b137 asserts
 #endif
 static NameSpace* CScope_ExtractNameSpace(NameSpaceObjectList* list, Boolean* fail) {
     Type* type;
@@ -950,7 +1021,7 @@ restart:
 #if MWCCPSP
             CError_FATAL(1143);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1032);
 #else
             CError_FATAL(1052);
@@ -977,11 +1048,19 @@ restart:
         return TYPE_CLASS(type)->nspace;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 274 // b137 asserts
+#endif
 static BClassList* CScope_RecFindClassMember(NameResult* result, TypeClass* tclass, SInt32 offset) {
     Boolean fail;
     NameSpace* nspace;
@@ -996,10 +1075,18 @@ static BClassList* CScope_RecFindClassMember(NameResult* result, TypeClass* tcla
 
     if ((list = CScope_FindName(tclass->nspace, cscope_name))) {
         if (cscope_foundclass) {
+#if MWCCPSP
+            if (CClass_ClassDominates(cscope_mostderived, cscope_foundclass, tclass)) {
+#else
             if (CClass_ClassDominates(cscope_foundclass, tclass)) {
+#endif
                 return NULL;
             }
+#if MWCCPSP
+            if (CClass_ClassDominates(cscope_mostderived, tclass, cscope_foundclass)) {
+#else
             if (CClass_ClassDominates(tclass, cscope_foundclass)) {
+#endif
                 cscope_foundclass = NULL;
             }
         }
@@ -1125,7 +1212,7 @@ static BClassList* CScope_RecFindClassMember(NameResult* result, TypeClass* tcla
                 break;
 #endif
             default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_FATAL(1182);
 #else
                 CError_FATAL(1202);
@@ -1153,6 +1240,10 @@ static BClassList* CScope_RecFindClassMember(NameResult* result, TypeClass* tcla
 
     return bestBase;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static Boolean CScope_FindClassMember(
     NameResult* result, NameSpace* nspace, HashNameNode* name, ELookupType lookupType
@@ -1189,7 +1280,7 @@ static Boolean CScope_FindClassMember(
         while ((scan = bcl->next)) {
             bcl = scan;
         }
-        result->unk1C = bcl->type;
+        result->memberclass = TYPE_CLASS(bcl->type);
         if (cscope_isambig) {
             result->isambig = TRUE;
         }
@@ -1226,7 +1317,7 @@ static BClassList* CScope_GetAccessPathRec(TypeClass* src, TypeClass* dest, SInt
     BClassList* list;
     ClassList* base;
     BClassList* best;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     BClassList* b69_dead;
 #endif
 
@@ -1235,7 +1326,7 @@ static BClassList* CScope_GetAccessPathRec(TypeClass* src, TypeClass* dest, SInt
             CError_Error(ERR_AMBIGUOUS_ACCESS_CLASS_STRUCT_UNION_MEMBER);
         }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         best = lalloc(sizeof(BClassList));
         best->next = NULL;
         best->type = TYPE(src);
@@ -1246,14 +1337,14 @@ static BClassList* CScope_GetAccessPathRec(TypeClass* src, TypeClass* dest, SInt
 #endif
         cscope_foundclass = src;
         cscope_foundclassoffset = offset;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         return best;
 #else
         return list;
 #endif
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (base = src->bases, b69_dead = best = NULL; base; base = base->next) {
 #else
     for (base = src->bases, best = NULL; base; base = base->next) {
@@ -1735,11 +1826,11 @@ static NameSpaceObjectList* CScope_FindQualifiedName(
 }
 
 static Boolean CScope_FindQualifiedTag(NameResult* result, NameSpace* nspace, HashNameNode* name) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     NameSpaceObjectList* list;
 #endif
     NameSpaceLookupList* lookup;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     NameSpaceObjectList* list;
 #endif
     Type* best;
@@ -1878,6 +1969,10 @@ static Boolean CScope_NSIteratorNext(CScopeNSIterator* iterator) {
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 Type* CScope_GetType(NameSpace* nspace, HashNameNode* name, UInt32* qual) {
     CScopeNSIterator iterator;
     NameResult result;
@@ -1905,7 +2000,15 @@ Type* CScope_GetType(NameSpace* nspace, HashNameNode* name, UInt32* qual) {
 
     return NULL;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 Type* CScope_GetTagType(NameSpace* nspace, HashNameNode* name) {
     CScopeNSIterator iterator;
     NameResult result;
@@ -1924,7 +2027,15 @@ Type* CScope_GetTagType(NameSpace* nspace, HashNameNode* name) {
 
     return NULL;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 162 // b137 asserts
+#endif
 static Boolean CScope_DependentTemplateMember(
     NameResult* result, TypeTemplDep* ttempldep, Boolean allowOperator, Boolean noTemplateArgs
 ) {
@@ -2029,6 +2140,10 @@ static Boolean CScope_DependentTemplateMember(
         return TRUE;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 #if MWCCPS2
 extern TemplClassInst* CTemplTool_GetTemplClassInst(TypeClass* tclass);
@@ -2048,7 +2163,7 @@ static Boolean CScope_CheckDtorName(TypeClass* tclass, Boolean* noDtor) {
             }
             if ((tclass->flags & CLASS_IS_TEMPL_INST) && (lookahead() == '<')) {
                 tk = lex();
-#if MWCCPS2
+#if MWCC_PS2_SHARED
                 if (!CTemplTool_EqualArgs(
                         CTemplTool_GetTemplClassInst(tclass)->inst_args,
                         CTempl_ParseUncheckTemplArgs(NULL, FALSE)
@@ -2070,7 +2185,7 @@ static Boolean CScope_CheckDtorName(TypeClass* tclass, Boolean* noDtor) {
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (2559)
 #endif
@@ -2161,7 +2276,7 @@ static Boolean CScope_ParseQualifiedName(NameResult* result, NameSpace* nspace) 
         return TRUE;
     } while (1);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -2667,6 +2782,10 @@ parse_thing:
     return FALSE;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 309 // b137 asserts
+#endif
 Boolean CScope_ParseElaborateName(NameResult* result) {
     CScopeNSIterator iterator;
     HashNameNode* name;
@@ -2751,11 +2870,19 @@ Boolean CScope_ParseElaborateName(NameResult* result) {
         return TRUE;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #if MWCCPSP
 
 #endif
 #if MWCCPSP
 // 3.0.1: CScope_ParseElaborateName for a tag or a typedef name (base class lists)
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 309 // b137 asserts
+#endif
 Boolean CScope_ParseTypeName(NameResult* result) {
     CScopeNSIterator iterator;
     HashNameNode* name;
@@ -2832,6 +2959,10 @@ Boolean CScope_ParseTypeName(NameResult* result) {
         return TRUE;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #endif
 
 Boolean CScope_FindObject(NameSpace* nspace, NameResult* result, HashNameNode* name) {
@@ -2852,6 +2983,10 @@ Boolean CScope_FindObject(NameSpace* nspace, NameResult* result, HashNameNode* n
     return FALSE;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 Boolean CScope_FindNonClassObject(NameSpace* nspace, NameResult* result, HashNameNode* name) {
     CScopeNSIterator iterator;
     NameSpaceObjectList* list;
@@ -2869,7 +3004,15 @@ Boolean CScope_FindNonClassObject(NameSpace* nspace, NameResult* result, HashNam
 
     return FALSE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 NameSpaceObjectList* CScope_FindObjectList(NameResult* result, HashNameNode* name) {
     CScopeNSIterator iterator;
     NameSpaceObjectList* list;
@@ -2887,7 +3030,15 @@ NameSpaceObjectList* CScope_FindObjectList(NameResult* result, HashNameNode* nam
 
     return NULL;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 Boolean CScope_PossibleTypeName(HashNameNode* name) {
     CScopeNSIterator iterator;
     NameResult result;
@@ -2896,7 +3047,7 @@ Boolean CScope_PossibleTypeName(HashNameNode* name) {
     memclrw(&result, sizeof(NameResult));
     CScope_NSIteratorInit(&iterator, cscope_current, &result);
     do {
-        if ((list = CScope_NSIteratorFind(&iterator, name))) {
+        if ((list = CScope_NSIteratorFind(&iterator, name)) != NULL) {
             switch (list->object->otype) {
                 case OT_TYPE:
                 case OT_NAMESPACE:
@@ -2914,7 +3065,15 @@ Boolean CScope_PossibleTypeName(HashNameNode* name) {
 
     return FALSE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 Boolean CScope_FindClassMemberObject(TypeClass* tclass, NameResult* result, HashNameNode* name) {
     NameSpaceObjectList* list;
 
@@ -2930,6 +3089,10 @@ Boolean CScope_FindClassMemberObject(TypeClass* tclass, NameResult* result, Hash
 
     return FALSE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CScope_InitObjectIterator(CScopeObjectIterator* iterator, NameSpace* nspace) {
     memclrw(iterator, sizeof(CScopeObjectIterator));
@@ -2993,7 +3156,7 @@ void CScope_DefineTypeTag(NameSpace* nspace, HashNameNode* name, Type* type) {
     ott = galloc(sizeof(ObjTypeTag));
     memclrw(ott, sizeof(ObjTypeTag));
     ott->otype = OT_TYPETAG;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     ott->access = (nspace->theclass != NULL) ? global_access : ACCESSPUBLIC;
 #else
     ott->access = nspace->theclass ? global_access : ACCESSPUBLIC;
@@ -3017,6 +3180,10 @@ Type* CScope_GetLocalTagType(NameSpace* nspace, HashNameNode* name) {
     return NULL;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 Boolean CScope_FindTypeName(NameSpace* nspace, HashNameNode* name, NameResult* result) {
     CScopeNSIterator iterator;
     NameSpaceObjectList* list;
@@ -3043,6 +3210,10 @@ Boolean CScope_FindTypeName(NameSpace* nspace, HashNameNode* name, NameResult* r
 
     return FALSE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static NameSpaceObjectList* CScope_GetLocalObjects(NameSpaceObjectList* objs) {
     NameSpaceObjectList* list;
@@ -3129,7 +3300,7 @@ BClassList* CScope_GetClassAccessPath(BClassList* list, TypeClass* tclass) {
         }
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if ((scan = CScope_GetAccessPath(tclass, TYPE_CLASS(list->type)))) {
         for (path = scan; path; path = path->next) {
             if (path->type == list->type) {
@@ -3144,7 +3315,7 @@ BClassList* CScope_GetClassAccessPath(BClassList* list, TypeClass* tclass) {
 #endif
             }
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_FATAL(3053);
 #else
         CError_FATAL(3217);
@@ -3163,7 +3334,7 @@ static Boolean CScope_FixMemberResult(TypeClass* tclass, NameResult* result) {
     TypeClass* found;
     NameSpace* nspace;
 
-    if (!(found = result->unk1C)) {
+    if (!(found = result->memberclass)) {
         return FALSE;
     }
     if (found == tclass || func_00501850(TYPE(found), TYPE(tclass))) {
@@ -3274,6 +3445,10 @@ restart:
     return CScope_ParseQualifiedName(result, tclass->nspace);
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 4 // b137 asserts
+#endif
 static void CScope_AddUsingObject(
     BClassList* bcl, NameSpace* nspace, ObjBase* obj, HashNameNode* name, AccessType access
 ) {
@@ -3395,6 +3570,10 @@ static void CScope_AddUsingObject(
 
     CError_Error(ERR_ILLEGAL_ACCESS_USING_DECLARATION);
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CScope_AddClassUsingDeclaration(
     TypeClass* tclass, TypeClass* tclass2, HashNameNode* name, AccessType access
@@ -3466,7 +3645,7 @@ void CScope_ParseUsingDeclaration(NameSpace* nspace, AccessType access, Boolean 
         if (result.type &&
             IS_TYPE_TEMPLATE(result.type) &&
             TYPE_TEMPLATE(result.type)->dtype == TEMPLDEP_QUALNAME) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(3390, isTemplate);
 #else
             CError_ASSERT(3578, isTemplate);
@@ -3540,6 +3719,10 @@ void CScope_ParseUsingDeclaration(NameSpace* nspace, AccessType access, Boolean 
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 static NameSpace* CScope_ParseQualifiedNamespaceSpecifier(NameSpace* nspace) {
     NameResult result;
     CScopeNSIterator iterator;
@@ -3577,6 +3760,10 @@ found:
 
     return nspace;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CScope_ParseNameSpaceAlias(HashNameNode* name) {
     NameSpaceObjectList* list;

@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 typedef struct PrefPanel PrefPanel;
 
 extern PrefPanel* PrefPanel_New(const char* name, void* initdata, SInt32 initdatasize);

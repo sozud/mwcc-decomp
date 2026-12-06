@@ -7,6 +7,7 @@
 #include "compiler/types.h"
 #include "compiler/CParser.h"
 #include "compiler/CFunc.h"
+#include "compiler/CInit.h"
 #include "compiler/Exceptions.h"
 #include "compiler/objects.h"
 #include "compiler/CMangler.h"
@@ -77,7 +78,7 @@ ENode* func_004A4260(ENode* expr) {
 
     cmp = lalloc(sizeof(ENode));
     zero = lalloc(sizeof(ENode));
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x4CE640) leaves both nodes as lalloc found them; expand returns
     // early on a float 0.0 without writing its hascall, which ENOTEQU and
     // ELAND/ELOR pass up to call_function. The native takes 0, as the
@@ -108,34 +109,9 @@ ENode* func_004A4260(ENode* expr) {
 // roots and fabsf only under fastmath; the string/abs ones only with
 // inline_intrinsics.
 int func_004A3930(char* name) {
-#if MWCC_CORE == MWCC_CORE_B233
-    if (COPTS_T.fastmath && !strcmp(name, "sqrt")) {
-#else
-    if (copts.fastmath && !strcmp(name, "sqrt")) {
-#endif
-        return 0x10;
-    }
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x4B92A0): sqrt only
-#if MWCC_CORE == MWCC_CORE_B233
-    if (COPTS_T.fastmath && !strcmp(name, "sqrtf")) {
-#else
-    if (copts.fastmath && !strcmp(name, "sqrtf")) {
-#endif
-        return 0x10;
-    }
-#endif
-#if !MWCCPS2 || MWCCPS2_BUILD >= 210 // b145 has no fabsf intrinsic
-#if MWCC_CORE == MWCC_CORE_B233
-    if (COPTS_T.fastmath && !strcmp(name, "fabsf")) {
-#else
-    if (copts.fastmath && !strcmp(name, "fabsf")) {
-#endif
-        return 0xC;
-    }
-#endif
-    if (!strcmp(name, "__clear")) {
-        return 0x12;
-    }
+#if OLD_IS(OLD_233)
+    // 2.3.3 (0x4B2750): no sqrt/fabsf or __clear intrinsic, only the inlined
+    // library calls
     if (!copts.inline_intrinsics) {
         return -1;
     }
@@ -152,13 +128,61 @@ int func_004A3930(char* name) {
         return 0xB;
     }
     return -1;
+#else
+#if OLD_IS(OLD_233)
+    if (COPTS_T.fastmath && !strcmp(name, "sqrt")) {
+#else
+    if (copts.fastmath && !strcmp(name, "sqrt")) {
+#endif
+        return 0x10;
+    }
+#if !OLD_IS(OLD_011126) // 011126 (0x4B92A0): sqrt only (020123, 0x4B9230: sqrtf too)
+#if OLD_IS(OLD_233)
+    if (COPTS_T.fastmath && !strcmp(name, "sqrtf")) {
+#else
+    if (copts.fastmath && !strcmp(name, "sqrtf")) {
+#endif
+        return 0x10;
+    }
+#endif
+#if V301_SINCE(205) // b145 and PSP b201 have no fabsf intrinsic
+#if OLD_IS(OLD_233)
+    if (COPTS_T.fastmath && !strcmp(name, "fabsf")) {
+#else
+    if (copts.fastmath && !strcmp(name, "fabsf")) {
+#endif
+        return 0xC;
+    }
+#endif
+#if !MWCC_OLD_EARLY // b69 (0x4B8AA0), 011126, 2.3.3: no __clear intrinsic
+    if (!strcmp(name, "__clear")) {
+        return 0x12;
+    }
+#endif
+    if (!copts.inline_intrinsics) {
+        return -1;
+    }
+    if (!strcmp(name, "strcpy")) {
+        return 8;
+    }
+    if (!strcmp(name, "memcpy")) {
+        return 9;
+    }
+    if (!strcmp(name, "abs")) {
+        return 0xA;
+    }
+    if (!strcmp(name, "labs")) {
+        return 0xB;
+    }
+    return -1;
+#endif
 }
 
 // memcpy(dst, src, n) inline only for objects and a constant size; as
 // written it tests the second argument twice, so it is always a real call.
 void func_004A3840(ENode* expr) {
     ENodeList* args = expr->data.funccall.args;
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x4AEF80, b210): the second argument's type read once into a
     // local (the PS2 b198 decompilation's)
     UInt8 kind;
@@ -166,7 +190,7 @@ void func_004A3840(ENode* expr) {
     if (args->node->type == EOBJREF &&
         (args = args->next, kind = args->node->type, kind == EOBJREF && kind == EINTCONST)) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (ENODE_IS(args->node, EOBJREF) &&
         ENODE_IS(args->next->node, EOBJREF) &&
 #else
@@ -189,7 +213,7 @@ void func_004A3880(ENode* expr) {
     ENode* str;
     ENode* size;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!copts.poolstrings &&
         copts.readonly_strings &&
         ENODE_IS((args = expr->data.funccall.args)->node, EOBJREF) &&
@@ -268,7 +292,7 @@ void func_004A25E0(Statement* stmt) {
                 if (((PspInlineAsm*)scan->expr)->flags & 8) {
                     data_00624810 = 1;
                 }
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 has no data_0062525C
+#if PS2_SINCE(198) || PSP_SINCE(210) // b145 and PSP b205 have no data_0062525C
                 if (((PspInlineAsm*)scan->expr)->opcode == 0x3B ||
                     ((PspInlineAsm*)scan->expr)->opcode == 0x3D) {
                     data_0062525C = 1;
@@ -311,7 +335,6 @@ extern char data_00625EAD; // the object reference is under an indirection
 extern SInt32 data_00624DEC; // 1: the function calls setjmp
 extern void func_004A3B50(ENode* expr, ENodeType op); // x op= y (also ++/--) expanded
 extern void func_004A3E00(ENode* expr, ENodeType cmp); // <? and >? as a comparison
-extern void func_00504D90(ENode* expr, int unk); // a string constant as an object
 extern Boolean func_004A4490(Type* type, Float value); // the constant can be built without memory
 extern Object* func_004A43A0(Type* type, Float* value); // the pooled object for a float constant
 extern Object* func_004A4320(Object* key);
@@ -332,11 +355,11 @@ extern int func_0045B8E0(ENode* expr); // the intrinsic the call is, or 0
     ((IS_SINGLE(t) && !(copts.fp_library & 1)) || (IS_DOUBLE(t) && !(copts.fp_library & 2)))
 
 static inline void note_local(Object* obj) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     ObjectList* list;
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // 8-byte allocations are the argument lists at 0x4B8B96 and 0x4B963A
     (void)obj;
 #else
@@ -345,7 +368,7 @@ static inline void note_local(Object* obj) {
             return;
 #endif
 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 }
 if (obj && obj->datatype == DLOCAL) {
     list = lalloc(sizeof(ObjectList));
@@ -419,7 +442,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
             break;
 
         case ESTRINGCONST:
-            func_00504D90(expr, 1);
+            CInit_RewriteString(expr, 1);
             func_004A2810(expr, NULL, 0);
             break;
 
@@ -446,7 +469,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
             expr->cost = 0;
             break;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
             func_004A3E00(expr, ELESS);
             func_004A2810(expr, target, ignored);
@@ -456,7 +479,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
             func_004A2810(expr, target, ignored);
             break;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EMIN:
             func_004A3E00(expr, ELESS);
             func_004A2810(expr, target, ignored);
@@ -482,7 +505,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
             func_004A2810(expr->data.cond.cond, NULL, 0);
             func_004A2810(left, NULL, ignored);
             func_004A2810(right, NULL, ignored);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr->hascall = expr->data.cond.cond->hascall | expr->data.cond.expr1->hascall |
                 expr->data.cond.expr2->hascall;
             expr->cost = expr->data.cond.cond->cost + expr->data.cond.expr1->cost +
@@ -518,7 +541,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                         if (list->node->type == ETYPCON) {
                             list->node->rtype = TYPE(&stfloat);
                         } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             list->node =
                                 CExpr_AssignmentPromotion(list->node, TYPE(&stfloat), 0, 1);
 #else
@@ -532,7 +555,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                     data_00625EA9 = 0;
                 }
             } else if (expr->data.funccall.funcref->type == EOBJREF) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 id = func_004A3930(
                     CMangler_GetLinkName(expr->data.funccall.funcref->data.objref)->name
                 );
@@ -546,8 +569,8 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                 } else if (id == 9) {
                     func_004A3840(expr);
                 } else if (id == 0x10) {
-#if MWCC_CORE == MWCC_CORE_B011126
-                    if (target) { // 011126 (0x4B9500): not for a float-typed call itself
+#if OLD_IS(OLD_011126)
+                    if (target) { // 011126 (0x4B9500): not for a float-typed call itself (020123: b69's)
 #else
                             if (target || IS_SINGLE(expr->rtype)) {
 #endif
@@ -555,7 +578,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                         if (list->node->type == ETYPCON) {
                             list->node->rtype = TYPE(&stfloat);
                         } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                             list->node =
                                 CExpr_AssignmentPromotion(list->node, TYPE(&stfloat), 0, 1);
 #else
@@ -572,7 +595,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                         expr->hascall = 1;
                     }
                 } else if (id == -1) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     if (!strcmp(
                             CMangler_GetLinkName(expr->data.funccall.funcref->data.objref)->name,
                             "__throw"
@@ -627,9 +650,9 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
             expr->cost = 10;
             for (list = expr->data.funccall.args; list; list = list->next) {
                 n = list->node;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // 2.3.3 (0x4B2C47) keeps the cast: its selector loads the value first
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
                 if (n->type == ETYPCON &&
                     n->data.monadic->type == EINDIRECT &&
                     n->rtype == n->data.monadic->rtype) {
@@ -647,7 +670,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                 expr->cost += list->node->cost;
             }
             type = expr->data.funccall.functype->functype;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (type &&
                 (type->type == TYPEARRAY ||
                  type->type == TYPESTRUCT ||
@@ -693,8 +716,8 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
 
         case EASS:
             right = expr->data.diadic.right;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x4B2D93) keeps a cast on the value
+#if MWCC_OLD
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4B2D93) keeps a cast on the value
             if (right->type == ETYPCON &&
                 right->data.monadic->type == EINDIRECT &&
                 right->rtype->type == right->data.monadic->rtype->type &&
@@ -712,7 +735,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
 #endif
             func_004A2810(expr->data.diadic.left, NULL, 0);
             func_004A2810(expr->data.diadic.right, NULL, 0);
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
             // 011126 (0x4B9A7A) drops the target's EINDIRECT here, in every
             // assignment (2.3.3's form), not only a block move's: the
             // assignment's left is the target's address from here on, and
@@ -727,7 +750,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
             }
             expr->cost = 1;
             type = expr->rtype;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (type->type == TYPESTRUCT ||
                 type->type == TYPEARRAY ||
                 type->type == TYPECLASS ||
@@ -740,7 +763,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                 if (expr->data.diadic.right->type != EFUNCCALL) {
                     expr->type = EASSBLK;
                     expr->cost += 10;
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
                     // 011126 (0x4B9ADB): the left is the address already (above);
                     // a conditional source's two values become their addresses too
                     if (expr->data.diadic.right->type == EINDIRECT) {
@@ -765,7 +788,7 @@ void func_004A2810(ENode* expr, Type* target, int ignored) {
                 }
             }
             expr->hascall = expr->data.diadic.left->hascall | expr->data.diadic.right->hascall;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             // 2.3.3 (0x4B2DB6) has the target's address on the left by now
             // (it drops the EINDIRECT), so the assignment costs the address
             if (expr->data.diadic.left->type == EINDIRECT) {
@@ -837,7 +860,7 @@ assignop:
         case ESUB:
             if (expr->data.diadic.right->type == EINTCONST) {
                 expr->type = EADD;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 expr->data.diadic.right->data.intval =
                     CInt64_Neg(expr->data.diadic.right->data.intval);
 #else
@@ -853,7 +876,7 @@ assignop:
             func_004A2810(expr->data.diadic.left, target, 0);
             func_004A2810(expr->data.diadic.right, target, 0);
             expr->hascall = expr->data.diadic.left->hascall | expr->data.diadic.right->hascall;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (expr->data.diadic.left->type == EOBJREF &&
                 expr->data.diadic.right->type == EINTCONST) {
 #else
@@ -870,7 +893,7 @@ assignop:
             type = expr->rtype;
             tt = type->type;
             sub = expr->data.monadic;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if ((tt == TYPEINT || tt == TYPEENUM) &&
                 type->size < 4 &&
 #else
@@ -879,12 +902,12 @@ assignop:
 #endif
                 (sub->rtype->type == TYPEINT || sub->rtype->type == TYPEENUM)) {
                 func_004A2810(sub, type, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD
+#if MWCC_OLD_011126_LINE
             } else if (sub->type == EMONMIN && // 011126 (0x4B9500): whatever fastmath says
                        tt == TYPEFLOAT &&
                        sub->rtype->type == TYPEFLOAT &&
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
             } else if (COPTS_T.fastmath &&
                        sub->type == EMONMIN &&
                        tt == TYPEFLOAT &&
@@ -903,7 +926,7 @@ assignop:
 #endif
                        sub->data.monadic->rtype->size >= type->size) {
                 func_004A2810(sub, type, tt == TYPEVOID);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             } else if (COPTS_T.fastmath && IS_SINGLE(type) && sub->rtype->type == TYPEFLOAT) {
 #else
                     } else if (copts.fastmath && IS_SINGLE(type) && sub->rtype->type == TYPEFLOAT) {
@@ -913,7 +936,7 @@ assignop:
                 } else if (sub->type == EDIV && sub->data.diadic.right->type == EFUNCCALL &&
                            func_004A3930(CMangler_GetLinkName(sub->data.diadic.right->data.funccall.funcref->data.objref)->name) ==
                                0x10
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 does not test the option
+#if !MWCCPS2 || PS2_SINCE(198) // b145 does not test the option
                            && copts.mips_option23
 #endif
                            ) {
@@ -982,11 +1005,11 @@ assignop:
             func_004A2810(sub, target, 0);
             expr->hascall = sub->hascall;
             expr->cost = expr->data.monadic->cost + 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD
+#if MWCC_OLD_011126_LINE
             if (target && // 011126 (0x4B9500): whatever fastmath says
                 expr->data.monadic->type == ETYPCON &&
-#elif MWCC_CORE == MWCC_CORE_B233
+#elif OLD_IS(OLD_233)
             if (COPTS_T.fastmath &&
                 target &&
                 expr->data.monadic->type == ETYPCON &&
@@ -1018,7 +1041,7 @@ assignop:
         case ENULLCHECK:
             func_004A2810(expr->data.nullcheck.nullcheckexpr, NULL, 0);
             func_004A2810(expr->data.nullcheck.condexpr, NULL, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr->hascall = expr->data.nullcheck.nullcheckexpr->hascall |
                 expr->data.nullcheck.condexpr->hascall;
             expr->cost =
@@ -1081,7 +1104,7 @@ ENODE_CASE_MONADIC:
         copy->data.monadic = func_004A40C0(expr->data.monadic);
         break;
 ENODE_CASE_DIADIC_ALL:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     case EMIN:
     case EMAX:
     case EPOINTERSTAR:

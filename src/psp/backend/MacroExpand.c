@@ -1,6 +1,7 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/common.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
 #include "compiler/CParser.h"
 #include "compiler/objects.h"
 
@@ -13,7 +14,6 @@
 extern SInt32 data_00625A98[7]; // next virtual register, per class
 extern UInt16 data_00625CE4[]; // macro opcode -> machine opcode, from 0x518
 extern SInt16 data_00625E3E; // frame register
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern struct Alias* make_alias(Object* obj, SInt32 offset, SInt32 size);
 
 extern Object* data_005F0BF8; // the function being expanded
@@ -42,7 +42,7 @@ static void split_unaligned(MPCode* pc, UInt16 first, UInt16 second, SInt32 bump
 
 // lui reg, %hi(object+offset): the first half of a pair.
 static MPCode* make_hi(MPCode* pc) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     MPCode* lui = makepcode(OPC(0x90), NEWREG(), HA(pc->args[1].value));
 #else
     MPCode* lui = makepcode(0x90, NEWREG(), HA(pc->args[1].value));
@@ -134,7 +134,7 @@ void func_0048AF30(MPCode* pc) {
                 }
             }
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case MACRO_OP(0x2D):
         case MACRO_OP(0x2E):
         case MACRO_OP(0x49):
@@ -232,7 +232,7 @@ void func_0048AF30(MPCode* pc) {
             return;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69 (0x4AB950) expands only the 128-bit constant and the misaligned
     // word/doubleword accesses here; symbolic addresses wait for the late
     // macro expansion (BE_macro.c), whose lui goes through $at
@@ -268,14 +268,14 @@ void func_0048AF30(MPCode* pc) {
         // frame or absolute offset: fine if it fits in 16 bits
         offset = pc->args[1].value;
         if (offset > 0x7FFF || offset < -0x8000) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             lui = makepcode(OPC(0x90), NEWREG(), HA(offset));
 #else
             lui = makepcode(0x90, NEWREG(), HA(offset));
 #endif
             insertpcodebefore(pc, lui);
             if (pc->args[2].reg) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 insertpcodebefore(
                     pc, makepcode(4, lui->args[0].reg, pc->args[2].reg, lui->args[0].reg)
                 );

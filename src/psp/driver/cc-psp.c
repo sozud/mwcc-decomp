@@ -15,7 +15,7 @@ static CWPLUGIN_ENTRY(CWPlugin_GetDropInFlags)(const DropInFlags** flags, SInt32
         DROPINCOMPILERLINKERAPIVERSION_8,
         kGeneratescode | kCanpreprocess | kCanprecompile,
         Lang_C_CPP,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         12
 #else
         13
@@ -149,7 +149,7 @@ static CWPLUGIN_ENTRY(Linker_GetDropInFlags)(const DropInFlags** flags, SInt32* 
         DROPINCOMPILERLINKERAPIVERSION_8,
         1,
         '****',
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         12
 #else
         13
@@ -182,7 +182,7 @@ static CWPLUGIN_ENTRY(Linker_GetDisplayName)(const char** displayName) {
 static CWPLUGIN_ENTRY(Linker_GetPanelList)(const CWPanelList** panelList) {
 #if MWCCPS2
     // b210 0x5D9350
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     static const char* lsPanelNames[3] = {
         "PS2 MIPS CodeGen", "MIPS Bare Linker Panel", "MIPS Bare Project"
     };
@@ -253,7 +253,7 @@ int RegisterStaticCompilerPlugin(void) {
         RegisterStaticCompilerLinkerPlugin(&lk_cb, &lk_cl_cb);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #include "cc-ps2-b69.r" // re/gen_cc_b69.py
 #else
 #include "cc-psp.r"

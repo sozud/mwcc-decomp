@@ -9,7 +9,7 @@ name: Regressions
 #   difftest  each native PS2 compiler built from the base and from the change compiles the tests
 #             and this repository's sources (tools/mwccpsp/difftest.py --quick); where the two
 #             differ, the original under wibo decides between a fix and a regression. build.yml
-#             does this for PSP only, and tests only b210 against its original.
+#             does this for PSP only, and tests only b210, b205, b201 and b192 against their originals.
 
 on:
   pull_request:
@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compiler: [mwccpsp, mwccps2, b52, b69, b119, b198, b233]
+        compiler: [mwccpsp, psp210, psp205, psp201, psp192, mwccps2, b52, b69, b87, b103, b119, b151, b198, b205, b233, b020123]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -50,6 +50,10 @@ jobs:
               echo "62ec4faa807ad5afaefa7c92de6423505072c321fad13c071c2f640e9820b5c8  mwccpsp_219.tar.gz" | sha256sum -c
               tar -xzf mwccpsp_219.tar.gz -C orig/PSP_3_0_1
               ;;
+            psp210) python3 tools/mwccpsp/b210/get_orig.py ;;
+            psp205) python3 tools/mwccpsp/b205/get_orig.py ;;
+            psp201) python3 tools/mwccpsp/b201/get_orig.py ;;
+            psp192) python3 tools/mwccpsp/b192/get_orig.py ;;
             mwccps2) python3 tools/mwccps2/get_orig.py ;;
             *) python3 "tools/mwccps2/${{ matrix.compiler }}/get_orig.py" ;;
           esac
@@ -72,7 +76,16 @@ jobs:
             python3 tools/download_tool.py runtime92 build/runtime92/.stamp
           fi
 
+      # b87 is built with CodeWarrior 8.3 (cw83/), which the bundle may not have yet
+      - name: Check the host compiler
+        run: |
+          if [ "${{ matrix.compiler }}" = b87 ] && [ ! -f build/mwcc-compilers/cw83/mwcc.exe ]; then
+            echo "no cw83/mwcc.exe in the host compilers: b87 is not measured"
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+
       - name: Measure the base
+        if: env.SKIP != '1'
         run: |
           if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then BASE=$(git rev-parse HEAD^); fi
           echo "base: $(git log -1 --oneline "$BASE")"
@@ -90,10 +103,12 @@ jobs:
           fi
 
       - name: Measure the change
+        if: env.SKIP != '1'
         run: |
           .venv/bin/python tools/exact/exact.py -j 4 --compilers build/mwcc-compilers "${{ matrix.compiler }}"
 
       - name: Every function that matched still matches
+        if: env.SKIP != '1'
         run: python3 tools/exact/compare.py ../base/build/exact build/exact "${{ matrix.compiler }}"
 
       - name: Keep both results
@@ -118,9 +133,11 @@ jobs:
           - { build: b210, script: tools/mwccps2/native_ps2.py, dir: PS2_3_0_1, get: tools/mwccps2/get_orig.py }
           - { build: b119, script: tools/mwccps2/b119/native_b119.py, dir: PS2_3_0_1_b119, get: tools/mwccps2/b119/get_orig.py }
           - { build: b198, script: tools/mwccps2/b198/native_b198.py, dir: PS2_3_0_1_b198, get: tools/mwccps2/b198/get_orig.py }
+          - { build: b151, script: tools/mwccps2/b151/native_b151.py, dir: PS2_3_0_1_b151, get: tools/mwccps2/b151/get_orig.py }
           - { build: b52, script: tools/mwccps2/b52/native_b52.py, dir: PS2_3_0_b52, get: tools/mwccps2/b52/get_orig.py }
           - { build: b69, script: tools/mwccps2/b69/native_b69.py, dir: PS2_3_0_3_b69, get: tools/mwccps2/b69/get_orig.py }
           - { build: b011126, script: tools/mwccps2/b011126/native_b011126.py, dir: PS2_3_0_011126, get: tools/mwccps2/b011126/get_orig.py }
+          - { build: b020123, script: tools/mwccps2/b020123/native_b020123.py, dir: PS2_3_0_1_020123, get: tools/mwccps2/b020123/get_orig.py }
           # 2.3.3's native also reads b145's tables, which b52's get_orig.py fetches
           - { build: b233, script: tools/mwccps2/b233/native_b233.py, dir: PS2_2_3_3, get: tools/mwccps2/b233/get_orig.py tools/mwccps2/b52/get_orig.py }
     steps:

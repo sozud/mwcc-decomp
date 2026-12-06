@@ -114,7 +114,13 @@ enum {
     CLStr103 = 103,
     CLStr104 = 104,
     CLStr105 = 105,
-    CLStr106 = 106
+    CLStr106 = 106,
+#if MWCCPSP
+    CLStr107 = 107,
+    CLStr108 = 108,
+    CLStr109 = 109,
+    CLStr110 = 110
+#endif
 };
 
 extern void CLReportError(VarArgShort errid, ...);
@@ -123,7 +129,7 @@ extern void CLReport(VarArgShort errid, ...);
 extern void CLReportOSError(SInt16 errid, int err, ...);
 extern void CLReportCError(SInt16 errid, int err_no, ...);
 extern void CLInternalError(const char* file, int line, const char* format, ...);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69's line numbers (CError_B69_SHIFT, set around single functions as in the front end)
 #ifndef CError_B69_SHIFT
 #define CError_B69_SHIFT 0

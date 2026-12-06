@@ -47,7 +47,7 @@ int bitvectorchanged(UInt32* dst, UInt32* src, SInt32 len) {
 }
 
 void bitvectorinitialize(UInt32* vec, SInt32 len, UInt32 initval) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
 #endif
     int i = (len + 31) >> 5;
@@ -55,7 +55,7 @@ void bitvectorinitialize(UInt32* vec, SInt32 len, UInt32 initval) {
     while (i != 0) {
         *vec = initval;
         vec++;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = --i;
 #else
         i--;
@@ -65,7 +65,7 @@ void bitvectorinitialize(UInt32* vec, SInt32 len, UInt32 initval) {
 
 #if VERSION >= VERSION_GC_2_5
 void bitvectorinitialize_range(BitVectorRange* range, SInt32 first, SInt32 count, UInt32 value) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     int i, n; // mwccps2 (b198 0x0054B7F0, b210): plain ints (the PS2 b198 decompilation's)
 #else
     SInt32 i;
@@ -114,6 +114,28 @@ void bitvectorunion(UInt32* dst, UInt32* src, SInt32 len) {
     }
 }
 
+#if MWCC_ARM
+// mwccarm b137 0x581970: the union, nonzero when dst grew (Alias.c)
+int b137_func_00581970(UInt32* dst, UInt32* src, SInt32 len) {
+    int i = (len + 31) >> 5;
+    int changed = FALSE;
+    UInt32 v;
+
+    while (i != 0) {
+        v = *dst | *src;
+        if (*dst != v) {
+            changed = TRUE;
+            *dst = v;
+        }
+        dst++;
+        src++;
+        i--;
+    }
+
+    return changed;
+}
+#endif
+
 int bitvectorcount(UInt32* vec, int len) {
     // clang-format off
     static unsigned char nbits[] = {
@@ -136,7 +158,7 @@ int bitvectorcount(UInt32* vec, int len) {
     };
     // clang-format on
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     int i = (len + 31) >> 5;
     int total = 0;
     UInt32 v;
@@ -212,7 +234,7 @@ CompressedBitVector* bitvector_empty_compressed(void) {
 }
 
 CompressedBitVector* bitvector_compress(UInt32* vec, int bitCount) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x0054B440, b210): SInt32 counters, the word pointer after them (the PS2 b198
     // decompilation's)
     CompressedBitRun* run;

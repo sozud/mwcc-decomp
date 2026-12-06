@@ -19,7 +19,7 @@ extern "C" {
 typedef struct CLState {
     int argc;
     char** argv;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
     char** envp; // 3.0.1: a copy of the environment (Main_CopyEnvironment)
 #endif
@@ -42,6 +42,15 @@ typedef struct CLState {
     OSHandle browseTableHandle;
     char* stdout_base;
     Boolean stdout_written;
+#if MWCC_ARM
+    // mwccarm's special options (CLMain.c): 0x958 bytes
+    Boolean baMode; // +0x545: --ba
+    char* pluginPath; // +0x548: --plugin-path
+    Boolean ideDirSet; // +0x54C
+    Boolean pluginDirSet; // +0x54D
+    OSSpec ideDir; // +0x54E: --ide-dir
+    OSSpec pluginDir; // +0x752: --plugin-dir
+#endif
 } CLState;
 
 extern int numPlugins;

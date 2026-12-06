@@ -1,3 +1,7 @@
+#if defined(__MWERKS__) && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD >= 151
+#include "ansi_prefix.Win32.h"
+#include <ansifp_x86.c>
+#else
 #include "msl/ansifp_x86.h"
 
 typedef struct Extended80 {
@@ -325,4 +329,5 @@ void __num2dec(const decform *f, double x, decimal *d)
         d->sig.length = 18;
     }
 }
+#endif
 #endif

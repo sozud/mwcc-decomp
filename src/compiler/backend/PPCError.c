@@ -50,7 +50,7 @@ void PPCError_Warning(int code, ...) {
 void PPCError_Message(char* format, ...) {
     va_list list;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (trychain || COPTS_T.supress_warnings) {
 #else
     if (trychain || copts.supress_warnings) {
@@ -63,7 +63,7 @@ void PPCError_Message(char* format, ...) {
     va_end(list);
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-28)
 #endif
@@ -84,7 +84,7 @@ void PPCError_ErrorTerm(VarArgShort code, ...) {
 
     longjmp(errorreturn, 1);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif

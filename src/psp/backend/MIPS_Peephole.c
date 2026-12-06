@@ -11,6 +11,8 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/objects.h"
 #include "psp/BE.h"
+#include "psp/PCodeUtilities.h"
+#include "compiler/Registers.h"
 #include "compiler/InlineAsmMIPS.h"
 
 extern void func_004AFD20(UInt16 op, int (*func)(MPCode* pc));
@@ -41,11 +43,10 @@ extern SInt32 func_0048FBE0(UInt16 op); // bytes a memory instruction accesses
 extern SInt32 func_0048FFA0(MPCode* a, MPCode* b);
 extern MPCode* func_0048FDC0(SInt32 kind, MOperand* a, MOperand* b);
 extern Boolean may_alias(MPCode* a, MPCode* b);
-extern MPCode* func_00480420(int op, SInt16 nargs);
 
 // the instruction defining a register use
 #define DEF(o) ((MPCode*)MOP_OBJ(o))
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 // b119 asks this (b119 0x55C0B0, always 0) before a pattern looks at the
 // instruction defining operand k; a nonzero answer would count as a change
 int b119_peep_55C0B0(MPCode* pc, int k);
@@ -89,7 +90,7 @@ static inline void SET_OP(MPCode* pc, UInt16 op) {
     } while (0)
 
 // turns pc into a nop (0xBA)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // of the move defining it (b69 has no copy propagation pass of its own), and
 // count that as a change; PEEP69_PROP2 tries the first and second sources.
 static int peep69_propagate(MPCode* pc, int n) {
@@ -143,7 +144,7 @@ static inline void NOP_OUT(MPCode* pc) {
 }
 
 // is the register defined after def (up to pc), or by def itself?
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 static inline int Redefined(MPCode* pc, MPCode* def, MOperand* reg) { // b119: an int answer
 #else
 static inline Boolean Redefined(MPCode* pc, MPCode* def, MOperand* reg) {
@@ -163,7 +164,7 @@ static inline Boolean Redefined(MPCode* pc, MPCode* def, MOperand* reg) {
 }
 
 // is the register used or defined by an instruction between a and b?
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 static inline int TouchedBetween(MPCode* a, MPCode* b, MOperand* reg) { // b119: an int answer
 #else
 static inline Boolean TouchedBetween(MPCode* a, MPCode* b, MOperand* reg) {
@@ -182,7 +183,7 @@ static inline Boolean TouchedBetween(MPCode* a, MPCode* b, MOperand* reg) {
     return 0;
 }
 
-// 0x5469C0: the patterns, per opcode. data_0062482C is set while registers
+// 0x5469C0: the patterns, per opcode. coloring is set while registers
 // are still virtual (before colouring).
 extern int func_00547340(MPCode* pc);
 extern int func_00547360(MPCode* pc);
@@ -239,7 +240,6 @@ extern int func_0054A800(MPCode* pc);
 extern int func_0054A910(MPCode* pc);
 extern UInt16 data_00625AD0;
 extern UInt16 data_00625B58;
-extern SInt32 data_0062482C;
 
 #if MWCCPS2
 // b210's pattern set (its own callbacks, bound in config/PSP_3_0_1/symbols.manual.txt;
@@ -278,7 +278,7 @@ void func_005469C0(void) {
     func_004AFD20(PS2_OP(0x455), func_005486E0);
     func_004AFD20(PS2_OP(0x460), func_005486E0);
     func_004AFD20(0xa1, func_005486E0);
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 has no func_00548510 patterns
+#if PS2_SINCE(198) // b145 has no func_00548510 patterns
     func_004AFD20(PS2_OP(0xCB), func_00548510);
     func_004AFD20(PS2_OP(0x481), func_00548510);
     func_004AFD20(PS2_OP(0xCA), func_00548510);
@@ -286,7 +286,7 @@ void func_005469C0(void) {
     func_004AFD20(PS2_OP(0xC3), func_00548510);
     func_004AFD20(PS2_OP(0x47F), func_00548510);
 #endif
-    if (data_0062482C) {
+    if (coloring) {
         func_004AFD20(PS2_OP(0x48B), func_00549400);
         func_004AFD20(PS2_OP(0x48B), func_00549DA0);
         func_004AFD20(PS2_OP(0x48B), func_0054A5F0);
@@ -388,19 +388,19 @@ void func_005469C0(void) {
         func_004AFD20(PS2_OP(0x1D2), func_00548BC0);
         func_004AFD20(PS2_OP(0x489), func_00548BC0);
         func_004AFD20(PS2_OP(0x266), ps2_peep_55A8C0);
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x5093F0) registers neither (b69 0x5093B0 does)
+#if !MWCC_OLD_011126_LINE // 011126 (0x5093F0) registers neither (b69 0x5093B0 does)
         func_004AFD20(PS2_OP(0x268), ps2_peep_55A670);
         func_004AFD20(PS2_OP(0x1D2), ps2_peep_55A5B0);
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         func_004AFD20(PS2_OP(0x489), ps2_peep_55A5B0);
 #endif
         func_004AFD20(PS2_OP(0x268), func_00548BC0);
         func_004AFD20(PS2_OP(0x48A), func_00548BC0);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         func_004AFD20(PS2_OP(0x266), ps2_peep_55A810);
 #endif
-#if MWCC_CORE != MWCC_CORE_B011126 // nor this one
+#if !MWCC_OLD_011126_LINE // nor this one
         func_004AFD20(PS2_OP(0x264), ps2_peep_55A770);
 #endif
         if (copts.usefloatacc) {
@@ -414,7 +414,7 @@ void func_005469C0(void) {
             func_004AFD20(PS2_OP(0x103), ps2_peep_55A530);
             func_004AFD20(PS2_OP(0x103), ps2_peep_55ACD0);
             func_004AFD20(PS2_OP(0x103), ps2_peep_55ACB0);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             func_004AFD20(PS2_OP(0x1DD), ps2_peep_558520);
             func_004AFD20(PS2_OP(0x1DD), ps2_peep_558180);
 #endif
@@ -425,7 +425,7 @@ void func_005469C0(void) {
         func_004AFD20(PS2_OP(0x489), func_005496A0);
         func_004AFD20(PS2_OP(0x1D1), func_005496A0);
         func_004AFD20(PS2_OP(0x1D2), func_005496A0);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         func_004AFD20(PS2_OP(0x468), func_005496A0);
         func_004AFD20(PS2_OP(0x48A), func_005496A0);
         func_004AFD20(PS2_OP(0x263), func_005496A0);
@@ -463,7 +463,7 @@ void func_005469C0(void) {
         func_004AFD20(PS2_OP(0xCD), func_00548D50);
         func_004AFD20(PS2_OP(0x476), func_00548D10);
         func_004AFD20(PS2_OP(0x47A), func_00548D10);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         func_004AFD20(PS2_OP(0xC5), func_00548D10);
 #endif
     } else {
@@ -479,7 +479,7 @@ void func_005469C0(void) {
         func_004AFD20(PS2_OP(0x48B), func_00549DA0);
         func_004AFD20(PS2_OP(0x1D1), func_005486E0);
         func_004AFD20(PS2_OP(0x467), func_005486E0);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         func_004AFD20(PS2_OP(0x26E), ps2_peep_55A4F0);
         func_004AFD20(PS2_OP(0x26F), ps2_peep_55A4F0);
         func_004AFD20(PS2_OP(0x270), ps2_peep_55A4F0);
@@ -500,7 +500,7 @@ void func_005469C0(void) {
     func_004AFD20(MACRO_OP(0x76), func_00548510);
     func_004AFD20(PS2_OP(0xC3), func_00548510);
     func_004AFD20(MACRO_OP(0x75), func_00548510);
-    if (data_0062482C) {
+    if (coloring) {
         func_004AFD20(MACRO_OP(0x81), func_00549400);
         func_004AFD20(MACRO_OP(0x81), func_00549DA0);
         func_004AFD20(MACRO_OP(0x81), func_0054A5F0);
@@ -661,7 +661,7 @@ static int func_00547380(MPCode* pc, UInt16 op, UInt16 newop1, UInt16 newop2) {
     MPCode* def2;
 
     B119_DEF_CHECK2(pc, 1, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP2(pc);
 #endif
     def1 = DEF(pc->args[1]);
@@ -688,7 +688,7 @@ static int func_00547410(MPCode* pc, UInt16 op, UInt16 newop) {
     MPCode* def2;
 
     B119_DEF_CHECK2(pc, 1, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP2(pc);
 #endif
     def1 = DEF(pc->args[1]);
@@ -711,7 +711,7 @@ static int func_00547470(MPCode* pc, UInt16 op, int k, MPCode* def) {
     }
     SET_LIVE(def->args[1]);
     SET_LIVE(def->args[2]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     insertpcodebefore(
         pc, makepcode(op, pc->args[0].reg, pc->args[k].reg, def->args[1].reg, def->args[2].reg)
     );
@@ -739,29 +739,29 @@ int func_00547600(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op == OPC(0x10E)) {
 #else
     if (def->op == PS2_OP(0x10E)) {
 #endif
         return MergeInto(pc, def, PS2_OP(0x11E));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (def->op == OPC(0x11C)) {
 #else
     } else if (def->op == PS2_OP(0x11C)) {
 #endif
         return MergeInto(pc, def, PS2_OP(0x120));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (def->op == OPC(0x11E)) {
 #else
     } else if (def->op == PS2_OP(0x11E)) {
 #endif
         return MergeInto(pc, def, PS2_OP(0x10E));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (def->op == OPC(0x120)) {
 #else
     } else if (def->op == PS2_OP(0x120)) {
@@ -775,29 +775,29 @@ int func_00547820(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op == OPC(0x10F)) {
 #else
     if (def->op == PS2_OP(0x10F)) {
 #endif
         return MergeInto(pc, def, PS2_OP(0x11F));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (def->op == OPC(0x11D)) {
 #else
     } else if (def->op == PS2_OP(0x11D)) {
 #endif
         return MergeInto(pc, def, PS2_OP(0x121));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (def->op == OPC(0x11F)) {
 #else
     } else if (def->op == PS2_OP(0x11F)) {
 #endif
         return MergeInto(pc, def, PS2_OP(0x10F));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (def->op == OPC(0x121)) {
 #else
     } else if (def->op == PS2_OP(0x121)) {
@@ -814,11 +814,11 @@ int func_00547A40(MPCode* pc) {
         return 0;
     }
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
 #endif
     def = DEF(pc->args[0]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xA5)) {
 #else
     if (def->op != 0xA5) {
@@ -843,7 +843,7 @@ int func_00547AE0(MPCode* pc) {
         return 0;
     }
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
     if (def->op != OPC(0xAD)) {
 #else
@@ -863,11 +863,11 @@ int func_00547B60(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
 #endif
     def = DEF(pc->args[0]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0x7F)) {
 #else
     if (def->op != 0x7F) {
@@ -888,11 +888,11 @@ int func_00547BF0(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xB1)) {
 #else
     if (def->op != 0xB1) {
@@ -912,11 +912,11 @@ int func_00547C60(MPCode* pc) {
     UInt16 op;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op == OPC(0xA1)) {
 #else
     if (def->op == 0xA1) {
@@ -947,11 +947,11 @@ int func_00547D60(MPCode* pc) {
     UInt16 op;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op == OPC(0x96)) {
 #else
     if (def->op == 0x96) {
@@ -982,7 +982,7 @@ static inline int StoreOfLoad(MPCode* pc, UInt16 defop, UInt16 op) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
 #endif
     def = DEF(pc->args[0]);
@@ -1050,7 +1050,7 @@ static int func_00548090(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 newop1, UInt
     def->op = newop;
     def->args[0] = pc->args[1];
     MOP_SETOBJ(def->args[0], def);
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 does not carry the flag over
+#if !PS2_BEFORE(120) // b119 does not carry the flag over
     def->flags |= pc->flags & 0x100;
 #endif
     deletepcode(pc);
@@ -1059,11 +1059,11 @@ static int func_00548090(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 newop1, UInt
 
 int func_00549400(MPCode* pc) {
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     switch (DEF(pc->args[1])->op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xD4):
         case OPC(0xD5):
         case OPC(0xD6):
@@ -1102,7 +1102,7 @@ int func_00549440(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
@@ -1110,7 +1110,7 @@ int func_00549440(MPCode* pc) {
         return 0;
     }
     switch (def->op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x88):
 #else
         case 0x88:
@@ -1119,7 +1119,7 @@ int func_00549440(MPCode* pc) {
                 return 0;
             }
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xD2):
         case OPC(0xD3):
         case OPC(0x189):
@@ -1154,11 +1154,11 @@ int func_005494E0(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xBE)) {
 #else
     if (def->op != PS2_OP(0xBE)) {
@@ -1202,7 +1202,7 @@ int func_00548230(MPCode* pc) {
     SInt32 shift;
 
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xD8) && def->op != OPC(0xDA)) {
 #else
     if (def->op != PS2_OP(0xD8) && def->op != PS2_OP(0xDA)) {
@@ -1223,7 +1223,7 @@ int func_00548230(MPCode* pc) {
     if (shift + size <= 0 || shift + size > 32) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     p = makepcode(OPC(0x3EE), pc->args[0].reg, def->args[1].reg, shift, size);
 #else
     p = makepcode(PS2_OP(0x3EE), pc->args[0].reg, def->args[1].reg, shift, size);
@@ -1243,7 +1243,7 @@ int func_005483A0(MPCode* pc) {
     SInt32 shift;
 
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xD8) && def->op != OPC(0xDA)) {
 #else
     if (def->op != PS2_OP(0xD8) && def->op != PS2_OP(0xDA)) {
@@ -1264,7 +1264,7 @@ int func_005483A0(MPCode* pc) {
     if (shift + size <= 0 || shift + size > 32) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     p = makepcode(OPC(0x3EE), pc->args[0].reg, def->args[1].reg, shift, size);
 #else
     p = makepcode(PS2_OP(0x3EE), pc->args[0].reg, def->args[1].reg, shift, size);
@@ -1284,12 +1284,12 @@ int func_00548510(MPCode* pc) {
     int n;
     SInt32 kind;
     int changed;
-#if MWCCPS2 && MWCCPS2_BUILD >= 198 && MWCCPS2_BUILD < 210
+#if !(V301_SINCE(205) || PS2_BEFORE(198) || MWCC_OLD)
     SInt32 size;
 #endif
 
     changed = 0;
-#if MWCCPS2 && MWCCPS2_BUILD >= 198 && MWCCPS2_BUILD < 210
+#if !(V301_SINCE(205) || PS2_BEFORE(198) || MWCC_OLD)
     size = func_0048FBE0(pc->op);
 #else
     func_0048FBE0(pc->op);
@@ -1302,7 +1302,7 @@ int func_00548510(MPCode* pc) {
             return 0;
         }
         if (p->flags & 2) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (p->args[2].reg == pc->args[2].reg &&
                 p->args[1].kind == 4 &&
                 p->args[1].value2 == pc->args[1].value2 &&
@@ -1315,8 +1315,8 @@ int func_00548510(MPCode* pc) {
                 p->args[1].value == pc->args[1].value &&
                 (kind = func_0048FFA0(pc, p))) {
 #endif
-#if MWCCPS2 && MWCCPS2_BUILD >= 198 && MWCCPS2_BUILD < 210
-                // b198 (0x5594E0): a byte or halfword store's value is
+#if !(V301_SINCE(205) || PS2_BEFORE(198) || MWCC_OLD)
+                // b198 (0x5594E0) and PSP b201: a byte or halfword store's value is
                 // sign-extended by the store's own size (func_0048FFA0 says 1)
                 if (size == 1) {
                     q = makepcode(MACRO_OP(0x81), p->args[0].reg, pc->args[0].reg, 8);
@@ -1340,7 +1340,7 @@ int func_00548510(MPCode* pc) {
         }
         for (op = p->args, n = p->argcount; n--; op++) {
             if (op->kind == 0 && (op->flags & 2)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (op->kind == 0 &&
                     op->rclass == 0 &&
                     (op->reg == pc->args[1].reg || op->reg == pc->args[2].reg)) {
@@ -1384,7 +1384,7 @@ int func_005486E0(MPCode* pc) {
     if (pc->args[2].reg != p->args[2].reg) {
         return 0;
     }
-    if (pc->args[1].value2 == p->args[1].value2 && pc->args[1].value == p->args[1].value) {
+    if (MOP_OBJ(pc->args[1]) == MOP_OBJ(p->args[1]) && pc->args[1].value == p->args[1].value) {
         if (kind == 1) {
             pc->op = data_00625E48;
         } else if (kind == 2) {
@@ -1409,7 +1409,7 @@ static int func_005487E0(MPCode* store, MPCode* load) {
     if (store->op == MACRO_OP(0x7F) && load->op == MACRO_OP(0x5D)) {
         return 2;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (store->op == OPC(0x1D2) && load->op == OPC(0x1D1)) {
 #else
     if (store->op == PS2_OP(0x1D2) && load->op == PS2_OP(0x1D1)) {
@@ -1419,7 +1419,7 @@ static int func_005487E0(MPCode* store, MPCode* load) {
     if (store->op == MACRO_OP(0x6F) && load->op == MACRO_OP(0x4A)) {
         return 1;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (store->op == OPC(0xC4) && load->op == OPC(0x93)) {
 #else
     if (store->op == PS2_OP(0xC4) && load->op == 0x93) {
@@ -1434,14 +1434,14 @@ static int func_005487E0(MPCode* store, MPCode* load) {
         return 1;
     }
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (store->op == OPC(0xC5) && load->op == OPC(0x96)) {
 #else
     if (store->op == PS2_OP(0xC5) && load->op == 0x96) {
 #endif
         return 4;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (store->op == OPC(0xCD) && load->op == OPC(0xA1)) {
 #else
     if (store->op == PS2_OP(0xCD) && load->op == 0xA1) {
@@ -1480,7 +1480,7 @@ int func_00548900(MPCode* pc) {
     if (REG_LIVE(pc->args[0])) {
         return 0;
     }
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 does not carry the flag over
+#if !PS2_BEFORE(120) // b119 does not carry the flag over
     pc->flags |= def->flags & 0x100;
 #endif
     deletepcode(def);
@@ -1506,7 +1506,7 @@ int func_005489A0(MPCode* pc) {
     if (REG_LIVE(pc->args[0])) {
         return 0;
     }
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 does not carry the flag over
+#if !PS2_BEFORE(120) // b119 does not carry the flag over
     pc->flags |= def->flags & 0x100;
 #endif
     deletepcode(def);
@@ -1532,7 +1532,7 @@ int func_00548A60(MPCode* pc) {
     if (REG_LIVE(pc->args[0])) {
         return 0;
     }
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 does not carry the flag over
+#if !PS2_BEFORE(120) // b119 does not carry the flag over
     pc->flags |= def->flags & 0x100;
 #endif
     deletepcode(def);
@@ -1558,7 +1558,7 @@ int func_00548B00(MPCode* pc) {
     if (REG_LIVE(pc->args[0])) {
         return 0;
     }
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 does not carry the flag over
+#if !PS2_BEFORE(120) // b119 does not carry the flag over
     pc->flags |= def->flags & 0x100;
 #endif
     deletepcode(def);
@@ -1587,7 +1587,7 @@ int func_00548BC0(MPCode* pc) {
     if (pc->args[2].kind == 0 && pc->args[2].reg != p->args[2].reg) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->args[2].kind == 0 &&
         pc->args[2].reg == p->args[2].reg &&
         pc->args[2].value2 != p->args[2].value2) {
@@ -1615,7 +1615,7 @@ int func_00548BC0(MPCode* pc) {
     if (func_0048FBE0(p->op) > func_0048FBE0(pc->op)) {
         return 0;
     }
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 does not carry the flag over
+#if !PS2_BEFORE(120) // b119 does not carry the flag over
     pc->flags |= p->flags & 0x100;
 #endif
     deletepcode(p);
@@ -1645,7 +1645,7 @@ static int func_00548D90(MPCode* pc, UInt16 op) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 2);
 #endif
     def = DEF(pc->args[2]);
@@ -1750,7 +1750,7 @@ int func_00548F60(MPCode* pc) {
         case MACRO_OP(0x67):
             extra = 0xB7;
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xA9):
 #else
         case 0xA9:
@@ -1783,7 +1783,7 @@ int func_00548F60(MPCode* pc) {
         } else {
             op = PS2_OP(0x401);
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (pc->op == OPC(0xDC) || pc->op == OPC(0xDD)) {
 #else
     } else if (pc->op == PS2_OP(0xDC) || pc->op == PS2_OP(0xDD)) {
@@ -1799,7 +1799,7 @@ int func_00548F60(MPCode* pc) {
     if (LOClobbered(d1, d2)) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->args[0].reg != d2->args[0].reg &&
         pc->next &&
         func_0054A9E0(pc->next, pc->block->last, &d2->args[0])) {
@@ -1879,7 +1879,7 @@ int func_005496A0(MPCode* pc) {
     MPCode* def;
     SInt32 offset;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 2);
 #endif
     def = DEF(pc->args[2]);
@@ -1916,7 +1916,7 @@ int func_005497E0(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
 #endif
     def = DEF(pc->args[0]);
@@ -1937,7 +1937,7 @@ int func_00549870(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
 #endif
     def = DEF(pc->args[0]);
@@ -1962,7 +1962,7 @@ int func_00549910(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
 #endif
     def = DEF(pc->args[0]);
@@ -1983,7 +1983,7 @@ int func_005499A0(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
 #endif
     def = DEF(pc->args[0]);
@@ -2009,7 +2009,7 @@ int func_00549A40(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
@@ -2031,7 +2031,7 @@ int func_00549B40(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
@@ -2057,11 +2057,11 @@ int func_00549C40(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xE5) && def->op != MACRO_OP(0x97)) {
 #else
     if (def->op != PS2_OP(0xE5) && def->op != MACRO_OP(0x97)) {
@@ -2085,7 +2085,7 @@ int func_00549D50(MPCode* pc) {
     int bits;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
@@ -2134,7 +2134,7 @@ int func_00549DA0(MPCode* pc) {
     int live;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
@@ -2172,7 +2172,7 @@ int func_00549DA0(MPCode* pc) {
         if (used || live) {
             return 0;
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (def->op == OPC(0x91) || def->op == OPC(0x92)) {
 #else
         if (def->op == 0x91 || def->op == 0x92) {
@@ -2183,7 +2183,7 @@ int func_00549DA0(MPCode* pc) {
             RELOAD(b);
         } else if (def->op == MACRO_OP(0x50) || def->op == MACRO_OP(0x49)) {
             RELOAD(b2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (def->op == OPC(0x94) || def->op == OPC(0x95)) {
 #else
         } else if (def->op == 0x94 || def->op == 0x95) {
@@ -2191,7 +2191,7 @@ int func_00549DA0(MPCode* pc) {
             NARROW(b, 1);
         } else if (def->op == MACRO_OP(0x51) || def->op == MACRO_OP(0x52)) {
             NARROW(b2, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (def->op == OPC(0x9D) || def->op == OPC(0xA0)) {
 #else
         } else if (def->op == 0x9D || def->op == 0xA0) {
@@ -2199,7 +2199,7 @@ int func_00549DA0(MPCode* pc) {
             NARROW(b, 3);
         } else if (def->op == MACRO_OP(0x55) || def->op == MACRO_OP(0x5C)) {
             NARROW(b2, 3);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (def->op == OPC(0x93)) {
 #else
         } else if (def->op == 0x93) {
@@ -2216,7 +2216,7 @@ int func_00549DA0(MPCode* pc) {
         if (used || live) {
             return 0;
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (def->op == OPC(0x94) || def->op == OPC(0x95)) {
 #else
         if (def->op == 0x94 || def->op == 0x95) {
@@ -2224,7 +2224,7 @@ int func_00549DA0(MPCode* pc) {
             RELOAD(h);
         } else if (def->op == MACRO_OP(0x51) || def->op == MACRO_OP(0x52)) {
             RELOAD(h2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (def->op == OPC(0x9D) || def->op == OPC(0xA0)) {
 #else
         } else if (def->op == 0x9D || def->op == 0xA0) {
@@ -2232,7 +2232,7 @@ int func_00549DA0(MPCode* pc) {
             NARROW(h, 2);
         } else if (def->op == MACRO_OP(0x55) || def->op == MACRO_OP(0x5C)) {
             NARROW(h2, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (def->op == OPC(0x93)) {
 #else
         } else if (def->op == 0x93) {
@@ -2242,7 +2242,7 @@ int func_00549DA0(MPCode* pc) {
             NARROW(h2, 6);
         }
     } else if (bits == 32) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (def->op == w ||
             def->op == w2 ||
             def->op == h ||
@@ -2263,7 +2263,7 @@ int func_00549DA0(MPCode* pc) {
         if (used || live) {
             return 0;
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (def->op == OPC(0xA0) || def->op == OPC(0x9D)) {
 #else
         if (def->op == 0xA0 || def->op == 0x9D) {
@@ -2271,7 +2271,7 @@ int func_00549DA0(MPCode* pc) {
             RELOAD(w);
         } else if (def->op == MACRO_OP(0x5C) || def->op == MACRO_OP(0x55)) {
             RELOAD(w2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (def->op == OPC(0x93)) {
 #else
         } else if (def->op == 0x93) {
@@ -2294,7 +2294,7 @@ int func_0054A560(MPCode* pc) {
     CInt64 shift;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
@@ -2318,13 +2318,13 @@ int func_0054A5F0(MPCode* pc) {
     CInt64 value;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
     if (def->op == MACRO_OP(0x46)) {
         value = *(CInt64*)&def->args[1].value;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if ((def->op == 3 || def->op == OPC(0x78)) && def->args[1].reg == 0) {
 #else
     } else if ((def->op == 3 || def->op == 0x78) && def->args[1].reg == 0) {
@@ -2333,8 +2333,8 @@ int func_0054A5F0(MPCode* pc) {
     } else {
         return 0;
     }
-#if MWCCPS2 && MWCCPS2_BUILD < 210
-    if (!CInt64_IsInRange(value, pc->args[2].value)) { // b145: the operand as is
+#if !V301_SINCE(205)
+    if (!CInt64_IsInRange(value, pc->args[2].value)) { // b145, PSP b201: the operand as is
 #else
     if (!CInt64_IsInRange(value, pc->args[2].value / 8)) {
 #endif
@@ -2350,13 +2350,13 @@ int func_0054A690(MPCode* pc) {
     CInt64 bits;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
     if (def->op == MACRO_OP(0x46)) {
         value = *(CInt64*)&def->args[1].value;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if ((def->op == 3 || def->op == OPC(0x78)) && def->args[1].reg == 0) {
 #else
     } else if ((def->op == 3 || def->op == 0x78) && def->args[1].reg == 0) {
@@ -2368,7 +2368,7 @@ int func_0054A690(MPCode* pc) {
     pc->op = MACRO_OP(0x46);
     pc->args[1].kind = 3;
     CInt64_SetLong(&bits, pc->args[2].value);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     *(CInt64*)&pc->args[1].value =
         CInt64_And(value, CInt64_Sub(CInt64_Shl(cint64_one, bits), cint64_one));
 #else
@@ -2384,13 +2384,13 @@ int func_0054A760(MPCode* pc) {
     CInt64 value;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
     if (def->op == MACRO_OP(0x46)) {
         value = *(CInt64*)&def->args[1].value;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if ((def->op == 3 || def->op == OPC(0x78)) && def->args[1].reg == 0) {
 #else
     } else if ((def->op == 3 || def->op == 0x78) && def->args[1].reg == 0) {
@@ -2412,11 +2412,11 @@ int func_0054A800(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xD2)) {
 #else
     if (def->op != PS2_OP(0xD2)) {
@@ -2442,11 +2442,11 @@ int func_0054A910(MPCode* pc) {
     SInt32 shift;
 
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0xD2)) {
 #else
     if (def->op != PS2_OP(0xD2)) {
@@ -2471,7 +2471,7 @@ int func_0054A910(MPCode* pc) {
 extern SInt16 data_00625CE0; // the multiply opcode
 extern SInt16 data_00625E4A;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static int ps2_peep_55A350(
     MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3, UInt16 op4, UInt16 newop, int reg
 );
@@ -2487,7 +2487,7 @@ static int ps2_peep_55BB70(MPCode* pc, UInt16 newop, UInt16 op1, UInt16 op2, int
 static int ps2_peep_55BEC0(MPCode* pc, UInt16 newop, UInt16 op1, UInt16 op2, int reg);
 
 int ps2_peep_55A2F0(MPCode* pc) {
-#if MWCCPS2 && MWCCPS2_BUILD == 119 // b119 checks register 0 here too
+#if PS2_BEFORE(120) // b119 checks register 0 here too
     return ps2_peep_55A350(
         pc, PS2_OP(0x1D7), PS2_OP(0x1D8), PS2_OP(0x202), PS2_OP(0x203), PS2_OP(0x1D8), 0
     );
@@ -2533,7 +2533,7 @@ static inline Boolean ps2_GPRDefinedBetween(MPCode* from, MPCode* to, int reg) {
 
 // a multiply (op1/op2) and the move of its result (op3/op4) into an add:
 // one multiply-add (newop) and a move
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 static int ps2_peep_55A350(
     MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3, UInt16 op4, UInt16 newop, int reg
 ) {
@@ -2546,7 +2546,7 @@ static int ps2_peep_55A350(
     MPCode* d1;
 
     B119_DEF_CHECK2(pc, 1, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP2(pc);
 #endif
     d1 = DEF(pc->args[1]);
@@ -2572,7 +2572,7 @@ static int ps2_peep_55A350(
 }
 
 int ps2_peep_55A4F0(MPCode* pc) {
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 has no flags test here
+#if !PS2_BEFORE(120) // b119 has no flags test here
     if (pc->flags & 0x100) {
         return 0;
     }
@@ -2604,15 +2604,15 @@ int ps2_peep_55A5B0(MPCode* pc) {
     MPCode* def;
 
     B119_DEF_CHECK(pc, 0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
-#elif !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 has no flags test here
+#elif !PS2_BEFORE(120) // b119 has no flags test here
     if (pc->flags & 0x100) {
         return 0;
     }
 #endif
     def = DEF(pc->args[0]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!def || def->op != OPC(0x264)) {
 #else
     if (!def || def->op != PS2_OP(0x264)) {
@@ -2622,14 +2622,14 @@ int ps2_peep_55A5B0(MPCode* pc) {
     if (func_004AFE40(pc, def, &def->args[1])) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->op == OPC(0x1D2)) {
 #else
     if (pc->op == PS2_OP(0x1D2)) {
 #endif
         SET_OP2(pc, PS2_OP(0x268));
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->op == OPC(0x489)) {
 #else
     if (pc->op == PS2_OP(0x489)) {
@@ -2643,16 +2643,16 @@ int ps2_peep_55A5B0(MPCode* pc) {
 int ps2_peep_55A670(MPCode* pc) {
     MPCode* def;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 0);
-#elif !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 has no flags test here
+#elif !PS2_BEFORE(120) // b119 has no flags test here
     if (pc->flags & 0x100) {
         return 0;
     }
 #endif
     B119_DEF_CHECK(pc, 0);
     def = DEF(pc->args[0]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!def || def->op != OPC(0x266)) {
 #else
     if (!def || def->op != PS2_OP(0x266)) {
@@ -2668,14 +2668,14 @@ int ps2_peep_55A670(MPCode* pc) {
     if (func_004AFDD0(pc, def, &def->args[1])) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->op == OPC(0x268)) {
 #else
     if (pc->op == PS2_OP(0x268)) {
 #endif
         SET_OP2(pc, PS2_OP(0x1D2));
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->op == OPC(0x48A)) {
 #else
     if (pc->op == PS2_OP(0x48A)) {
@@ -2694,11 +2694,11 @@ int ps2_peep_55A770(MPCode* pc) {
         return 0;
     }
     B119_DEF_CHECK(pc, 1);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP(pc, 1);
 #endif
     def = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!def || def->op != OPC(0x266)) {
 #else
     if (!def || def->op != PS2_OP(0x266)) {
@@ -2718,14 +2718,14 @@ int ps2_peep_55A810(MPCode* pc) {
     MPCode* def;
     MPCode* p;
 
-#if MWCCPS2 && MWCCPS2_BUILD == 119 // b119 tests the flags first
+#if PS2_BEFORE(120) // b119 tests the flags first
     if (pc->flags & 0x100) {
         return 0;
     }
 #endif
     B119_DEF_CHECK(pc, 0);
     def = DEF(pc->args[0]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!def || def->op != OPC(0x264)) {
 #else
     if (!def || def->op != PS2_OP(0x264)) {
@@ -2738,21 +2738,21 @@ int ps2_peep_55A810(MPCode* pc) {
     if (REG_LIVE(pc->args[0])) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     p = makepcode(OPC(0x2AF), 0xF, pc->args[1].reg, def->args[1].reg);
 #else
     p = makepcode(PS2_OP(0x2AF), 0xF, pc->args[1].reg, def->args[1].reg);
 #endif
     p->args[1].flags &= 2;
     insertpcodebefore(pc, p);
-#if !MWCCPS2 || MWCCPS2_BUILD != 119 // b119 does not carry the flag over
+#if !PS2_BEFORE(120) // b119 does not carry the flag over
     p->flags |= pc->flags & 0x100;
 #endif
     deletepcode(pc);
     return 1;
 }
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 extern struct Alias* make_alias(Object* obj, SInt32 offset, SInt32 size);
 extern SInt16 data_00625E3E; // frame register
 
@@ -2821,7 +2821,7 @@ int ps2_peep_55A8C0(MPCode* pc) {
 int ps2_peep_55A8C0(MPCode* pc) {
     MPCode* def;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (copts.inlinelevel < 0 || !COPTS_T.enable_vu0_registers) {
 #else
     if (copts.inlinelevel < 0 || !copts.enable_vu0_registers) {
@@ -2832,7 +2832,7 @@ int ps2_peep_55A8C0(MPCode* pc) {
     if (def && !(def->flags & 0x40002)) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op != OPC(0x1D1) && def->op != OPC(0x467)) {
 #else
     if (def->op != PS2_OP(0x1D1) && def->op != PS2_OP(0x467)) {
@@ -2851,13 +2851,13 @@ int ps2_peep_55A8C0(MPCode* pc) {
     if (REG_LIVE(pc->args[0])) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (def->op == OPC(0x1D1)) {
 #else
     if (def->op == PS2_OP(0x1D1)) {
 #endif
         SET_OP2(def, PS2_OP(0x263));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (def->op == OPC(0x467)) {
 #else
     } else if (def->op == PS2_OP(0x467)) {
@@ -2876,7 +2876,7 @@ int ps2_peep_55A8C0(MPCode* pc) {
 
 // a quadword store (0x268) over an earlier one to the same place: the
 // earlier store's value moves into the later one's register
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 #define VMOVE_ALL \
     0xFF // 011126 (its lqc2 and sqc2 patterns, 0x5078F0 and 0x507A30): the vmove field is 0xFF
 #else
@@ -2886,21 +2886,20 @@ int ps2_peep_55AA20(MPCode* pc) {
     MPCode* q;
     MPCode* p;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (copts.inlinelevel < 0 || !COPTS_T.enable_vu0_registers) {
 #else
     if (copts.inlinelevel < 0 || !copts.enable_vu0_registers) {
 #endif
         return 0;
     }
-#if (!MWCC_CORE || MWCC_CORE > MWCC_CORE_B52) && \
-    (!MWCCPS2 || MWCCPS2_BUILD != 119) // b119 has no flags test here
+#if V301_SINCE(120) // b119 has no flags test here
     if (pc->flags & 0x100) {
         return 0;
     }
 #endif
     for (p = pc->prev; p; p = p->prev) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if ((p->flags & 0x40004) && p->op == OPC(0x268)) {
 #else
         if ((p->flags & 0x40004) && p->op == PS2_OP(0x268)) {
@@ -2913,7 +2912,7 @@ int ps2_peep_55AA20(MPCode* pc) {
             }
             for (q = pc->prev; q != p; q = q->prev) {
                 if ((q->flags & 0x60002) &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     (q->op == OPC(0x263) ||
                      q->op == OPC(0x468) ||
                      q->op == OPC(0x1D1) ||
@@ -2928,14 +2927,14 @@ int ps2_peep_55AA20(MPCode* pc) {
 #endif
                         return 0;
                     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     if (q->args[2].kind == 0 &&
                         q->args[2].reg == pc->args[2].reg &&
                         q->args[1].value == pc->args[1].value) {
                         return 0;
 #endif
                     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 }
             }
 #endif
@@ -2948,7 +2947,7 @@ int ps2_peep_55AA20(MPCode* pc) {
             if (func_004AFE40(pc, p, &pc->args[2])) {
                 return 0;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             insertpcodebefore(p, makepcode(OPC(0x2AF), VMOVE_ALL, pc->args[0].reg, p->args[0].reg));
 #else
             insertpcodebefore(p, makepcode(PS2_OP(0x2AF), 0xF, pc->args[0].reg, p->args[0].reg));
@@ -2971,21 +2970,20 @@ int ps2_peep_55AB80(MPCode* pc) {
     MPCode* q;
     MPCode* p;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (copts.inlinelevel < 0 || !COPTS_T.enable_vu0_registers) {
 #else
     if (copts.inlinelevel < 0 || !copts.enable_vu0_registers) {
 #endif
         return 0;
     }
-#if (!MWCC_CORE || MWCC_CORE > MWCC_CORE_B52) && \
-    (!MWCCPS2 || MWCCPS2_BUILD != 119) // b119 has no flags test here
+#if V301_SINCE(120) // b119 has no flags test here
     if (pc->flags & 0x100) {
         return 0;
     }
 #endif
     for (p = pc->prev; p; p = p->prev) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if ((p->flags & 0x40024) && p->op == OPC(0x268)) {
 #else
         if ((p->flags & 0x40024) && p->op == PS2_OP(0x268)) {
@@ -2997,7 +2995,7 @@ int ps2_peep_55AB80(MPCode* pc) {
                 return 0;
             }
             for (q = pc->prev; q != p; q = q->prev) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (q->flags & 0x60004) {
 #else
                 if ((q->flags & 0x60004) && may_alias(pc, q)) {
@@ -3014,7 +3012,7 @@ int ps2_peep_55AB80(MPCode* pc) {
             if (func_004AFE40(pc, p, &pc->args[2])) {
                 return 0;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             insertpcodebefore(
                 pc, makepcode(OPC(0x2AF), VMOVE_ALL, pc->args[0].reg, p->args[0].reg)
             );
@@ -3049,7 +3047,7 @@ static int ps2_peep_55AE20(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3) {
     if (!func_005493A0(&d1, &d2, pc->flags & 0x2000)) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (d1->op != op1 || d2->op != OPC(0xB5)) {
 #else
     if (d1->op != op1 || d2->op != 0xB5) {
@@ -3098,7 +3096,7 @@ static int ps2_peep_55B240(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3) {
     MOperand acc;
 
     B119_DEF_CHECK2(pc, 1, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP2(pc);
 #endif
     d1 = DEF(pc->args[1]);
@@ -3106,7 +3104,7 @@ static int ps2_peep_55B240(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3) {
     if (!func_005493A0(&d1, &d2, pc->flags & 0x2000)) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (d1->op != op1 || d2->op != OPC(0xB5)) {
 #else
     if (d1->op != op1 || d2->op != 0xB5) {
@@ -3147,7 +3145,7 @@ static int ps2_peep_55B240(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3) {
     d1->args[2].flags = 2;
     SET_LIVE(acc);
     insertpcodeafter(pc, makepcode(op3, pc->args[0].reg, d2->args[1].reg, d2->args[2].reg));
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x5077D9): the add is kept
+#if !MWCC_OLD_011126_LINE // 011126 (0x5077D9): the add is kept
     deletepcode(pc);
 #endif
     SET_FPR_LIVE(d2->args[1].reg);
@@ -3162,7 +3160,7 @@ static int ps2_peep_55B6A0(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3) {
     MOperand acc;
 
     B119_DEF_CHECK2(pc, 1, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP2(pc);
 #endif
     d1 = DEF(pc->args[1]);
@@ -3170,8 +3168,7 @@ static int ps2_peep_55B6A0(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3) {
     if (d1->op != op1 || d2->op != op1) {
         return 0;
     }
-#if MWCC_CORE != \
-    MWCC_CORE_B233 // 2.3.3 (0x4E9020) tests neither one product twice nor the sum's register
+#if !OLD_IS(OLD_233) // 2.3.3 (0x4E9020) tests neither one product twice nor the sum's register
     if (d1 == d2) {
         return 0;
     }
@@ -3185,7 +3182,7 @@ static int ps2_peep_55B6A0(MPCode* pc, UInt16 op1, UInt16 op2, UInt16 op3) {
     if (d2->args[0].reg == d2->args[1].reg || d2->args[0].reg == d2->args[2].reg) {
         return 0;
     }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     if (pc->args[0].reg == d1->args[1].reg || pc->args[0].reg == d1->args[2].reg) {
         return 0;
     }
@@ -3231,7 +3228,7 @@ static inline Boolean ps2_IsAdd(UInt16 op) {
 }
 
 static inline Boolean ps2_IsMulLo(UInt16 op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return op == OPC(0x1DB) || op == OPC(0x1DC);
 #else
     return op == PS2_OP(0x1DB) || op == PS2_OP(0x1DC);
@@ -3239,7 +3236,7 @@ static inline Boolean ps2_IsMulLo(UInt16 op) {
 }
 
 static inline Boolean ps2_IsMoveLo(UInt16 op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return op == OPC(0x202) || op == OPC(0x203);
 #else
     return op == PS2_OP(0x202) || op == PS2_OP(0x203);
@@ -3258,7 +3255,7 @@ static int ps2_peep_55BB70(MPCode* pc, UInt16 newop, UInt16 op1, UInt16 op2, int
     MPCode* t;
 
     B119_DEF_CHECK2(pc, 1, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP2(pc);
 #endif
     d1 = DEF(pc->args[1]);
@@ -3288,7 +3285,7 @@ static int ps2_peep_55BB70(MPCode* pc, UInt16 newop, UInt16 op1, UInt16 op2, int
     if (!a || !b) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!((ps2_IsMulLo(a->op) && ps2_IsMoveLo(b->op)) ||
           (ps2_IsMulLo(b->op) && ps2_IsMoveLo(a->op)))) {
 #else
@@ -3328,7 +3325,7 @@ static int ps2_peep_55BEC0(MPCode* pc, UInt16 newop, UInt16 op1, UInt16 op2, int
     MPCode* d2;
 
     B119_DEF_CHECK2(pc, 1, 2);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PEEP69_PROP2(pc);
 #endif
     d1 = DEF(pc->args[1]);
@@ -3348,9 +3345,9 @@ static int ps2_peep_55BEC0(MPCode* pc, UInt16 newop, UInt16 op1, UInt16 op2, int
     if (ps2_GPRDefinedBetween(d1, d2, reg)) {
         return 0;
     }
-#if MWCC_CORE != MWCC_CORE_B011126 // 011126 (0x506E20): no test that the multiply's
+#if !MWCC_OLD_011126_LINE // 011126 (0x506E20): no test that the multiply's
     // register is read after the add or between the two
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (pc->args[0].reg != d2->args[0].reg &&
         pc->next &&
         func_0054A9E0(pc->next, pc->block->last, &d2->args[0])) {
@@ -3365,7 +3362,7 @@ static int ps2_peep_55BEC0(MPCode* pc, UInt16 newop, UInt16 op1, UInt16 op2, int
         return 0;
     }
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x4E8B60..0x4E8BE5): the first multiply becomes the two-operand
     // mult s,t (0xB6), whose result is LO alone: its operands move down one
     // and the third becomes the HI/LO register, marked live
@@ -3408,38 +3405,38 @@ int ps2_peep_558180(MPCode* pc) {
     }
     a = DEF(pc->args[0]);
     b = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (a->op == OPC(0x1DE)) {
 #else
     if (a->op == PS2_OP(0x1DE)) {
 #endif
         x = a;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (b->op == OPC(0x1DE)) {
 #else
     } else if (b->op == PS2_OP(0x1DE)) {
 #endif
         x = b;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (a->op == OPC(0x1E2)) {
 #else
     } else if (a->op == PS2_OP(0x1E2)) {
 #endif
         x = a;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (b->op == OPC(0x1E2)) {
 #else
     } else if (b->op == PS2_OP(0x1E2)) {
 #endif
         x = b;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (a->op == OPC(0xAD)) {
 #else
     if (a->op == 0xAD) {
 #endif
         y = a;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (b->op == OPC(0xAD)) {
 #else
     } else if (b->op == 0xAD) {
@@ -3473,7 +3470,7 @@ int ps2_peep_558180(MPCode* pc) {
     if (TouchedBetween(pc, x, &acc)) {
         return 0;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SET_OP2(x, x->op == OPC(0x1DE) ? 0x1DF : 0x1E3);
 #else
     SET_OP2(x, x->op == PS2_OP(0x1DE) ? PS2_OP(0x1DF) : PS2_OP(0x1E3));
@@ -3509,26 +3506,26 @@ int ps2_peep_558520(MPCode* pc) {
     }
     a = DEF(pc->args[0]);
     b = DEF(pc->args[1]);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (a->op == OPC(0xB5)) {
 #else
     if (a->op == 0xB5) {
 #endif
         x = a;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (b->op == OPC(0xB5)) {
 #else
     } else if (b->op == 0xB5) {
 #endif
         x = b;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (a->op == OPC(0xAD)) {
 #else
     if (a->op == 0xAD) {
 #endif
         y = a;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (b->op == OPC(0xAD)) {
 #else
     } else if (b->op == 0xAD) {
@@ -3617,7 +3614,7 @@ int ps2_peep_55ADF0(MPCode* pc) {
 }
 #endif
 
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 int b119_peep_55C0B0(MPCode* pc, int k) {
     return 0;
 }

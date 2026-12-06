@@ -10,7 +10,7 @@ extern "C" {
 #endif
 
 extern void InlineAsm_InitializeRegisters(void);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69 (0x50ABA0..0x50AC60, the MIPS assembler's register names): the class is
 // a short
 extern void InlineAsm_InsertRegister(char* name, short rclass, short num, Object* object);

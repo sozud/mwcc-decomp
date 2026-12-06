@@ -39,7 +39,6 @@ Boolean func_0059DB80(
 extern Boolean func_005575F0(Object* obj); // IRO_IsRegable
 extern Boolean func_0055A3F0(IROLinear* conv); // IroTypeConv.c
 extern IROLinear* func_00552790(Object* obj); // IroUtil.c
-extern Boolean func_00555C60(IROLinear* nd); // IroUtil.c
 extern void func_005531A0(
     IROLinear* linear, IROWalkTreeArgFunc func, Boolean pre, void* arg
 ); // IroUtil.c
@@ -52,8 +51,6 @@ IROExpr* func_0059D500(
     IROLinear* pre,
     IROExpr** done
 );
-extern void func_00552150(IROLinear* nd, Object* obj, IROLinear* after); // IroUtil.c
-extern void func_00552CA0(IROExpr* expr);
 
 // IroLoop.c's IRO_RemoveExpr_Action (0x59E740)
 static void RemoveExprAction(IROLinear* linear, Boolean isFirst) {
@@ -271,7 +268,7 @@ void func_0059CE30(IRONaturalLoop* loop, IROLinear* pre) {
         if (expr->linear->type == IROLinearOp2Arg && expr->linear->nodetype == ESHL) {
             expr->linear->nodetype = EMUL;
             factor->u.node->data.intval = CInt64_Shl(cint64_one, factor->u.node->data.intval);
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 keeps the qualified type
+#if PS2_BEFORE(198) // b145 keeps the qualified type
             factor->u.node->rtype = expr->linear->rtype;
             factor->rtype = expr->linear->rtype;
 #else
@@ -290,8 +287,8 @@ void func_0059CE30(IRONaturalLoop* loop, IROLinear* pre) {
         } else {
             scan = func_0059D500(expr, indOperand, factor, var, 0, pre, &done);
         }
-        func_00552150(expr->linear, scan->temp, expr->linear);
-        func_00552CA0(expr);
+        IRO_ReplaceReference(expr->linear, scan->temp, expr->linear);
+        IRO_ClipExpr(expr);
     }
 }
 
@@ -302,7 +299,7 @@ typedef struct IROTreeSearch {
 
 // 0x59E720: walker callback, the tree holds the target
 void func_0059E720(IROLinear* linear, Boolean isFirst, void* arg) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     IROTreeSearch* search;
 
     if (isFirst) {
@@ -387,7 +384,7 @@ IROExpr* func_0059D500(
 
     if (!IsDivOrShr(expr->linear) &&
         !CInt64_IsOne(&ind->step) &&
-        (ind->stepExpr || !func_00555C60(factor))) {
+        (ind->stepExpr || !IRO_IsConstant(factor))) {
         stepTemp = TRUE;
         IRO_InitList(&list1);
         mul = IRO_NewLinear(IROLinearOp2Arg);
@@ -517,7 +514,7 @@ static inline Boolean CheapAddend(IROLinear* nd, Boolean viaConversion) {
         if ((obj = IRO_IsVariable(nd)) && func_005575F0(obj)) {
             return TRUE;
         }
-        if (func_00555C60(nd)) {
+        if (IRO_IsConstant(nd)) {
             return TRUE;
         }
     }
@@ -525,7 +522,7 @@ static inline Boolean CheapAddend(IROLinear* nd, Boolean viaConversion) {
         nd->nodetype == EADD &&
         (obj = IRO_IsVariable(nd->u.diadic.left)) &&
         func_005575F0(obj) &&
-        func_00555C60(nd->u.diadic.right);
+        IRO_IsConstant(nd->u.diadic.right);
 }
 
 // x * c or x << c with c below the type's bit count, x a variable (through
@@ -534,7 +531,7 @@ static inline IROLinear* ScaledVariable(IROLinear* nd, IROLinear** shl) {
     IROLinear* x;
     CInt64 lim;
 
-    if (!func_00555C60(nd->u.diadic.right)) {
+    if (!IRO_IsConstant(nd->u.diadic.right)) {
         return NULL;
     }
     if (nd->nodetype == ESHL) {
@@ -552,12 +549,12 @@ static inline IROLinear* ScaledVariable(IROLinear* nd, IROLinear** shl) {
     return IRO_IsVariable(x) ? x : NULL;
 }
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
 // b145's scaled operand s (x * c or x << c, c constant): a shift becomes the
 // multiply at once; x is a variable or a safe conversion of one
 #define SCALED_145(s) \
     do { \
-        if (!func_00555C60((s)->u.diadic.right)) { \
+        if (!IRO_IsConstant((s)->u.diadic.right)) { \
             return FALSE; \
         } \
         if ((s)->nodetype == ESHL) { \
@@ -611,7 +608,7 @@ Boolean func_0059DB80(
     CInt64 r;
     IROTreeSearch search;
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
     // b145: one conversion stripped per side (tested where it is kept), a
     // scaled operand's shift becomes the multiply at once (no range check),
     // and a variable under a conversion is matched as such
@@ -683,11 +680,11 @@ Boolean func_0059DB80(
                IsIntOrPtrType(nd->rtype)) {
         left = nd->u.diadic.left;
         right = nd->u.diadic.right;
-        if (func_00555C60(right) && IRO_IsVariable(left)) {
+        if (IRO_IsConstant(right) && IRO_IsVariable(left)) {
             *indOperand = left;
             indirect = left;
             *factor = right;
-        } else if (func_00555C60(nd->u.diadic.right) &&
+        } else if (IRO_IsConstant(nd->u.diadic.right) &&
                    left->type == IROLinearOp1Arg &&
                    left->nodetype == ETYPCON &&
                    IRO_IsVariable(left->u.monadic) &&
@@ -809,7 +806,7 @@ Boolean func_0059DB80(
         left = nd->u.diadic.left;
         right = nd->u.diadic.right;
         x = StripSafeConversions(left);
-        if (func_00555C60(right) && IRO_IsVariable(x)) {
+        if (IRO_IsConstant(right) && IRO_IsVariable(x)) {
             if (nd->nodetype == ESHL) {
                 shl = nd;
             }
@@ -845,7 +842,7 @@ Boolean func_0059DB80(
         if (!(nd->rtype->type == TYPEINT && TYPE_INTEGRAL(nd->rtype)->integral < IT_17)) {
             return FALSE;
         }
-        if (!IRO_IsVariable(nd->u.diadic.left) || !func_00555C60(nd->u.diadic.right)) {
+        if (!IRO_IsVariable(nd->u.diadic.left) || !IRO_IsConstant(nd->u.diadic.right)) {
             return FALSE;
         }
         divisor = nd->u.diadic.right->u.node->data.intval;
@@ -866,7 +863,7 @@ Boolean func_0059DB80(
     }
 
     if (nd->type == IROLinearOp2Arg && nd->nodetype == ESHL) {
-        if (!func_00555C60(*factor)) {
+        if (!IRO_IsConstant(*factor)) {
             return FALSE;
         }
         if (!is_unsigned((*factor)->rtype) && CInt64_IsNegative(&(*factor)->u.node->data.intval)) {
@@ -930,7 +927,7 @@ Boolean func_0059DB80(
     if (Bv_BitsInCommon(loop->xC, IRO_Depends)) {
         return FALSE;
     }
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198 // b145 rewrote the shift where it found it
+#if !MWCCPS2 || PS2_SINCE(198) // b145 rewrote the shift where it found it
     if (shl) {
         shl->nodetype = EMUL;
         shl->u.diadic.right->u.node->data.intval =

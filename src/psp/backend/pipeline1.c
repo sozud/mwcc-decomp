@@ -24,7 +24,7 @@ extern void freeoheap(void);
 extern void ps2_peepinit_4BBC10(void); // Peephole.c: the per-class def tables
 extern void func_004AFEB0(MPCodeBlock* block); // Peephole.c: uses learn their defining instruction
 
-#if MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 // b119 (0x554B40..0x554DAF): a smaller pass. No per-block census: every
 // block's candidates alternate between the pipelines; only mult/multu and the
 // candidate opcode in ps2_pipeop1 have pipeline-1 forms, and after a move only
@@ -140,13 +140,13 @@ static int pipeof(MOperand* op) {
 
     def = (MPCode*)MOP_OBJ(*op);
     switch (def->op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xBA):
 #else
         case 0xBA:
 #endif
             return -1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x7C):
         case OPC(0x7D):
         case OPC(0xA8):
@@ -178,7 +178,7 @@ static int pipeof(MOperand* op) {
         case PS2_OP(0x469):
 #endif
             return 0;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x1D3):
         case OPC(0x1D4):
         case OPC(0x1D7):
@@ -220,63 +220,63 @@ static void topipe1(MPCode* pc) {
     MOperand* op;
 
     switch (pc->op) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x1DB):
 #else
         case PS2_OP(0x1DB):
 #endif
             pc->op = PS2_OP(0x202);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x1DC):
 #else
         case PS2_OP(0x1DC):
 #endif
             pc->op = PS2_OP(0x203);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x1D5):
 #else
         case PS2_OP(0x1D5):
 #endif
             pc->op = PS2_OP(0x1D7);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x1D6):
 #else
         case PS2_OP(0x1D6):
 #endif
             pc->op = PS2_OP(0x1D8);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xA8):
 #else
         case 0xA8:
 #endif
             pc->op = PS2_OP(0x1FA);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xA9):
 #else
         case 0xA9:
 #endif
             pc->op = PS2_OP(0x1FB);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xB2):
 #else
         case 0xB2:
 #endif
             pc->op = PS2_OP(0x1FD);
             break;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0xB3):
 #else
         case 0xB3:
 #endif
             pc->op = PS2_OP(0x1FE);
             break;
-#if MWCCPS2_BUILD >= 198
+#if PS2_SINCE(151)
         case 0x7C:
             pc->op = PS2_OP(0x1D3);
             break;
@@ -284,7 +284,7 @@ static void topipe1(MPCode* pc) {
             pc->op = PS2_OP(0x440);
             break;
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x7C):
 #else
         case 0x7C:
@@ -293,9 +293,9 @@ static void topipe1(MPCode* pc) {
             pc->op = PS2_OP(0x1D3);
             break;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case OPC(0x43F):
-            pc->op = 0x440;
+            pc->op = OPC(0x440);
             break;
         case OPC(0x7D):
 #else
@@ -313,7 +313,7 @@ static void topipe1(MPCode* pc) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // b69 (0x4A6A30): the pipeline of a register operand's value: its defining
 // instruction's, or the first known one among that instruction's inputs
 static int pipeof69(MOperand* op) {
@@ -355,7 +355,7 @@ static int pipeof69(MOperand* op) {
 static void pipeline1block(MPCodeBlock* block) {
     MPCode* pc;
     MPCode* next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     MOperand* o;
 #else
     int n0;
@@ -365,7 +365,7 @@ static void pipeline1block(MPCodeBlock* block) {
 #endif
     int a;
     int b;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int i;
     UInt8 skip;
 #else
@@ -373,7 +373,7 @@ static void pipeline1block(MPCodeBlock* block) {
     Boolean skip; // also the scan's keep-going flag
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     n0 = 0;
     n1 = 0;
     nhilo = 0;
@@ -381,7 +381,7 @@ static void pipeline1block(MPCodeBlock* block) {
 #endif
     skip = 0xFF;
     for (pc = block->first; pc; pc = pc->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (pc->op != ps2_pipeop1_637322 &&
             pc->op != ps2_pipeop2_6371D0 &&
             pc->op != ps2_pipeop3_63732A) {
@@ -406,10 +406,10 @@ static void pipeline1block(MPCodeBlock* block) {
             case PS2_OP(0x202):
             case PS2_OP(0x203):
 #endif
-#if MWCCPS2_BUILD >= 198
+#if PS2_SINCE(151)
             case PS2_OP(0x440):
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                 n1++;
                 break;
             case 0xA8:
@@ -443,7 +443,7 @@ static void pipeline1block(MPCodeBlock* block) {
 #endif
             continue;
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x4A0F30): only the first candidate stays in pipeline 0 for
         // certain; after a conversion one with inputs from no known pipeline
         // stays too, one with an input from pipeline 1 still moves
@@ -468,8 +468,8 @@ static void pipeline1block(MPCodeBlock* block) {
             continue;
         }
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B233
+#if MWCC_OLD
+#if !OLD_IS(OLD_233)
         a = pipeof69(&pc->args[1]);
         b = pipeof69(&pc->args[2]);
 #endif
@@ -478,17 +478,17 @@ static void pipeline1block(MPCodeBlock* block) {
         a = pipeof(&pc->args[1]);
         b = pipeof(&pc->args[2]);
 #endif
-#if MWCCPS2_BUILD < 198
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !PS2_SINCE(151)
+#if !MWCC_OLD
             // b145: an operand from pipeline 1 moves only this instruction
             if (a != -1 || b != -1) {
                 if (a == 1 || b == 1) {
 #endif
                     topipe1(pc);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     for (next = pc->next; next; next = next->next) {
                         if (next->op == OPC(0xA8) && (MPCode*)MOP_OBJ(next->args[1]) == pc) {
-                            next->op = 0x1FA;
+                            next->op = OPC(0x1FA);
                             for (i = 0, o = next->args; i < next->argcount; i++, o++) {
                                 if (o->rclass == 2 && o->kind == 0 && (SInt32)o->reg == 0) {
                                     o->reg = 1;
@@ -496,14 +496,14 @@ static void pipeline1block(MPCodeBlock* block) {
             skip = 1;
 #endif
                                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                             }
                             else if (!skip) {
 #endif
 #else
         if ((a == -1 && b == -1) || a == 1 || b == 1) {
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                                 skip = 1;
                                 topipe1(pc);
                                 for (next = pc->next; next && skip; next = next->next) {
@@ -515,24 +515,24 @@ static void pipeline1block(MPCodeBlock* block) {
 #endif
                                             }
                                             break;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                                         case 0xA9:
                                             if ((MPCode*)MOP_OBJ(next->args[1]) == pc) {
                                                 op = PS2_OP(0x1FB);
 #endif
                                             }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                                             break;
                                         case PS2_OP(0x1D5):
                                             if ((MPCode*)MOP_OBJ(next->args[3]) == pc) {
                                                 op = PS2_OP(0x1D7);
 #endif
                                             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                             for (next = pc->next; next; next = next->next) {
                                                 if (next->op == OPC(0xA9) &&
                                                     (MPCode*)MOP_OBJ(next->args[1]) == pc) {
-                                                    next->op = 0x1FB;
+                                                    next->op = OPC(0x1FB);
 #else
 break;
 case PS2_OP(0x1D6):
@@ -564,12 +564,12 @@ case PS2_OP(0x43F):
                                                             o->reg = 1;
                                                         }
                                                     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                                     break;
 #endif
                                                 }
                                             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                             skip = 1;
                                     }
                                     else if (a == 1 || b == 1) {
@@ -579,7 +579,7 @@ case PS2_OP(0x43F):
                                     }
                                 }
                             }
-#endif // MWCCPS2_BUILD == 119
+#endif // MWCCPS2_BUILD <= 119
 
 void pipeline1(Object* func) {
     MPCodeBlock* block;

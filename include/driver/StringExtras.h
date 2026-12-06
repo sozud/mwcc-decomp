@@ -9,7 +9,7 @@ extern "C" {
 
 extern char* __stdcall strcatn(char* d, const char* s, SInt32 max);
 extern char* __stdcall strcpyn(char* d, const char* s, SInt32 len, SInt32 max);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 #define USTRCMP_CC // 2.3.3: cdecl (ret without imm16)
 #else
 #define USTRCMP_CC __stdcall

@@ -130,7 +130,7 @@ static ENode* CIRTrans_CheckRuntimeAssign(ENode* expr) {
     return expr;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-5)
 #endif
@@ -141,6 +141,8 @@ __declspec(noinline) // b210 calls it (0x52E190)
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -7 // b119 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -6 // b95 asserts
 static void CIRTrans_SetupMultiAccessOperand(MultiAccessOperand* mop, ENode* expr) {
     memclrw(mop, sizeof(MultiAccessOperand));
 
@@ -175,9 +177,11 @@ static void CIRTrans_SetupMultiAccessOperand(MultiAccessOperand* mop, ENode* exp
         mop->ass = makediadicnode(create_objectnode(mop->tempobj), expr, EASS);
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -212,7 +216,7 @@ static ENode* CIRTrans_InitMultiAccessExpression(MultiAccessOperand* mop, ENode*
     return expr;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-5)
 #endif
@@ -222,6 +226,8 @@ static ENode* CIRTrans_InitMultiAccessExpression(MultiAccessOperand* mop, ENode*
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -7 // b119 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -6 // b95 asserts
 ENode* CIRTrans_TransformOpAss(ENode* expr) {
     ENodeType nt;
     ENode* result;
@@ -288,9 +294,11 @@ ENode* CIRTrans_TransformOpAss(ENode* expr) {
     result = makediadicnode(CIRTrans_GetMultiAccessOperand(&mop), result, EASS);
     return CIRTrans_InitMultiAccessExpression(&mop, result);
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -573,7 +581,7 @@ static ENode* CIRTrans_TransExpr(ENode* expr, Boolean isUsed) {
         case EMEMBER:
         case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
 #endif

@@ -11,6 +11,7 @@
 #include "compiler/IroEval.h"
 #include "compiler/IroLinearForm.h"
 #include "compiler/IROUseDef.h"
+#include "compiler/IroRangePropagation.h"
 #include "compiler/IroUtil.h"
 #include "compiler/enode.h"
 #include "compiler/types.h"
@@ -19,12 +20,11 @@ typedef Boolean (*AssignmentFoldingFunc)(
     CInt64 a, CInt64 b, Type* type, Type* type2, CInt64* result
 );
 extern AssignmentFoldingFunc data_006078C8[IRO_MAXEXPR]; // IROUseDef.c's AssignmentFoldingFunction
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 typedef CInt64 (*B119FoldFunc)(CInt64 a, CInt64 b); // b119's table: plain CInt64 operations
 #endif
 
 extern CInt64 func_0055A670(Type* type); // largest value of the type (IroRange301.c)
-extern CInt64 func_0055A710(Type* type); // smallest value of the type (IroRange301.c)
 extern Type* func_0055A620(Type* type); // integral promotion (IroLogicalSelection.c)
 extern IROLinear* IRO_MakeTypeConversion(IROLinear* linear, Type* type, IROList* list);
 
@@ -41,7 +41,7 @@ static Boolean IroSelfAssign_FitsType(CInt64 v, Type* type) {
 
 // 0x555B60: is linear an integer constant 2^n (n >= 0, so 1 counts with
 // n = 0); 64-bit, unlike 2.4.7's IRO_IsPow2. *powvalue is 0 on failure.
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 inlines IRO_IsIntConstant here
 static inline Boolean IsIntConstant210(IROLinear* linear) {
     if (linear->type == IROLinearOperand &&
@@ -161,7 +161,7 @@ Boolean IROUseDef_FoldMul(CInt64 a, CInt64 b, Type* type, Type* type2, CInt64* r
 // 0x566AC0: a is a use of the variable b (x op= c) defined; fold c into a's
 // father "a op2 c2" when possible, else replace a by "a op c".
 // The original inlines the folders into the switch cases.
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
 #define B145_M6 -6 // b145 asserts
 #else
 #define B145_M6
@@ -184,7 +184,7 @@ void UpdateUseForOtherSelfAssignment(IROLinear* a, IROLinear* b, Type* type) {
     IROLinear* newdiadic;
     IROList list;
 
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
     // b119 (0x578820) folds as the older IROUseDef.c: the table holds plain
     // CInt64 operations, nothing is range-checked or truncated to a type
     val = IRO_GetSelfAssignmentVal(b);

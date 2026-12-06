@@ -1,14 +1,13 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define MWCCPSP 1
 #define MWCCPS2 1
-#define MWCCPS2_BUILD 69
 // b69's InlineAsm.c is the MIPS one (0x4F8A70..0x4F9A20, assert name
 // "InlineAsm.c"): ScanStatements (0x4F94A0, called by FuncLevelAsm.c with
 // '}') starts with the MIPS assembler's set-up (0x4B4690) and dispatches to
 // its directive (0x4B6640) and instruction (0x4B67D0) scanners, as 3.0.1's.
 // This is the 3.0.1 tree's file (tools/mwccpsp) built with the back end's
-// defines; b69 differences go under MWCCPS2_BUILD == 69.
+// defines; b69 differences go under MWCC_OLD.
 #endif
 #include "compiler/InlineAsm.h"
 #include "compiler/CError.h"
@@ -47,7 +46,9 @@ jmp_buf InlineAsm_assemblererror;
 static char buffer[1024];
 static int ASMstmtnb;
 
+#if !MWCCPSP
 Boolean InlineAsm_setjmp_valid;
+#endif
 
 SInt32 InlineAsm_ConstantExpression(void);
 #if MWCCPSP
@@ -66,8 +67,8 @@ void InlineAsm_SyntaxError(short code) {
     if (backtracking) {
         longjmp(backtrack, 1);
     }
-#if MWCC_CORE == MWCC_CORE_B011126
-    // 011126 (0x4F8DF0): the GameCube compilers' end-of-line message
+#if OLD_IS(OLD_011126)
+    // 011126 (0x4F8DF0): the GameCube compilers' end-of-line message (020123, 0x4F92F0: b69's)
     if (tk == TK_EOL || tk == ';') {
         code = ERR_UNEXPECTED_END_LINE;
     }
@@ -108,7 +109,7 @@ CLabel* InlineAsm_LookupLabel(HashNameNode* name) {
 CLabel* InlineAsm_DeclareLabel(HashNameNode* name) {
     CLabel* label = newlabel();
     label->name = name;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     label->next = Labels, Labels = label; // -inline off keeps the comma's value
 #else
     label->next = Labels;
@@ -198,7 +199,7 @@ Boolean InlineAsm_LookupSymbol(HashNameNode* name, IALookupResult* result) {
 #endif
 #if MWCCPSP
 // 3.0.1's lookup for the MIPS assembler: values are 64-bit, no tags
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x0053B320, b210): the label search written out and the scope walk inside its
 // test, the object read once (the PS2 b198 decompilation's InlineAsm_LookupSymbolOrTag)
 Boolean InlineAsm_LookupSymbolMIPS(HashNameNode* name, MLookupResult* result) {
@@ -387,8 +388,7 @@ SInt32 InlineAsm_StructMemberOffset(Type* type) {
             if (tk != TK_IDENTIFIER) {
                 InlineAsm_SyntaxError(ERR_IDENTIFIER_EXPECTED);
             }
-            member = ismember(TYPE_STRUCT(type), tkidentifier);
-            if (!member) {
+            if (!(member = ismember(TYPE_STRUCT(type), tkidentifier))) {
                 CError_Error(ERR_NOT_STRUCT_UNION_CLASS_MEMBER, tkidentifier->name);
             }
             offset += member->offset;
@@ -426,8 +426,7 @@ SInt32 InlineAsm_StructArrayMemberOffset(Type* type) {
                 if (tk != TK_IDENTIFIER) {
                     InlineAsm_SyntaxError(ERR_IDENTIFIER_EXPECTED);
                 }
-                member = ismember(TYPE_STRUCT(type), tkidentifier);
-                if (!member) {
+                if (!(member = ismember(TYPE_STRUCT(type), tkidentifier))) {
                     CError_Error(ERR_NOT_STRUCT_UNION_CLASS_MEMBER, tkidentifier->name);
                 }
                 offset += member->offset;
@@ -472,7 +471,7 @@ static CInt64 PrimaryExpression(void) {
     MLookupResult result;
     CInt64 value;
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD_EARLY
     CInt64_SetULong(&value, 0);
 #endif
     switch (tk) {
@@ -532,7 +531,7 @@ static CInt64 PrimaryExpression(void) {
             InlineAsm_SyntaxError(ERR_UNEXPECTED_TOKEN);
     }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD_EARLY
     return value;
 #endif
 }
@@ -555,7 +554,7 @@ static CInt64 ConstantExpressionTail(CInt64 value) {
         if (GetPrec(left_token) >= right_prec) {
             value = CMach_CalcIntDiadic(TYPE(&stsignedlonglong), value, left_token, right);
         } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             value = CMach_CalcIntDiadic(
                 TYPE(&stsignedlonglong), value, left_token, ConstantExpressionTail(right)
             );
@@ -576,7 +575,7 @@ CInt64 InlineAsm_Int64Expression(void) {
     CInt64 left;
 
     left = PrimaryExpression();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return GetPrec(tk) == 0 ? left : ConstantExpressionTail(left);
 #else
     return GetPrec(tk) != 0 ? ConstantExpressionTail(left) : left;
@@ -778,10 +777,6 @@ static void ScanOptionalLabel(void) {
 extern void func_00483F30(void); // set up the MIPS assembler
 extern void func_00483C40(void); // an assembler directive
 extern void func_00483B20(void); // an instruction
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#define func_0053D790 InlineAsm_gcc_parse // b69: 0x50C030
-#endif
-extern void func_0053D790(void); // GCC-style operands after ':'
 
 // 011126's ScanStatements goes with its preprocessor (CPrep.c's 011126
 // prepskipnextchar/CPrep_SkipNewComment): there a "\n" in a GCC-style string
@@ -791,7 +786,7 @@ extern void func_0053D790(void); // GCC-style operands after ':'
 #ifndef B011126_SCANSTATEMENTS
 #define B011126_SCANSTATEMENTS 1
 #endif
-#if MWCC_CORE == MWCC_CORE_B011126 && B011126_SCANSTATEMENTS
+#if MWCC_OLD_011126_LINE && B011126_SCANSTATEMENTS
 // 011126 (0x4F9830): a GCC-style string's closing quote is taken after the
 // instruction too; the operands start at anything but a second string (no
 // ':' test), no line ends are skipped inside the strings, and a "\" ends the
@@ -817,13 +812,13 @@ void ScanStatements(volatile short endToken) {
                 if (tk == '"') {
                     tk = lex();
                 } else {
-                    func_0053D790();
+                    InlineAsm_gcc_parse();
                     InlineAsm_gccmode = FALSE;
                 }
             } else {
                 InlineAsm_gccmode = TRUE;
                 copts.cplusplus = FALSE;
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198) || MWCC_OLD_EARLY
                 copts.asmpoundcomment = TRUE;
 #endif
                 tk = lex();
@@ -848,7 +843,7 @@ void ScanStatements(volatile short endToken) {
             if (tk == '"') {
                 tk = lex();
             } else {
-                func_0053D790();
+                InlineAsm_gcc_parse();
                 InlineAsm_gccmode = FALSE;
             }
         }
@@ -892,7 +887,8 @@ void ScanStatements(volatile short endToken) {
                 while (tk == TK_EOL) {
                     CPrep_TokenStreamFlush();
                     tk = lex();
-#if !MWCCPS2 || MWCCPS2_BUILD >= 210 // b145 and b198 do not refresh it in the string loop
+                    // b145, b198 and PSP b201 do not refresh it in the string loop
+#if V301_SINCE(205)
                     sourceoffset = CPrep_GetFileOffsetInfo(&cparser_fileoffset);
 #endif
                 }
@@ -904,7 +900,7 @@ void ScanStatements(volatile short endToken) {
                     }
                 }
                 if (tk == ':') {
-                    func_0053D790();
+                    InlineAsm_gcc_parse();
                     InlineAsm_gccmode = FALSE;
                 }
                 if (tk == ';' || tk == TK_EOL) {
@@ -917,7 +913,7 @@ void ScanStatements(volatile short endToken) {
             } else {
                 InlineAsm_gccmode = TRUE;
                 copts.cplusplus = FALSE;
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198) || MWCC_OLD
                 copts.asmpoundcomment = TRUE; // b145
 #endif
                 tk = lex();
@@ -937,7 +933,7 @@ void ScanStatements(volatile short endToken) {
             }
         }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69: a "\n" left in a GCC-style string ends the instruction
         if (tk == '\\') {
             tk = lex();
@@ -949,7 +945,7 @@ void ScanStatements(volatile short endToken) {
         if (tk == ';' || tk == TK_EOL) {
             CPrep_TokenStreamFlush();
             tk = lex();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (tk != '"' &&
                    (UInt16)(tk - TK_STRING) > 1 &&
                    tk != TK_INTCONST &&
@@ -1045,13 +1041,13 @@ static void ScanStatements(volatile short endToken, AssemblerType mode) {
 
 #endif
 #if MWCCPSP
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 void InlineAsm_ScanStatements(volatile short endToken) {
     ScanStatements(endToken);
 }
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 void InlineAsm_ScanFunction(volatile short endToken) {
     ScanStatements(endToken);
 }
@@ -1233,7 +1229,7 @@ Object* InlineAsm_GetObjectOffset(void* p, SInt32 index, SInt32* offset) {
     return NULL;
 }
 
-char* InlineAsm_DumpStatement(Statement* stmt) {
+char* InlineAsm_DumpStatement(const Statement* stmt) {
     InlineAsm* ia;
     IAOperand* arg;
     int i;
@@ -1320,28 +1316,22 @@ char* InlineAsm_DumpStatement(Statement* stmt) {
 
 #endif
 #if MWCCPSP
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#define data_00625EC1 cprep_nostring // b69 keeps GC's name (0x57E161)
-#else
-// 3.0.1: the MIPS assembler's statements (compiler/InlineAsmMIPS.h)
-extern Boolean data_00625EC1; // the tokenizer passes strings through
-#endif
 extern char data_00625FD6;
 extern char* func_00481FE0(MAsmInstruction* mi); // the instruction's mnemonic
 
 void InlineAsm_Assemble(void) {
     short token = (tk == '(') ? ')' : '}';
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     char save_cpp = copts.cplusplus;
 #endif
     char save_pc = copts.asmpoundcomment;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     data_00625FD6 = copts.cplusplus;
 #else
     data_00625FD6 = save_cpp;
 #endif
-    data_00625EC1 = TRUE;
+    cprep_nostring = TRUE;
     CFunc_AppendStatement(ST_NOP);
     first_ST_ASM = curstmt;
     ASMstmtnb++;
@@ -1353,11 +1343,18 @@ void InlineAsm_Assemble(void) {
     InlineAsm_gccmode = FALSE;
     in_assembler = FALSE;
     cprep_eoltokens = FALSE;
-    data_00625EC1 = FALSE;
+    cprep_nostring = FALSE;
 
     copts.asmpoundcomment = save_pc;
     copts.cplusplus = data_00625FD6;
 }
+
+#if !MWCCPS2 || PS2_SINCE(198)
+//! @matching_workaround the const parameter keeps the two loads apart
+static inline Boolean InlineAsm_IsLocalObject(const Object* obj) {
+    return obj && obj->datatype == DLOCAL;
+}
+#endif
 
 void InlineAsm_PackAsmStatement(Statement* stmt, Statement* first, void** output, SInt32* outsize) {
     MAsmInstruction* src;
@@ -1377,16 +1374,16 @@ void InlineAsm_PackAsmStatement(Statement* stmt, Statement* first, void** output
                 break;
             case MOpnd_Reg:
             case MOpnd_LocalObj:
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 converts every object operand
+#if PS2_BEFORE(198) || MWCC_OLD // b145 converts every object operand
                 op->u.reg.object = (Object*)CInline_GetLocalID(op->u.reg.object);
 #else
-                if (op->u.obj.obj && op->u.obj.obj->datatype == DLOCAL) {
+                if (InlineAsm_IsLocalObject(op->u.obj.obj)) {
                     op->u.reg.object = (Object*)CInline_GetLocalID(op->u.reg.object);
                 }
 #endif
                 break;
             case MOpnd_Lab:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 op->u.lab.label =
                     (CLabel*)(SInt32)CInline_GetStatementNumber(first, op->u.lab.label->stmt);
 #else
@@ -1409,15 +1406,15 @@ void InlineAsm_UnpackAsmStatement(
     MAsmInstruction* mi;
     MAsmOperand* op;
     int i;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     MAsmInstruction* src;
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     src = data;
 #endif
     mi = galloc(size);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     memcpy(mi, src, size);
 #else
     memcpy(mi, data, size);
@@ -1495,7 +1492,7 @@ Object* InlineAsm_GetObjectOffset(void* p, SInt32 index, SInt32* offset) {
     return NULL;
 }
 
-char* InlineAsm_DumpStatement(Statement* stmt) {
+char* InlineAsm_DumpStatement(const Statement* stmt) {
     MAsmInstruction* mi;
     MAsmOperand* arg;
     int i;

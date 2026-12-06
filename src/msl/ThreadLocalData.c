@@ -1,3 +1,7 @@
+#if defined(__MWERKS__) && defined(MWCCPS2_BUILD) && MWCCPS2_BUILD >= 151
+#include "ansi_prefix.Win32.h"
+#include <ThreadLocalData.c>
+#else
 #include "ansi_prefix.Win32.h"
 #include "ThreadLocalData.h"
 #include <stdlib.h>
@@ -92,3 +96,4 @@ _ThreadLocalData * _GetThreadLocalData(void)
 	}
 	return tld;
 }
+#endif

@@ -1,5 +1,5 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 #undef MWCCPSP
 #undef MWCCPS2
 #define MWCCPSP 0
@@ -8,7 +8,7 @@
 // returns edx:eax): its CInt64 is the GameCube tree's two-word one, so this
 // unit is this file's generic paths, plus the helpers below that 2.3.3 calls
 // as real functions.
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
 #undef MWCCPSP
 #undef MWCCPS2
 #define MWCCPSP 1
@@ -23,7 +23,14 @@
 #include "x87.h"
 #endif
 
-#if MWCCPSP
+#if MWCC_ARM
+// b137: initialized globals (cint64_negone and cint64_one in .data, cint64_zero in .bss)
+CInt64 cint64_negone = {0xFFFFFFFF, 0xFFFFFFFF};
+CInt64 cint64_zero;
+CInt64 cint64_one = {0, 1};
+CInt64 cint64_max = {0x7FFFFFFF, 0xFFFFFFFF};
+CInt64 cint64_min = {0x80000000, 0};
+#elif MWCCPSP
 // 3.0.1: plain globals that CInt64_Init sets up (0x4584E0)
 CInt64 cint64_negone;
 CInt64 cint64_zero;
@@ -38,7 +45,14 @@ const CInt64 cint64_max = {0x7FFFFFFF, 0xFFFFFFFF};
 const CInt64 cint64_min = {0x80000000, 0};
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_ARM
+// b137: the rest is the GameCube tree's CInt64.c (an empty CInt64_Init, every operation a
+// function of its own), not 3.0.1 PSP's
+#undef MWCCPSP
+#define MWCCPSP 0
+#endif
+
+#if OLD_IS(OLD_233)
 // 2.3.3: real functions (one copy each, called; the GC header's inline bodies)
 void CInt64_SetLong(CInt64* pN, SInt32 n) {
     pN->lo = n;
@@ -67,12 +81,12 @@ Boolean CInt64_IsOne(CInt64* n) {
 
 #if MWCCPS2
 void CInt64_Init(void) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int i;
 
 #endif
     cint64_one.lo = 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (i = 0; i < 4; i++) {
         ((UInt32*)&cint64_negone)[i] = 0xFFFFFFFF;
         ((UInt32*)&cint64_max)[i] = 0xFFFFFFFF;
@@ -184,8 +198,12 @@ CInt64 CInt64_MulU(CInt64 lhs, CInt64 rhs) {
     UInt32 eeee;
 
     aaaa = rhs.lo;
+#if MWCC_ARM
+    CInt64_SetLong(&result, 0);
+#else
     result.lo = 0;
     result.hi = 0;
+#endif
     bbbb = lhs.lo;
     cccc = rhs.hi;
 
@@ -249,12 +267,12 @@ void CInt64_DivMod(const CInt64* lhs, const CInt64* rhs, CInt64* pDiv, CInt64* p
     CInt64 out;
     CInt64 negrhs;
     int counter;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     int i;
     int j;
 #endif
     int k;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int j;
     int i;
 #else
@@ -265,7 +283,7 @@ void CInt64_DivMod(const CInt64* lhs, const CInt64* rhs, CInt64* pDiv, CInt64* p
         return;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (counter = 0; counter < CINT64_WORDS - 1; counter++) {
         if (W(*lhs, counter) || W(*rhs, counter)) {
 #else
@@ -275,7 +293,7 @@ void CInt64_DivMod(const CInt64* lhs, const CInt64* rhs, CInt64* pDiv, CInt64* p
             break;
         }
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (counter >= CINT64_WORDS - 1) {
 #else
     if (i >= CINT64_WORDS - 1) {
@@ -292,7 +310,7 @@ void CInt64_DivMod(const CInt64* lhs, const CInt64* rhs, CInt64* pDiv, CInt64* p
     work = cint64_zero;
     left = *lhs;
     out = cint64_zero;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     negrhs = CInt64_Neg(*rhs);
     for (counter = 0; counter < CINT64_WORDS * 32; counter++) {
 #else
@@ -324,20 +342,20 @@ void CInt64_DivMod(const CInt64* lhs, const CInt64* rhs, CInt64* pDiv, CInt64* p
             }
         }
         W(out, CINT64_WORDS - 1) <<= 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (ucompare(&work, (CInt64*)rhs) >= 0) {
 #else
         if (ucompare_values(&work, rhs) >= 0) {
 #endif
             W(out, CINT64_WORDS - 1) |= 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             CInt64_AddWords(&work, &negrhs, 0);
 #else
             carry = 0;
             ADD_WORDS(work, negrhs, carry);
 #endif
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     }
 #else
     } while (++counter < CINT64_WORDS * 32);
@@ -364,10 +382,16 @@ void CInt64_DivMod(const CInt64* lhs, const CInt64* rhs, CInt64* pDiv, CInt64* p
     CInt64 work;
     int counter;
 
+#if MWCC_ARM
+    if (CInt64_IsZero((CInt64*)rhs)) {
+        return;
+    }
+#else
     bad = (rhs->hi == 0) && (rhs->lo == 0);
     if (bad) {
         return;
     }
+#endif
 
     workA = 0;
     workB = 0;
@@ -703,16 +727,28 @@ Boolean CInt64_IsInRange(CInt64 value, short len) {
     if (CInt64_IsNegative(&value)) {
         switch (len) {
             case 1:
+#if MWCC_ARM
+                CInt64_SetLong(&bound, -0x80);
+#else
                 bound.lo = 0xFFFFFF80;
                 bound.hi = 0xFFFFFFFF;
+#endif
                 break;
             case 2:
+#if MWCC_ARM
+                CInt64_SetLong(&bound, -0x8000);
+#else
                 bound.lo = 0xFFFF8000;
                 bound.hi = 0xFFFFFFFF;
+#endif
                 break;
             case 4:
+#if MWCC_ARM
+                CInt64_SetLong(&bound, (SInt32)0x80000000);
+#else
                 bound.lo = 0x80000000;
                 bound.hi = 0xFFFFFFFF;
+#endif
                 break;
             case 8:
                 return TRUE;
@@ -723,16 +759,28 @@ Boolean CInt64_IsInRange(CInt64 value, short len) {
     } else {
         switch (len) {
             case 1:
+#if MWCC_ARM
+                CInt64_SetLong(&bound, 0x7F);
+#else
                 bound.lo = 0x7F;
                 bound.hi = 0;
+#endif
                 break;
             case 2:
+#if MWCC_ARM
+                CInt64_SetLong(&bound, 0x7FFF);
+#else
                 bound.lo = 0x7FFF;
                 bound.hi = 0;
+#endif
                 break;
             case 4:
+#if MWCC_ARM
+                CInt64_SetLong(&bound, 0x7FFFFFFF);
+#else
                 bound.lo = 0x7FFFFFFF;
                 bound.hi = 0;
+#endif
                 break;
             case 8:
                 return TRUE;
@@ -746,6 +794,20 @@ Boolean CInt64_IsInRange(CInt64 value, short len) {
 
 #if !MWCCPSP // 3.0.1: src/psp/CInt64.c
 Boolean CInt64_IsInURange(CInt64 value, short len) {
+#if MWCC_ARM
+    switch (len) {
+        case 1:
+            return CInt64_GetHi(&value) == 0 && (CInt64_GetULong(&value) & 0xFFFFFF00) == 0;
+        case 2:
+            return CInt64_GetHi(&value) == 0 && (CInt64_GetULong(&value) & 0xFFFF0000) == 0;
+        case 4:
+            return CInt64_GetHi(&value) == 0;
+        case 8:
+            return TRUE;
+        default:
+            return FALSE;
+    }
+#else
     SInt32 hi = value.hi;
     switch (len) {
         case 1:
@@ -759,6 +821,7 @@ Boolean CInt64_IsInURange(CInt64 value, short len) {
         default:
             return FALSE;
     }
+#endif
 }
 #endif
 
@@ -789,7 +852,7 @@ CInt64 CInt64_Or(CInt64 lhs, CInt64 rhs) {
 #if MWCCPS2
 // mwccps2 b210: 128-bit values; a conversion fills every word above the
 // converted width (one sign value, stored from word 0 down)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void CInt64_ConvertInt64(CInt64* i) {
     UInt32 v = (i->mid[1] & 0x80000000) ? 0xFFFFFFFF : 0;
     int k;
@@ -809,7 +872,7 @@ void CInt64_ConvertInt64(CInt64* i) {
     } while (0)
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (k = 0; k < 2; k++) {
         W(*i, k) = v;
 #else
@@ -817,7 +880,7 @@ void CInt64_ConvertInt32(CInt64* i) {
     CINT64_EXT3(i, (i->lo & 0x80000000) ? 0xFFFFFFFF : 0);
 #endif
     }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 
     void CInt64_ConvertUInt32(CInt64 * i) {
         i->hi = 0;
@@ -827,7 +890,7 @@ void CInt64_ConvertInt32(CInt64* i) {
     }
 
     void CInt64_ConvertUInt64(CInt64 * i) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         UInt32* w = (UInt32*)i;
         int k;
 
@@ -838,11 +901,11 @@ void CInt64_ConvertInt32(CInt64* i) {
     i->mid[0] = 0;
 #endif
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     void CInt64_ConvertInt32(CInt64 * i) {
         UInt32 v = (i->lo & 0x80000000) ? 0xFFFFFFFF : 0;
         int k;
@@ -854,11 +917,11 @@ void CInt64_ConvertInt64(CInt64* i) {
     CINT64_EXT2(i, (i->mid[1] & 0x80000000) ? 0xFFFFFFFF : 0);
 #endif
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     void CInt64_ConvertUInt32(CInt64 * i) {
         UInt32* w = (UInt32*)i;
         int k;
@@ -871,7 +934,7 @@ void CInt64_ConvertInt64(CInt64* i) {
 #endif
     void CInt64_ConvertInt16(CInt64 * i) {
         i->lo = (SInt16)i->lo;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CInt64_ConvertInt32(i);
 #else
     CINT64_EXT3(i, (i->lo & 0x80000000) ? 0xFFFFFFFF : 0);
@@ -880,7 +943,7 @@ void CInt64_ConvertInt64(CInt64* i) {
 
     void CInt64_ConvertUInt16(CInt64 * i) {
         i->lo = (UInt16)i->lo;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CInt64_ConvertUInt32(i);
 #else
     i->hi = 0;
@@ -891,7 +954,7 @@ void CInt64_ConvertInt64(CInt64* i) {
 
     void CInt64_ConvertInt8(CInt64 * i) {
         i->lo = (SInt8)i->lo;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CInt64_ConvertInt32(i);
 #else
     CINT64_EXT3(i, (i->lo & 0x80000000) ? 0xFFFFFFFF : 0);
@@ -900,7 +963,7 @@ void CInt64_ConvertInt64(CInt64* i) {
 
     void CInt64_ConvertUInt8(CInt64 * i) {
         i->lo = (UInt8)i->lo;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CInt64_ConvertUInt32(i);
 #else
     i->hi = 0;
@@ -918,7 +981,7 @@ void CInt64_ConvertUInt32(CInt64* i) {
     i->hi = 0;
 }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_ARM
 // 3.0.1: CInt64 values are 64 bits already
 void CInt64_ConvertUInt64(CInt64* i) {}
 
@@ -991,7 +1054,7 @@ void CInt64_ConvertUInt8(CInt64* i) {
         }
 
         *pResult = cint64_zero;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (bits = 127, mask = 0x80000000, word = 0; bits >= 0; bits--) {
 #else
     word = 0;
@@ -1089,9 +1152,15 @@ void CInt64_ConvertUFromLongDouble(CInt64* pResult, double value) {
         UInt32 work;
         int counter;
         double result;
+#if !MWCC_ARM
         float one = 1.0f;
+#endif
 
+#if MWCC_ARM
+        bad = CInt64_IsZero((CInt64*)value);
+#else
         bad = (value->hi == 0) && (value->lo == 0);
+#endif
         if (bad) {
             return 0.0;
         } else {
@@ -1113,7 +1182,11 @@ void CInt64_ConvertUFromLongDouble(CInt64* pResult, double value) {
             for (; counter < 32; counter++) {
                 result += result;
                 if (work & 0x80000000) {
+#if MWCC_ARM
+                    result += 1.0;
+#else
                     result += one;
+#endif
                 }
                 work <<= 1;
             }
@@ -1271,8 +1344,12 @@ char* CInt64_ScanOctString(CInt64* pResult, char* str, Boolean* pFail) {
     UInt32 lo;
 
     *pFail = FALSE;
+#if MWCC_ARM
+    CInt64_SetLong(pResult, 0);
+#else
     pResult->lo = 0;
     pResult->hi = 0;
+#endif
 
     while ((ch = *str) >= '0' && ch <= '7') {
         hi = pResult->hi;
@@ -1303,8 +1380,12 @@ char* CInt64_ScanDecString(CInt64* pResult, char* str, Boolean* pFail) {
     UInt32 lo;
 
     *pFail = FALSE;
+#if MWCC_ARM
+    CInt64_SetLong(pResult, 0);
+#else
     pResult->lo = 0;
     pResult->hi = 0;
+#endif
 
     while ((ch = *str) >= '0' && ch <= '9') {
         hi = pResult->hi;
@@ -1353,8 +1434,12 @@ char* CInt64_ScanHexString(CInt64* pResult, char* str, Boolean* pFail) {
     UInt32 lo;
 
     *pFail = FALSE;
+#if MWCC_ARM
+    CInt64_SetLong(pResult, 0);
+#else
     pResult->lo = 0;
     pResult->hi = 0;
+#endif
 
     for (;;) {
         digit = str[0];
@@ -1401,8 +1486,12 @@ char* CInt64_ScanHexString(CInt64* pResult, char* str, Boolean* pFail) {
         UInt32 lo;
 
         *pFail = FALSE;
-        pResult->lo = 0;
-        pResult->hi = 0;
+#if MWCC_ARM
+        CInt64_SetLong(pResult, 0);
+#else
+    pResult->lo = 0;
+    pResult->hi = 0;
+#endif
 
         for (;;) {
             if (*str == '0') {
@@ -1510,7 +1599,7 @@ char* CInt64_ScanHexString(CInt64* pResult, char* str, Boolean* pFail) {
 
 #if MWCCPS2
         if (!iszero(&value)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             CInt64_SetLong(&divisor, 10); // b69 calls SetLong (0x4BC6E0)
 #else
         CInt64_SetULong(&divisor, 10);
@@ -1519,7 +1608,7 @@ char* CInt64_ScanHexString(CInt64* pResult, char* str, Boolean* pFail) {
             bufp = buf;
             for (;;) {
                 rem = CInt64_ModU(value, divisor);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 *(bufp++) = CInt64_GetULong(&rem) + '0';
 #else
             *(bufp++) = rem.lo + '0';
@@ -1531,13 +1620,21 @@ char* CInt64_ScanHexString(CInt64* pResult, char* str, Boolean* pFail) {
             }
 #else
     if (!CInt64_IsZero(&value)) {
+#if MWCC_ARM
+        CInt64_SetLong(&divisor, 10);
+#else
         divisor.lo = 10;
         divisor.hi = 0;
+#endif
 
         bufp = buf;
         for (;;) {
             rem = CInt64_ModU(value, divisor);
+#if MWCC_ARM
+            *(bufp++) = CInt64_GetULong(&rem) + '0';
+#else
             *(bufp++) = rem.lo + '0';
+#endif
             value = CInt64_DivU(value, divisor);
             if (CInt64_IsZero(&value)) {
                 break;

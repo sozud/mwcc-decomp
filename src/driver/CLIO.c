@@ -21,7 +21,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #include <string.h>
 #endif
 #if MWCCPSP_NATIVE
@@ -29,8 +29,11 @@
 extern FILE* win32_fopen(const char* path, const char* mode);
 #define fopen win32_fopen
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #include <string.h>
+#endif
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
 #endif
 
 static Boolean ioPiping;
@@ -137,7 +140,6 @@ Boolean IO_HelpTerminate(void) {
 // 3.0.1: writes the lines of a text buffer with CRLF endings; a final line
 // without an end-of-line character gets none
 static Boolean SendTextToFile(FILE* file, char* text, UInt32 size) {
-    char* ptr;
     char* lineEnd;
     char* end;
     Boolean eol;
@@ -147,15 +149,15 @@ static Boolean SendTextToFile(FILE* file, char* text, UInt32 size) {
     }
 
     end = text + size;
-    for (ptr = text; ptr < end; ptr = lineEnd) {
-        lineEnd = ptr;
+    for (; text < end; text = lineEnd) {
+        lineEnd = text;
         while (lineEnd < end && *lineEnd != '\n' && *lineEnd != '\r') {
             lineEnd++;
         }
         eol = *lineEnd == '\n' || *lineEnd == '\r';
 
-        if (lineEnd - ptr) {
-            if (fwrite(ptr, lineEnd - ptr, 1, file) != 1) {
+        if (lineEnd - text) {
+            if (fwrite(text, lineEnd - text, 1, file) != 1) {
                 CLReportCError(CLStr10, errno);
                 return FALSE;
             }
@@ -300,6 +302,44 @@ Boolean ShowHandle(OSHandle* text, Boolean decorate) {
     ret = SendHandleToFile(stdout, text);
     if (decorate) {
         fprintf(stdout, border);
+    }
+    fflush(stdout);
+
+    return ret;
+}
+
+Boolean func_00416B10(const OSSpec* spec, Boolean decorate) {
+    static const char* const separator = "===============\n";
+    char buffer[1024];
+    UInt32 size;
+    int ref;
+    int err;
+    Boolean ret;
+
+    ret = TRUE;
+    if (decorate) {
+        fprintf(stdout, separator);
+    }
+    if (!(err = OS_Open(spec, OSReadOnly, &ref))) {
+        do {
+            size = sizeof(buffer);
+            err = OS_Read(ref, buffer, &size);
+            if (!size) {
+                break;
+            }
+            if (err) {
+                ret = FALSE;
+            } else {
+                ret = SendTextToFile(stdout, buffer, size);
+            }
+        } while (ret);
+        OS_Close(ref);
+    } else {
+        CLReportOSError(CLStr93, err, OS_SpecToString(spec, STSbuf, sizeof(STSbuf)));
+        ret = FALSE;
+    }
+    if (decorate) {
+        fprintf(stdout, separator);
     }
     fflush(stdout);
 
@@ -610,13 +650,9 @@ static char* IO_VFormatText(
 #if MWCCPSP
     {
         char* nl;
-        SInt16 col;
-        if ((nl = f.newline)) {
-            col = f.col;
-            if ((size_t)(int)col == strlen(nl)) {
-                f.pos -= col;
-                f.col = 0;
-            }
+        if ((nl = f.newline) && (size_t)f.col == strlen(nl)) {
+            f.pos -= f.col;
+            f.col = 0;
         }
     }
 #else
@@ -662,7 +698,7 @@ void CLPrintDispatch(int unused, SInt16 msgtype, const char* message) {
 #if MWCCPSP
         OS_ASSERT(898, 0);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         OS_ASSERT(846, 0);
 #else
         OS_ASSERT(847, 0);
@@ -1230,7 +1266,11 @@ static void FixupMessageRef(MessageRef* ref) {
             }
         }
     } else {
+#if MWCCPSP
+        ref->sourceline = xstrdup("");
+#else
         ref->sourceline = NULL;
+#endif
     }
 }
 

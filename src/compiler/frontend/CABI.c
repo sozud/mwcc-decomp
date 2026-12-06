@@ -20,7 +20,7 @@
 #include "compiler/tokens.h"
 #include "compiler/types.h"
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // 2.4.5 builds offset and size constants as int where 2.4.7 uses long: b69's
 // CABI_MakeThisExpr, CClass_AccessMember, CExcept_CatchExpressionInit ... reference
 // stunsignedint (0x5360D8, integral 8) and CABI_GetPtrDiffTType stsignedint
@@ -44,10 +44,10 @@ short CABI_GetStructResultArgumentIndex(TypeFunc* tfunc) {
 }
 
 Type* CABI_GetSizeTType(void) {
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // b137: unsigned long, as the GameCube compilers
     return TYPE(&stunsignedint);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return TYPE(&stunsignedint);
 #else
     return TYPE(&stunsignedlong);
@@ -56,10 +56,10 @@ Type* CABI_GetSizeTType(void) {
 }
 
 Type* CABI_GetPtrDiffTType(void) {
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // b137: long, as the GameCube compilers
     return TYPE(&stsignedint);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return TYPE(&stofslong);
 #else
     return TYPE(&stsignedlong);
@@ -68,7 +68,7 @@ Type* CABI_GetPtrDiffTType(void) {
 }
 
 SInt16 CABI_StructSizeAlignValue(Type* type, SInt32 size) {
-    int align = CMach_GetTypeAlign(type);
+    int align = CMACH_TYPE_ALIGN(type);
     if (align <= 1) {
         return 0;
     } else {
@@ -76,9 +76,13 @@ SInt16 CABI_StructSizeAlignValue(Type* type, SInt32 size) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (3)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 131 // b137 asserts
 #endif
 void CABI_ReverseBitField(TypeBitfield* tbitfield) {
     int bits;
@@ -102,7 +106,7 @@ void CABI_ReverseBitField(TypeBitfield* tbitfield) {
 #if MWCCPSP
             CError_FATAL(175);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(168);
 #else
             CError_FATAL(172);
@@ -114,7 +118,11 @@ void CABI_ReverseBitField(TypeBitfield* tbitfield) {
     offset = tbitfield->offset;
     tbitfield->offset = (bits - offset) - length;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -195,9 +203,13 @@ static void CABI_AllocateVirtualBasePointers(ClassLayout* layout, TypeClass* tcl
     tclass->size = size;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (110)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 4751 // b137 asserts
 #endif
 static SInt32 CABI_GetMemberOffset(TypeClass* tclass, HashNameNode* name) {
     ObjMemberVar* ivar;
@@ -213,7 +225,7 @@ static SInt32 CABI_GetMemberOffset(TypeClass* tclass, HashNameNode* name) {
         }
 
         if (!(ivar = ivar->next)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(358);
 #else
             CError_FATAL(362);
@@ -221,12 +233,16 @@ static SInt32 CABI_GetMemberOffset(TypeClass* tclass, HashNameNode* name) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (110)
 #endif
@@ -267,7 +283,7 @@ static void CABI_AllocateMembers(ClassLayout* layout, TypeClass* tclass) {
 
                 unionClass = NULL;
             } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_ASSERT(408, unionClass);
 #else
                 CError_ASSERT(412, unionClass);
@@ -283,7 +299,7 @@ static void CABI_AllocateMembers(ClassLayout* layout, TypeClass* tclass) {
                 removeNoNameIvars = TRUE;
             }
         } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(418, IS_TYPE_CLASS(ivar->type));
 #else
             CError_ASSERT(422, IS_TYPE_CLASS(ivar->type));
@@ -337,7 +353,7 @@ static void CABI_AllocateMembers(ClassLayout* layout, TypeClass* tclass) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -356,7 +372,7 @@ static void CABI_AllocateVirtualBases(ClassLayout* layout, TypeClass* tclass) {
 #if MWCCPSP
             size += CMach_MemberAlignValue(TYPE_UNSIGNED_OFFSET, size) + 4;
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             size += CMach_MemberAlignValue(TYPE(&ST_OFFS_U), size) + 4;
 #else
             size += CMach_MemberAlignValue(TYPE(&stunsignedlong), size) + 4;
@@ -411,10 +427,18 @@ static Object* CABI_FindZeroVirtualBaseMember(TypeClass* tclass, Object* obj) {
     return NULL;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 18 // b137 asserts
+#endif
 void CABI_AddVTable(TypeClass* tclass) {
     tclass->vtable = galloc(sizeof(VTable));
     memclrw(tclass->vtable, sizeof(VTable));
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 SInt32 CABI_GetVTableOffset(TypeClass* tclass) {
     return 0;
@@ -480,7 +504,7 @@ static void CABI_AllocateVTable(ClassLayout* layout, TypeClass* tclass) {
                 break;
             }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(662, layout->objlist[i]);
 #else
             CError_ASSERT(666, layout->objlist[i]);
@@ -519,7 +543,7 @@ static void CABI_AllocateVTable(ClassLayout* layout, TypeClass* tclass) {
     }
 
     for (i = 0; i < layout->lex_order_count; i++) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(710, objbase = OBJ_BASE(layout->objlist[i]));
 #else
         CError_ASSERT(714, objbase = OBJ_BASE(layout->objlist[i]));
@@ -606,7 +630,7 @@ void CABI_LayoutClass(ClassLayout* layout, TypeClass* tclass) {
     copts.structalignment = saveAlignMode;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
@@ -646,14 +670,14 @@ void CABI_MakeDefaultArgConstructor(TypeClass* tclass, Object* func) {
 
     memclrw(&returnStmt, sizeof(Statement));
     returnStmt.type = ST_RETURN;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
     returnStmt.expr = CExpr_NewENode(EFUNCCALL);
 #else
     returnStmt.expr = lalloc(sizeof(ENode));
     returnStmt.expr->type = EFUNCCALL;
 #endif
     returnStmt.expr->cost = 200;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     returnStmt.expr->flags = 0;
 #endif
     returnStmt.expr->rtype = TYPE(&void_ptr);
@@ -694,20 +718,24 @@ void CABI_MakeDefaultArgConstructor(TypeClass* tclass, Object* func) {
 
     func->u.func.defargdata = NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 401 // b137 asserts
 #endif
 static Object* CABI_ThisArg(void) {
 #if MWCCPSP
     CError_ASSERT(1110, arguments && IS_TYPE_POINTER_ONLY(arguments->object->type));
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(925, arguments && IS_TYPE_POINTER_ONLY(arguments->object->type));
 #else
     CError_ASSERT(931, arguments && IS_TYPE_POINTER_ONLY(arguments->object->type));
@@ -715,7 +743,11 @@ static Object* CABI_ThisArg(void) {
 #endif
     return arguments->object;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -724,7 +756,7 @@ ENode* CABI_MakeThisExpr(TypeClass* tclass, SInt32 offset) {
     ENode* expr;
 
     if (tclass) {
-        if (!tclass->sominfo) {
+        if (tclass->sominfo == NULL) {
             expr = create_objectnode(CABI_ThisArg());
             if (tclass->flags & CLASS_HANDLEOBJECT) {
                 expr = makemonadicnode(expr, EINDIRECT);
@@ -741,7 +773,7 @@ ENode* CABI_MakeThisExpr(TypeClass* tclass, SInt32 offset) {
 #if MWCCPSP
         expr = makediadicnode(expr, intconstnode(TYPE_UNSIGNED_OFFSET, offset), EADD);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         expr = makediadicnode(expr, intconstnode(TYPE(&stofsulong), offset), EADD);
 #else
         expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedlong), offset), EADD);
@@ -752,19 +784,27 @@ ENode* CABI_MakeThisExpr(TypeClass* tclass, SInt32 offset) {
     return expr;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 179
+#undef CError_PSP_SHIFT
+#define CError_PSP_SHIFT 179 // b219 asserts too
 static Object* CABI_VArg(void) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(970, arguments && arguments->next && IS_TYPE_INT(arguments->next->object->type));
 #else
     CError_ASSERT(976, arguments && arguments->next && IS_TYPE_INT(arguments->next->object->type));
 #endif
     return arguments->next->object;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
+#undef CError_PSP_SHIFT
+#define CError_PSP_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -773,14 +813,18 @@ static ENode* CABI_MakeVArgExpr(void) {
     return create_objectnode(CABI_VArg());
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 179
+#undef CError_PSP_SHIFT
+#define CError_PSP_SHIFT 179 // b219 asserts too
 static ENode* CABI_MakeCopyConArgExpr(TypeClass* tclass, Boolean isCopyCtor) {
     ObjectList* args;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(994, args = arguments);
     CError_ASSERT(995, args = args->next);
 #else
@@ -788,13 +832,13 @@ static ENode* CABI_MakeCopyConArgExpr(TypeClass* tclass, Boolean isCopyCtor) {
     CError_ASSERT(1001, args = args->next);
 #endif
     if (isCopyCtor && (tclass->flags & CLASS_HAS_VBASES)) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(996, args = args->next);
 #else
         CError_ASSERT(1002, args = args->next);
 #endif
     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(997, IS_TYPE_POINTER_ONLY(args->object->type));
 #else
     CError_ASSERT(1003, IS_TYPE_POINTER_ONLY(args->object->type));
@@ -802,7 +846,11 @@ static ENode* CABI_MakeCopyConArgExpr(TypeClass* tclass, Boolean isCopyCtor) {
 
     return create_objectnode(args->object);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_PS2_SHIFT
+#define CError_PS2_SHIFT 0
+#undef CError_PSP_SHIFT
+#define CError_PSP_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -870,7 +918,7 @@ static OffsetList* CABI_GetVBasePath(TypeClass* tclass, TypeClass* baseclass) {
     OffsetList* scan;
     short bestLength;
     short length;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ClassList* b69_dead;
     short b69_dead2;
 #endif
@@ -886,13 +934,13 @@ static OffsetList* CABI_GetVBasePath(TypeClass* tclass, TypeClass* baseclass) {
 
     best = NULL;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (b69_dead = base = tclass->bases; base; base = base->next) {
 #else
     for (base = tclass->bases; base; base = base->next) {
 #endif
         if ((list = CABI_GetVBasePath(base->base, baseclass))) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             for (scan = list->next, b69_dead2 = length = 1; scan; scan = scan->next) {
 #else
             for (scan = list->next, length = 1; scan; scan = scan->next) {
@@ -921,15 +969,17 @@ static OffsetList* CABI_GetVBasePath(TypeClass* tclass, TypeClass* baseclass) {
     return best;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 179 // b95 asserts
 static ENode* CABI_GetVBasePtr(TypeClass* tclass, TypeClass* baseclass) {
     OffsetList* path;
     ENode* expr;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(1121, path = CABI_GetVBasePath(tclass, baseclass));
 #else
     CError_ASSERT(1127, path = CABI_GetVBasePath(tclass, baseclass));
@@ -942,7 +992,7 @@ static ENode* CABI_GetVBasePtr(TypeClass* tclass, TypeClass* baseclass) {
 #if MWCCPSP
             expr = makediadicnode(expr, intconstnode(TYPE_UNSIGNED_OFFSET, path->offset), EADD);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr = makediadicnode(expr, intconstnode(TYPE(&ST_OFFS_U), path->offset), EADD);
 #else
             expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedlong), path->offset), EADD);
@@ -954,7 +1004,9 @@ static ENode* CABI_GetVBasePtr(TypeClass* tclass, TypeClass* baseclass) {
 
     return expr;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -977,7 +1029,7 @@ static SInt32 CABI_FindNVBase(TypeClass* tclass, TypeClass* baseclass, SInt32 of
     return -1;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
@@ -992,7 +1044,7 @@ SInt32 CABI_GetCtorOffsetOffset(TypeClass* tclass, TypeClass* baseclass) {
 #if MWCCPSP
         CError_ASSERT(1357, baseSize >= 0);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(1172, baseSize >= 0);
 #else
         CError_ASSERT(1178, baseSize >= 0);
@@ -1002,7 +1054,7 @@ SInt32 CABI_GetCtorOffsetOffset(TypeClass* tclass, TypeClass* baseclass) {
     }
 
     saveAlignMode = copts.structalignment;
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     {
         // mwccps2 (b198 0x0052C860, b210): the alignment bits in a local (the PS2 b198 decompilation's)
         int alignBits = tclass->eflags & CLASS_EFLAGS_STRUCT_ALIGN;
@@ -1015,10 +1067,10 @@ SInt32 CABI_GetCtorOffsetOffset(TypeClass* tclass, TypeClass* baseclass) {
         copts.structalignment = ((tclass->eflags & CLASS_EFLAGS_STRUCT_ALIGN) >> 4) - 1;
     }
 #endif
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // b137: unsigned long, as the GameCube compilers
     size += CMach_MemberAlignValue(TYPE(&stunsignedint), size);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     size += CMach_MemberAlignValue(TYPE(&stofsulong), size);
 #else
     size += CMach_MemberAlignValue(TYPE(&stunsignedlong), size);
@@ -1028,15 +1080,17 @@ SInt32 CABI_GetCtorOffsetOffset(TypeClass* tclass, TypeClass* baseclass) {
 
     return size;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (179)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 179 // b95 asserts
 static Statement* CABI_InitVBaseCtorOffsets(Statement* stmt, TypeClass* tclass) {
     VClassList* vbase;
     Object* tempObj;
@@ -1055,7 +1109,7 @@ static Statement* CABI_InitVBaseCtorOffsets(Statement* stmt, TypeClass* tclass) 
 
             vboffset = CClass_VirtualBaseOffset(tclass, vbase->base);
             ctorOffsetOffset = CABI_GetCtorOffsetOffset(vbase->base, NULL);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(1209, vbaseptr = CABI_GetVBasePtr(tclass, vbase->base));
 #else
             CError_ASSERT(1215, vbaseptr = CABI_GetVBasePtr(tclass, vbase->base));
@@ -1070,7 +1124,7 @@ static Statement* CABI_InitVBaseCtorOffsets(Statement* stmt, TypeClass* tclass) 
 #if MWCCPSP
                 intconstnode(TYPE_UNSIGNED_OFFSET, ctorOffsetOffset),
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 intconstnode(TYPE(&ST_OFFS_U), ctorOffsetOffset),
 #else
                 intconstnode(TYPE(&stunsignedlong), ctorOffsetOffset),
@@ -1082,7 +1136,7 @@ static Statement* CABI_InitVBaseCtorOffsets(Statement* stmt, TypeClass* tclass) 
 #if MWCCPSP
             expr->rtype = TYPE_UNSIGNED_OFFSET;
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr->rtype = TYPE(&ST_OFFS_U);
 #else
             expr->rtype = TYPE(&stunsignedlong);
@@ -1100,7 +1154,9 @@ static Statement* CABI_InitVBaseCtorOffsets(Statement* stmt, TypeClass* tclass) 
 
     return stmt;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -1145,7 +1201,7 @@ static Statement* CABI_InitVTablePtrs(
 #if MWCCPSP
                     intconstnode(TYPE_UNSIGNED_OFFSET, voffset + CABI_GetVTableOffset(baseclass)),
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     intconstnode(TYPE(&ST_OFFS_U), voffset + CABI_GetVTableOffset(baseclass)),
 #else
                     intconstnode(TYPE(&stunsignedlong), voffset + CABI_GetVTableOffset(baseclass)),
@@ -1161,7 +1217,7 @@ static Statement* CABI_InitVTablePtrs(
 #if MWCCPSP
                     pathExpr, intconstnode(TYPE_UNSIGNED_OFFSET, baseclass->vtable->offset), EADD
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     pathExpr, intconstnode(TYPE(&ST_OFFS_U), baseclass->vtable->offset), EADD
 #else
                     pathExpr, intconstnode(TYPE(&stunsignedlong), baseclass->vtable->offset), EADD
@@ -1214,7 +1270,7 @@ Object* CABI_ConstructorCallsNew(TypeClass* tclass) {
     NameSpaceObjectList* nsol;
     NameResult pr;
 
-    if (!tclass->sominfo && (tclass->flags & CLASS_HANDLEOBJECT)) {
+    if (tclass->sominfo == NULL && (tclass->flags & CLASS_HANDLEOBJECT)) {
         if (CScope_FindClassMemberObject(tclass, &pr, CMangler_OperatorName(TK_NEW))) {
             if (pr.object) {
                 if (CABI_IsOperatorNew(OBJECT(pr.object))) {
@@ -1555,7 +1611,8 @@ void CABI_MakeDefaultConstructor(TypeClass* tclass, Object* func) {
 
     CFunc_SetupNewFuncArgs(func, TYPE_FUNC(func->type)->args);
 
-#if !MWCCPS2 || MWCCPSP_NATIVE // the native build runs 2.4.7's CABI, which takes ctor_chain
+// the native build runs 2.4.7's CABI, which takes ctor_chain
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCCPSP_NATIVE
     ctor_chain = NULL;
 #endif
     if (tclass->flags & CLASS_HAS_VBASES) {
@@ -1576,6 +1633,8 @@ void CABI_MakeDefaultConstructor(TypeClass* tclass, Object* func) {
     copts.filesyminfo = saveDebugInfo;
 }
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 181 // b95 asserts
 static ENode* CABI_AssignObject(TypeClass* tclass, ENode* expr1, ENode* expr2) {
     Object* assignfunc;
     FuncArg* arg;
@@ -1597,6 +1656,8 @@ static ENode* CABI_AssignObject(TypeClass* tclass, ENode* expr1, ENode* expr2) {
     expr2 = argumentpromotion(expr2, arg->type, arg->qual, TRUE);
     return funccallexpr(assignfunc, expr1, expr2, NULL, NULL);
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 static Type* CABI_FindIntegralSizeType(SInt32 size) {
     if (stunsignedchar.size == size) {
@@ -1619,7 +1680,7 @@ static Type* CABI_FindIntegralSizeType(SInt32 size) {
     return NULL;
 }
 
-#if !MWCCPSP // 3.0.1: natural alignment
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment
 #pragma pack(2)
 #endif
 typedef struct CopyRegion {
@@ -1684,6 +1745,8 @@ static CopyRegion* CABI_AppendCopyRegion(
     return regions;
 }
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 181 // b95 asserts
 static ENode* CABI_ClassInitLoopCallBack(ENode* dest, ENode* src) {
     ENodeList* list;
 
@@ -1699,6 +1762,8 @@ static ENode* CABI_ClassInitLoopCallBack(ENode* dest, ENode* src) {
         return CABI_AssignObject(cabi_loop_class, dest, src);
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 static Statement* CABI_CopyConAssignCB(
     Statement* stmt, TypeClass* tclass, TypeClass* baseclass, SInt32 offset, Boolean isCopyCtor
@@ -1803,7 +1868,7 @@ static Statement* CABI_CopyConAssignCB(
 #if MWCCPSP
                     expr->data.monadic, intconstnode(TYPE_UNSIGNED_OFFSET, regions->start), EADD
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     expr->data.monadic, intconstnode(TYPE(&ST_OFFS_U), regions->start), EADD
 #else
                     expr->data.monadic, intconstnode(TYPE(&stunsignedlong), regions->start), EADD
@@ -1833,7 +1898,7 @@ static Statement* CABI_CopyConAssignCB(
 #if MWCCPSP
                                     expr, intconstnode(TYPE_UNSIGNED_OFFSET, regions->start), EADD
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                     expr, intconstnode(TYPE(&ST_OFFS_U), regions->start), EADD
 #else
                                     expr, intconstnode(TYPE(&stunsignedlong), regions->start), EADD
@@ -1853,7 +1918,7 @@ static Statement* CABI_CopyConAssignCB(
 #if MWCCPSP
                                 intconstnode(TYPE_UNSIGNED_OFFSET, type->size),
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                 intconstnode(TYPE(&ST_OFFS_U), type->size),
 #else
                                 intconstnode(TYPE(&stunsignedlong), type->size),
@@ -1873,7 +1938,7 @@ static Statement* CABI_CopyConAssignCB(
 #if MWCCPSP
                                         intconstnode(TYPE_UNSIGNED_OFFSET, off),
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                                         intconstnode(TYPE(&ST_OFFS_U), off),
 #else
                                         intconstnode(TYPE(&stunsignedlong), off),
@@ -1958,7 +2023,7 @@ static Statement* CABI_CopyConAssignCB(
                         continue;
                     }
 
-                    type = CDecl_NewStructType(type->size, CMach_GetTypeAlign(type));
+                    type = CDecl_NewStructType(type->size, CMACH_TYPE_ALIGN(type));
                     expr->rtype = type;
                 }
 
@@ -1994,7 +2059,8 @@ void CABI_MakeDefaultCopyConstructor(TypeClass* tclass, Object* func) {
 
     CFunc_SetupNewFuncArgs(func, TYPE_FUNC(func->type)->args);
 
-#if !MWCCPS2 || MWCCPSP_NATIVE // the native build runs 2.4.7's CABI, which takes ctor_chain
+// the native build runs 2.4.7's CABI, which takes ctor_chain
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD || MWCCPSP_NATIVE
     ctor_chain = NULL;
 #endif
     if (tclass->flags & CLASS_HAS_VBASES) {
@@ -2043,7 +2109,7 @@ void CABI_MakeDefaultAssignmentOperator(TypeClass* tclass, Object* func) {
     stmt = curstmt;
 
     if (tclass->mode == CLASS_MODE_UNION ||
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         (COPTS_T.block_assign && CClass_IsTrivialCopyAssignClass(tclass))) {
 #else
         (copts.block_assign && CClass_IsTrivialCopyAssignClass(tclass))) {
@@ -2126,26 +2192,26 @@ static Statement* CABI_DestroyMembers(Statement* stmt, ObjMemberVar* ivars, Type
 }
 
 static Statement* CABI_DestroyBases(Statement* stmt, ClassList* bases) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt32 b69_dead;
 #endif
     ClassList* base;
     Object* dtor;
     SInt32 count;
     SInt32 i;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt32 b69_dead2;
 #endif
 
     base = bases;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = count = 0;
 #else
     count = 0;
 #endif
     while (base) {
         base = base->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = (count++);
 #else
         count++;
@@ -2154,7 +2220,7 @@ static Statement* CABI_DestroyBases(Statement* stmt, ClassList* bases) {
 
     while (count > 0) {
         base = bases;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead2 = i = 1;
 #else
         i = 1;
@@ -2343,7 +2409,7 @@ void CABI_MakeDefaultDestructor(TypeClass* tclass, Object* func) {
     memclrw(&returnStmt, sizeof(Statement));
     returnStmt.type = ST_RETURN;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     CABI_TransDestructor(func, func, &firstStmt, tclass, CABIDestroyBase);
 
     CFunc_CodeCleanup(&firstStmt);
@@ -2465,7 +2531,7 @@ void CABI_AddLayeredDestructors(TypeClass* tclass) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (182)
 #endif
@@ -2492,10 +2558,10 @@ ENode* CABI_DestroyObject(
             varg = 0;
             break;
         default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             CError_FATAL(2977);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(2754);
 #else
             CError_FATAL(2791);
@@ -2503,19 +2569,19 @@ ENode* CABI_DestroyObject(
 #endif
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     expr = CExpr_NewENode(EFUNCCALL);
     expr->cost = 200;
     expr->rtype = &stvoid;
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
     expr = CExpr_NewENode(EFUNCCALL);
 #else
     expr = lalloc(sizeof(ENode));
     expr->type = EFUNCCALL;
 #endif
     expr->cost = 200;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     expr->flags = 0;
 #endif
     expr->rtype = &stvoid;
@@ -2536,14 +2602,14 @@ ENode* CABI_DestroyObject(
     list->node = intconstnode(TYPE(&stsignedshort), varg);
     return expr;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 #if MWCCPSP
 
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1: a guard flag for a static local that needs dynamic initialization
 // (named by the mangler, func_0049F480)
 extern void func_0049F480(Object* guard, Object* obj);
@@ -2559,6 +2625,10 @@ ENode* CABI_GuardTest(Object* guard, Boolean unused) {
 }
 
 // 0x51F0F0
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 131 // b137 asserts
+#endif
 Object* CABI_CreateGuard(Object* obj) {
     Object* guard;
 
@@ -2573,4 +2643,8 @@ Object* CABI_CreateGuard(Object* obj) {
     CInit_DeclareData(guard, NULL, NULL, guard->type->size);
     return guard;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #endif

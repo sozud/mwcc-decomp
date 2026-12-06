@@ -18,6 +18,9 @@ jobs:
       - name: Check formatting
         run: git ls-files -z '*.c' '*.cpp' '*.h' | xargs -0 .venv/bin/clang-format --dry-run -Werror
 
+      - name: Check version guards
+        run: python3 tools/check_guards.py
+
       - name: Check Python formatting
         run: .venv/bin/ruff format --check
 
@@ -90,6 +93,27 @@ jobs:
           name: mwccps2-linux-x86_64
           path: build/mwccps2
 
+  # the native mwccps2 3.0.1 build 95 (Mega Man X Collection: MMX4): built in Docker, then
+  # a few compiles compared with the original under wibo (the corpus is local only)
+  build-ps2-b95:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the native b95 in Docker
+        run: |
+          docker build -f tools/mwccps2/b95/Dockerfile -t mwccps2-b95 .
+          mkdir -p build
+          docker run --rm -v "$PWD/build:/out" mwccps2-b95
+          sudo chown "$(id -u):$(id -g)" build/mwccps2
+          file build/mwccps2
+
+      - name: Compare with the original
+        run: |
+          python3 tools/mwccps2/b95/get_orig.py
+          python3 tools/download_tool.py wibo build/tools/wibo
+          python3 tools/mwccps2/b95/smoke.py --native build/mwccps2
+
   # tools/mwccpsp/test.py: the tests compiled by the native compiler and by
   # the original under wibo must give identical objects (cases listed in
   # tests/known-failures-*.txt are reported but don't fail)
@@ -115,6 +139,106 @@ jobs:
 
       - name: Compare with the original
         run: python3 tools/mwccpsp/test.py -j 4 --cc build/mwccpsp --orig "build/tools/wibo orig/PSP_3_0_1/mwccpsp.exe"
+
+  # the native mwccpsp 3.0.1 build 210 against its original (decomp.me's image)
+  test-psp-b210:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Get the original compiler and wibo
+        run: |
+          python3 tools/mwccpsp/b210/get_orig.py
+          python3 tools/download_tool.py wibo build/tools/wibo
+
+      - name: Build
+        run: python3 tools/mwccpsp/b210/native_b210.py --gen -j 4 -o build/mwccpsp
+
+      - name: The generated tables are the committed ones
+        run: git diff --exit-code -- src/native/psp
+
+      - name: Compare with the original
+        run: |
+          python3 tools/mwccpsp/test.py -j 4 --cc build/mwccpsp --orig "build/tools/wibo orig/PSP_3_0_1_b210/mwccpsp.exe" \
+            --known tools/mwccpsp/tests/known-failures-psp210.txt
+
+  # the native mwccpsp 3.0.1 build 205 against its original (decomp.me's image)
+  test-psp-b205:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Get the original compiler and wibo
+        run: |
+          python3 tools/mwccpsp/b205/get_orig.py
+          python3 tools/download_tool.py wibo build/tools/wibo
+
+      - name: Build
+        run: python3 tools/mwccpsp/b205/native_b205.py --gen -j 4 -o build/mwccpsp
+
+      - name: The generated tables are the committed ones
+        run: git diff --exit-code -- src/native/psp
+
+      - name: Compare with the original
+        run: |
+          python3 tools/mwccpsp/test.py -j 4 --cc build/mwccpsp --orig "build/tools/wibo orig/PSP_3_0_1_b205/mwccpsp.exe" \
+            --known tools/mwccpsp/tests/known-failures-psp205.txt
+
+  # the native mwccpsp 3.0.1 build 201 against its original (decomp.me's image)
+  test-psp-b201:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Get the original compiler and wibo
+        run: |
+          python3 tools/mwccpsp/b201/get_orig.py
+          python3 tools/download_tool.py wibo build/tools/wibo
+
+      - name: Build
+        run: python3 tools/mwccpsp/b201/native_b201.py --gen -j 4 -o build/mwccpsp
+
+      - name: The generated tables are the committed ones
+        run: git diff --exit-code -- src/native/psp
+
+      - name: Compare with the original
+        run: |
+          python3 tools/mwccpsp/test.py -j 4 --cc build/mwccpsp --orig "build/tools/wibo orig/PSP_3_0_1_b201/mwccpsp.exe" \
+            --known tools/mwccpsp/tests/known-failures-psp201.txt
+
+  # the native mwccpsp 3.0.1 build 192 against its original (decomp.me's image)
+  test-psp-b192:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang and lld
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+
+      - name: Get the original compiler and wibo
+        run: |
+          python3 tools/mwccpsp/b192/get_orig.py
+          python3 tools/download_tool.py wibo build/tools/wibo
+
+      - name: Build
+        run: python3 tools/mwccpsp/b192/native_b192.py --gen -j 4 -o build/mwccpsp
+
+      - name: The generated tables are the committed ones
+        run: git diff --exit-code -- src/native/psp
+
+      - name: Compare with the original
+        run: |
+          python3 tools/mwccpsp/test.py -j 4 --cc build/mwccpsp --orig "build/tools/wibo orig/PSP_3_0_1_b192/mwccpsp.exe" \
+            --known tools/mwccpsp/tests/known-failures-psp192.txt
 
   test-ps2:
     runs-on: ubuntu-24.04

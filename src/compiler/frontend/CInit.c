@@ -1,6 +1,6 @@
 #include "compiler/mwcc_core.h"
 #include "compiler/CInit.h"
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 #include "compiler/Exceptions.h"
 #include "compiler/scopes.h"
 #endif
@@ -26,6 +26,9 @@
 #include "compiler/ObjGen_PPC_EABI.h"
 #include "compiler/tokens.h"
 #include "compiler/types.h"
+#if MWCC_ARM
+#include "arm/CMiddleLayer.h"
+#endif
 #include <string.h>
 
 typedef void (*ExprCB)(Type* type, ENode* expr, Boolean flag);
@@ -59,7 +62,7 @@ static TypeClass* cinit_loop_class;
 static ENodeList* cinit_fdtnode;
 static Boolean cinit_fdtambig;
 
-#if !MWCCPSP // 3.0.1: natural alignment (PooledString is 0x18 bytes)
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment (PooledString is 0x18 bytes)
 #pragma pack(push, 2)
 #endif
 typedef struct CInit_NonConst {
@@ -98,7 +101,7 @@ typedef struct CInit_ParseState {
     SInt32 parens;
     Type* type;
 } CInit_ParseState;
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 
@@ -106,15 +109,35 @@ static void CInit_InitType(
     CInit_DataBuffer* db, CInit_ParseState* ps, Type* type, UInt32 qual, Boolean errorflag
 );
 static void CInit_Type(Type* type, UInt32 qual, Boolean isTopLevel);
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 extern struct CInitDeferredData* data_00624D38;
 #endif
 
+#if MWCC_ARM
+// b137: nodes CFunc gives back (0x4A5B6D), a list through their first word
+typedef struct CInit_FreeListNode {
+    struct CInit_FreeListNode* next;
+} CInit_FreeListNode;
+
+CInit_FreeListNode* cinit_freenodes; // 0x607D32
+
+// 0x47DDC0
+void CInit_ResetFreeNodes(void) {
+    cinit_freenodes = NULL;
+}
+
+// 0x47DDD0
+void CInit_FreeNode(void* node) {
+    ((CInit_FreeListNode*)node)->next = cinit_freenodes;
+    cinit_freenodes = node;
+}
+#endif
+
 void CInit_Init(void) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     data_00624D38 = NULL;
     cinit_stringlist = NULL;
     cinit_pooledstringlist = NULL;
@@ -129,6 +152,14 @@ void CInit_Init(void) {
     cinit_tentative = NULL;
 #endif
 }
+
+#if MWCC_ARM
+// 0x4916C0: whole-program mode forgets the strings declared so far (b137 empties their 257-chain
+// hash table; this keeps them in one list)
+void b137_func_004916C0(void) {
+    cinit_stringlist = NULL;
+}
+#endif
 
 static void CInit_SetupInitInfo(InitInfo* info, Object* obj) {
     memclrw(info, sizeof(InitInfo));
@@ -281,13 +312,7 @@ static ENode* CInit_ParseInitializer(ENode* expr) {
                 case ',':
                 case ';':
                 case '}':
-#if MWCC_CORE == MWCC_CORE_B52
-                    // b52 (0x45D6D7): the initializer list parser passes NULL
-                    if (!expr) {
-                        expr = lalloc(sizeof(ENode));
-                    }
-#endif
-#if MWCCPSP // 3.0.1 (0x50AD80): the initializer list parser passes NULL
+#if MWCCPSP || MWCC_OLD_LATE // 3.0.1 (0x50AD80): the initializer list parser passes NULL
                     if (!expr) {
                         expr = lalloc(sizeof(ENode));
                     }
@@ -490,12 +515,20 @@ static Boolean CInit_IsSimpleInit(Type* type) {
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 163 // b137 asserts
+#endif
+#if ARM_BEFORE(136)
+#undef CError_ARMB_SHIFT
+#define CError_ARMB_SHIFT 13 // b131 asserts
+#endif
 static Object* CInit_GetInitObject(Object* obj) {
     if (obj->datatype == DALIAS) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         CError_ASSERT(928, !obj->u.alias.offset);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(496, !obj->u.alias.offset);
 #else
         CError_ASSERT(521, !obj->u.alias.offset);
@@ -505,6 +538,14 @@ static Object* CInit_GetInitObject(Object* obj) {
     }
     return obj;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if ARM_BEFORE(136)
+#undef CError_ARMB_SHIFT
+#define CError_ARMB_SHIFT 0
+#endif
 
 static Object* CInit_CreateStaticDataObject(Type* type, UInt32 qual, HashNameNode* name) {
     Object* obj;
@@ -523,7 +564,7 @@ static Object* CInit_CreateStaticDataObject(Type* type, UInt32 qual, HashNameNod
 }
 
 static Type* CInit_GetRegMemType(void) {
-    return CDecl_NewStructType(void_ptr.size * 3, CMach_GetTypeAlign(TYPE(&void_ptr)));
+    return CDecl_NewStructType(void_ptr.size * 3, CMACH_TYPE_ALIGN(TYPE(&void_ptr)));
 }
 
 static Object* CInit_CreateStaticData(Type* type) {
@@ -538,7 +579,7 @@ static void CInit_InitNonConst(CInit_DataBuffer* db, Type* type, ENode* expr) {
     CInit_NonConst* scan;
     MWVector128* vec;
 
-#if MWCCPSP // no vector types in 3.0.1
+#if MWCCPSP || MWCC_OLD_LATE // no vector types in 3.0.1
     if (db->root->allow_nonconst) {
 #else
     if (db->root->allow_nonconst || IS_TYPE_VECTOR(type)) {
@@ -589,7 +630,7 @@ Boolean CInit_RelocInitCheck(ENode* expr, Object** objptr, CInt64* valptr, Boole
     CInt64 valcheck2;
 
     *objptr = NULL;
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CInt64_SetLong(valptr, 0);
 #else
     valptr->lo = 0;
@@ -643,10 +684,10 @@ Boolean CInit_RelocInitCheck(ENode* expr, Object** objptr, CInt64* valptr, Boole
                     *objptr = objcheck1;
                 }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                 *valptr = CMach_CalcIntDiadic(TYPE_UNSIGNED_OFFSET, valcheck1, '+', valcheck2);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 *valptr = CMach_CalcIntDiadic(TYPE(&stofsulong), valcheck1, '+', valcheck2);
 #else
                 *valptr = CMach_CalcIntDiadic(TYPE(&stunsignedlong), valcheck1, '+', valcheck2);
@@ -670,10 +711,10 @@ Boolean CInit_RelocInitCheck(ENode* expr, Object** objptr, CInt64* valptr, Boole
                 }
 
                 *objptr = objcheck1;
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                 *valptr = CMach_CalcIntDiadic(TYPE_UNSIGNED_OFFSET, valcheck1, '-', valcheck2);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 *valptr = CMach_CalcIntDiadic(TYPE(&stofsulong), valcheck1, '-', valcheck2);
 #else
                 *valptr = CMach_CalcIntDiadic(TYPE(&stunsignedlong), valcheck1, '-', valcheck2);
@@ -704,10 +745,10 @@ static void CInit_InitTypePointer(
                 list->offset = db->offset + db->size;
                 db->root->list = list;
             } else {
-#if MWCCPSP
+#if (MWCCPSP || MWCC_OLD_LATE) && !MWCC_ARM // b137: unsigned long, as the GameCube compilers
                 CMach_InitIntMem(TYPE(&stunsignedint), val, db->buffer + db->size);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 CMach_InitIntMem(TYPE(&stofsulong), val, db->buffer + db->size);
 #else
                 CMach_InitIntMem(TYPE(&stunsignedlong), val, db->buffer + db->size);
@@ -731,7 +772,7 @@ static void CInit_InitTypeInt(CInit_DataBuffer* db, ENode* expr, TypeIntegral* t
                    IS_TYPE_POINTER_ONLY(expr->data.monadic->rtype) &&
                    expr->rtype->size == 4 &&
                    (copts.cplusplus || !copts.ANSIstrict)) {
-#if MWCCPSP // 3.0.1: the operand's own qualifiers
+#if MWCCPSP || MWCC_OLD_LATE // 3.0.1: the operand's own qualifiers
             CInit_InitTypePointer(
                 db,
                 expr->data.monadic,
@@ -782,7 +823,7 @@ static void CInit_InitTypeMemberPointer(
 ) {
     expr = CExpr_AssignmentPromotion(expr, TYPE(tmptr), qual & (Q_CONST | Q_VOLATILE), TRUE);
     if (ENODE_IS(expr, EINTCONST)) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CMach_InitIntMem(TYPE(&stofslong), expr->data.intval, db->buffer + db->size);
 #else
         CMach_InitIntMem(TYPE(&stsignedlong), expr->data.intval, db->buffer + db->size);
@@ -1370,1012 +1411,6 @@ static void CInit_InitType(
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
-// ---------------------------------------------------------------------------
-// b52's initializer engine for braced aggregate data (3.0.1's design): the
-// values come from a cursor over either a parsed list of CInitItems (locals,
-// static locals, compound literals) or the token stream (globals), and C99/GCC
-// designators (.member, [index], [first ... last]) move the position.
-// b52 0x45D770 (CInit_ParseDesignator), 0x45D8C0 (CInit_ParseInitList),
-// 0x45FB10 (CInit_InitStruct), 0x45F5B0 (CInit_InitArray), 0x460070
-// (CInit_InitTypeGeneric), 0x45FA90 (CInit_DesignatedMember).
-// ---------------------------------------------------------------------------
-
-typedef struct CInitDesignator {
-    ENode* first; // [first] or GCC's [first ... last]
-    ENode* last;
-    HashNameNode* member; // .member
-} CInitDesignator;
-
-// b52: 0x30 bytes
-typedef struct CInitItem {
-    struct CInitItem* next;
-    struct CInitItem* sublist;
-    ENode* expr;
-    CInitDesignator* designator; // a designator is an entry of its own
-    TStreamElement element;
-} CInitItem;
-
-// a position in an initializer: a list item or a lone expression
-typedef struct CInitCursor {
-    void* cur; // CInitItem* or ENode*
-    Boolean islist;
-} CInitCursor;
-
-#define CURSOR_ITEM(c) ((CInitItem*)(c)->cur)
-
-static void CInit_InitTypeGeneric(
-    CInit_DataBuffer* db, CInitCursor* cursor, Type* type, UInt32 qual
-);
-static void CInit_InitStruct(
-    CInit_DataBuffer* db, CInitCursor* cursor, TypeStruct* tstruct, UInt32 qual, Boolean inList
-);
-static void CInit_InitClass(
-    CInit_DataBuffer* db, CInitCursor* cursor, TypeClass* tclass, UInt32 qual, Boolean inList
-);
-static void CInit_InitArray(
-    CInit_DataBuffer* db, CInitCursor* cursor, TypePointer* tarray, UInt32 qual, Boolean inList
-);
-static void CInit_InitString(CInit_DataBuffer* db, ENode* expr, TypePointer* tarray, UInt32 qual);
-static SInt32 CInit_InitRange(
-    CInit_DataBuffer* db,
-    CInitCursor* cursor,
-    TypePointer* tarray,
-    UInt32 qual,
-    SInt32 elemsize,
-    SInt32 base,
-    SInt32 first,
-    SInt32 last,
-    Boolean unsized
-);
-
-// b52 0x45D770: .member, [index] or [first ... last], then = or another designator
-static Boolean CInit_ParseDesignator(CInitDesignator* desig) {
-    desig->first = NULL;
-    desig->last = NULL;
-    desig->member = NULL;
-
-    switch (tk) {
-        case '.':
-            if ((tk = lex()) != TK_IDENTIFIER) {
-                CError_Error(ERR_IDENTIFIER_EXPECTED);
-                return FALSE;
-            }
-            desig->member = tkidentifier;
-            tk = lex();
-            break;
-        case '[':
-            tk = lex();
-            desig->first = CExpr_IntegralConstOrDepExpr();
-            if (tk == TK_ELLIPSIS) {
-                tk = lex();
-                desig->last = CExpr_IntegralConstOrDepExpr();
-                if (tk == ']') {
-                    tk = lex();
-                } else {
-                    CError_Error(ERR_RBRACKET_EXPECTED);
-                }
-                if (tk != '=') {
-                    CError_Error(ERR_EXPRESSION_SYNTAX_ERROR);
-                }
-            } else if (tk == ']') {
-                tk = lex();
-            } else {
-                CError_Error(ERR_RBRACKET_EXPECTED);
-            }
-            break;
-        default:
-            return FALSE;
-    }
-
-    if (tk == '=') {
-        tk = lex();
-        if (tk == '.' || tk == '[') {
-            CError_Error(ERR_EXPRESSION_SYNTAX_ERROR);
-        }
-    } else if (tk != '.' && tk != '[') {
-        CError_Error(ERR_EXPRESSION_SYNTAX_ERROR);
-    }
-    return TRUE;
-}
-
-// b52 0x45D8C0: a braced list (tk at '{'), up to its '}'
-static CInitItem* CInit_ParseInitList(void) {
-    CInitItem* head;
-    CInitItem* tail;
-    CInitDesignator desig;
-
-    if ((tk = lex()) == '}') {
-        return NULL;
-    }
-
-    head = NULL;
-    do {
-next_item:
-        if (head) {
-            tail = tail->next = lalloc(sizeof(CInitItem));
-        } else {
-            head = tail = lalloc(sizeof(CInitItem));
-        }
-        tail->next = NULL;
-        tail->expr = NULL;
-        tail->sublist = NULL;
-        tail->designator = NULL;
-
-        switch (tk) {
-            case '{':
-                tail->element = *CPrep_CurStreamElement();
-                tail->sublist = CInit_ParseInitList();
-                tk = lex();
-                break;
-            case '.':
-            case '[':
-                // b52 0x45D967: copts.c9x (0x87) or copts.gcc_extensions (0x8F)
-                if (!copts.c9x && !copts.gcc_extensions) {
-                    goto bad_designator;
-                }
-                tail->element = *CPrep_CurStreamElement();
-                if (!CInit_ParseDesignator(&desig)) {
-                    goto bad_designator;
-                }
-                tail->designator = lalloc(sizeof(CInitDesignator));
-                *tail->designator = desig;
-                goto next_item;
-bad_designator:
-                CError_Error(ERR_ILLEGAL_INITIALIZATION);
-                break;
-            default:
-                tail->expr = pointer_generation(CInit_ParseInitializer(NULL));
-                tail->element = *CPrep_CurStreamElement();
-                break;
-        }
-
-        if (tk == '}') {
-            return head;
-        }
-        if (tk != ',') {
-            CError_Error(ERR_COMMA_EXPECTED);
-            return head;
-        }
-    } while ((tk = lex()) != '}');
-
-    return head;
-}
-
-static Boolean CInit_CursorAtEnd(CInitCursor* cursor) {
-    if (cursor->islist) {
-        return cursor->cur == NULL;
-    }
-    return cursor->cur == NULL && tk == '}';
-}
-
-// a value (or a designator) comes next
-static Boolean CInit_CursorHasValue(CInitCursor* cursor) {
-    if (cursor->islist) {
-        return CURSOR_ITEM(cursor) &&
-            (CURSOR_ITEM(cursor)->expr || CURSOR_ITEM(cursor)->designator);
-    }
-    if (cursor->cur) {
-        return TRUE;
-    }
-    return tk != '{' && tk != '}' && tk != ';' && tk != '.' && tk != '[';
-}
-
-// an expression (not a designator or a brace) comes next
-static Boolean CInit_CursorHasExpr(CInitCursor* cursor) {
-    if (cursor->islist) {
-        return CURSOR_ITEM(cursor) && CURSOR_ITEM(cursor)->expr;
-    }
-    if (cursor->cur) {
-        return TRUE;
-    }
-    return tk != '{' && tk != '}' && tk != ';' && tk != '.' && tk != '[';
-}
-
-// a braced sublist comes next
-static Boolean CInit_CursorIsBrace(CInitCursor* cursor) {
-    if (cursor->islist) {
-        return CURSOR_ITEM(cursor) &&
-            !CURSOR_ITEM(cursor)->designator &&
-            (CURSOR_ITEM(cursor)->sublist || !CURSOR_ITEM(cursor)->expr);
-    }
-    return cursor->cur == NULL && tk == '{';
-}
-
-static void CInit_CursorEnter(CInitCursor* cursor, CInitCursor* sub) {
-    if (cursor->islist) {
-        CError_ASSERT(1712, cursor->cur);
-        sub->cur = CURSOR_ITEM(cursor)->sublist;
-        sub->islist = TRUE;
-    } else {
-        CError_ASSERT(1717, tk == '{');
-        sub->cur = NULL;
-        sub->islist = FALSE;
-        tk = lex();
-    }
-}
-
-static void CInit_CursorNext(CInitCursor* cursor) {
-    if (cursor->islist) {
-        cursor->cur = CURSOR_ITEM(cursor)->next;
-    } else {
-        if (tk == ',') {
-            tk = lex();
-        } else if (tk != '}') {
-            CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        }
-        cursor->cur = NULL;
-    }
-}
-
-static void CInit_CursorLock(CInitCursor* cursor, TStreamElement** saved) {
-    if (cursor->islist) {
-        if (CURSOR_ITEM(cursor)) {
-            CError_LockErrorPos(&CURSOR_ITEM(cursor)->element, saved);
-        } else {
-            *saved = cerror_locktoken;
-        }
-    }
-}
-
-static void CInit_CursorUnlock(CInitCursor* cursor, TStreamElement** saved) {
-    if (cursor->islist) {
-        CError_UnlockErrorPos(saved);
-    }
-}
-
-static void CInit_CursorLeave(CInitCursor* sub) {
-    TStreamElement* saved;
-
-    if (sub->islist) {
-        if (sub->cur) {
-            CInit_CursorLock(sub, &saved);
-            CError_Error(ERR_TOO_MANY_INITIALIZERS);
-            CInit_CursorUnlock(sub, &saved);
-            sub->cur = NULL;
-        }
-    } else if (tk == '}') {
-        tk = lex();
-    } else {
-        CError_Error(ERR_RBRACE_EXPECTED);
-    }
-}
-
-// the current expression
-static ENode* CInit_GetExpr(CInitCursor* cursor) {
-    if (cursor->islist) {
-        CError_ASSERT(1802, cursor->cur);
-        if (CURSOR_ITEM(cursor)->designator != NULL) {
-            CError_Error(ERR_ILLEGAL_INITIALIZATION);
-            return nullnode();
-        }
-        CError_ASSERT(1808, CURSOR_ITEM(cursor)->expr);
-        return CURSOR_ITEM(cursor)->expr;
-    }
-
-    if (cursor->cur == NULL) {
-        CError_ASSERT(1815, tk != '{');
-        cursor->cur = pointer_generation(CInit_ParseInitializer(NULL));
-    }
-    return cursor->cur;
-}
-
-// b52 0x460070: one object of type `type` at the buffer position
-static void CInit_InitTypeGeneric(
-    CInit_DataBuffer* db, CInitCursor* cursor, Type* type, UInt32 qual
-) {
-    TStreamElement* saved;
-    TStreamElement* subsaved;
-    CInitCursor sub;
-    ENode* expr;
-
-    if (CInit_CursorAtEnd(cursor)) {
-        return;
-    }
-
-    CInit_CursorLock(cursor, &saved);
-
-    switch (type->type) {
-        case TYPEVOID:
-            CError_Error(ERR_ILLEGAL_INITIALIZATION);
-            break;
-
-        case TYPEINT:
-        case TYPEFLOAT:
-        case TYPEENUM:
-        case TYPEBITFIELD:
-        case TYPEMEMBERPOINTER:
-        case TYPEPOINTER:
-            if (CInit_CursorHasValue(cursor)) {
-                expr = CInit_GetExpr(cursor);
-            } else {
-                if (!CInit_CursorIsBrace(cursor)) {
-                    CError_Error(ERR_ILLEGAL_INITIALIZATION);
-                    break;
-                }
-                CInit_CursorEnter(cursor, &sub);
-                CInit_CursorLock(&sub, &subsaved);
-                if (!CInit_CursorHasValue(&sub)) {
-                    CError_Error(ERR_ILLEGAL_INITIALIZATION);
-                    break;
-                }
-                expr = CInit_GetExpr(&sub);
-                CInit_CursorNext(&sub);
-                if (!CInit_CursorAtEnd(&sub)) {
-                    CError_Error(ERR_TOO_MANY_INITIALIZERS);
-                }
-                CInit_CursorLeave(&sub);
-            }
-
-            switch (type->type) {
-                case TYPEINT:
-                    CInit_InitTypeInt(db, expr, TYPE_INTEGRAL(type), qual);
-                    break;
-                case TYPEFLOAT:
-                    CInit_InitTypeFloat(db, expr, TYPE_INTEGRAL(type), qual);
-                    break;
-                case TYPEENUM:
-                    CInit_InitTypeEnum(db, expr, TYPE_ENUM(type), qual);
-                    break;
-                case TYPEPOINTER:
-                    CInit_InitTypePointer(db, expr, TYPE_POINTER(type), qual);
-                    break;
-                case TYPEMEMBERPOINTER:
-                    CInit_InitTypeMemberPointer(db, expr, TYPE_MEMBER_POINTER(type), qual);
-                    break;
-                case TYPEBITFIELD:
-                    CInit_InitTypeBitfield(db, expr, TYPE_BITFIELD(type), qual);
-                    break;
-                default:
-                    CError_FATAL(3049);
-            }
-
-            CInit_CursorNext(cursor);
-            break;
-
-        case TYPESTRUCT:
-            if (CInit_CursorIsBrace(cursor)) {
-                CInit_CursorEnter(cursor, &sub);
-                CInit_InitStruct(db, &sub, TYPE_STRUCT(type), qual, FALSE);
-                CInit_CursorLeave(&sub);
-                CInit_CursorNext(cursor);
-            } else {
-                CInit_InitStruct(db, cursor, TYPE_STRUCT(type), qual, TRUE);
-            }
-            break;
-
-        case TYPEARRAY:
-            if (CInit_CursorIsBrace(cursor)) {
-                CInit_CursorEnter(cursor, &sub);
-                CInit_InitArray(db, &sub, TYPE_POINTER(type), qual, FALSE);
-                CInit_CursorLeave(&sub);
-                CInit_CursorNext(cursor);
-            } else {
-                CInit_InitArray(db, cursor, TYPE_POINTER(type), qual, TRUE);
-            }
-            break;
-
-        case TYPECLASS:
-            if (CInit_CursorIsBrace(cursor)) {
-                CInit_CursorEnter(cursor, &sub);
-                CInit_InitClass(db, &sub, TYPE_CLASS(type), qual, FALSE);
-                CInit_CursorLeave(&sub);
-                CInit_CursorNext(cursor);
-            } else {
-                CInit_InitClass(db, cursor, TYPE_CLASS(type), qual, TRUE);
-            }
-            break;
-
-        default:
-            CError_FATAL(3097);
-    }
-
-    CInit_CursorUnlock(cursor, &saved);
-}
-
-// a designator in front of the next value; consumes it
-static Boolean CInit_CursorDesignator(CInitCursor* cursor, CInitDesignator* desig) {
-    if (cursor->islist) {
-        if (CURSOR_ITEM(cursor) && CURSOR_ITEM(cursor)->designator) {
-            *desig = *CURSOR_ITEM(cursor)->designator;
-            CInit_CursorNext(cursor);
-            return TRUE;
-        }
-        return FALSE;
-    }
-    if (cursor->cur == NULL) {
-        return CInit_ParseDesignator(desig);
-    }
-    return FALSE;
-}
-
-// b52 0x45FA90: the member a .member designator names; `member` otherwise
-static StructMember* CInit_DesignatedMember(
-    CInitCursor* cursor, TypeStruct* tstruct, StructMember* member
-) {
-    CInitDesignator desig;
-
-    if ((copts.c9x || copts.gcc_extensions) && CInit_CursorDesignator(cursor, &desig)) {
-        if (desig.member) {
-            member = tstruct->members;
-            do {
-                if (member->name == desig.member) {
-                    return member;
-                }
-            } while ((member = member->next));
-            CError_Error(ERR_NOT_STRUCT_UNION_CLASS_MEMBER, desig.member->name);
-        } else {
-            CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        }
-    }
-    return member;
-}
-
-// the data member a .member designator names; `ivar` otherwise
-static ObjMemberVar* CInit_DesignatedIvar(
-    CInitCursor* cursor, TypeClass* tclass, ObjMemberVar* ivar
-) {
-    CInitDesignator desig;
-
-    if ((copts.c9x || copts.gcc_extensions) && CInit_CursorDesignator(cursor, &desig)) {
-        if (desig.member) {
-            ivar = tclass->ivars;
-            do {
-                if (ivar->name == desig.member) {
-                    return ivar;
-                }
-            } while ((ivar = ivar->next));
-            CError_Error(ERR_NOT_STRUCT_UNION_CLASS_MEMBER, desig.member->name);
-        } else {
-            CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        }
-    }
-    return ivar;
-}
-
-// the data members of an aggregate class; `inList` when the values continue
-// the enclosing list
-static void CInit_InitClass(
-    CInit_DataBuffer* db, CInitCursor* cursor, TypeClass* tclass, UInt32 qual, Boolean inList
-) {
-    TStreamElement* saved;
-    CInitCursor sub;
-    ObjMemberVar* ivar;
-    ObjMemberVar* prev;
-    ENode* expr;
-    SInt32 base;
-    UInt32 prevoffset;
-    Boolean ok;
-    TypePointer flex;
-
-    CInit_CursorLock(cursor, &saved);
-
-    if (tclass->bases || tclass->vtable) {
-        CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        CInit_CursorUnlock(cursor, &saved);
-        return;
-    }
-
-    // initialized from a class-valued expression
-    if (!CInit_CursorAtEnd(cursor) && CInit_CursorHasExpr(cursor)) {
-        expr = CInit_GetExpr(cursor);
-        if (expr->rtype == TYPE(tclass) || CExpr_CanImplicitlyConvert(expr, TYPE(tclass), 0)) {
-            expr = CExpr_AssignmentPromotion(expr, TYPE(tclass), qual, TRUE);
-            if (IS_TYPE_CLASS(expr->rtype)) {
-                CInit_InitNonConst(db, TYPE(tclass), expr);
-                ok = TRUE;
-            } else {
-                ok = FALSE;
-            }
-        } else {
-            ok = FALSE;
-        }
-        if (ok) {
-            CInit_CursorNext(cursor);
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-    }
-
-    for (ivar = tclass->ivars; ivar; ivar = ivar->next) {
-        if (ivar->access != ACCESSPUBLIC) {
-            CError_Error(ERR_ILLEGAL_INITIALIZATION);
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-    }
-
-    if (!(ivar = tclass->ivars)) {
-        if (!CInit_CursorAtEnd(cursor)) {
-            CError_Error(ERR_TOO_MANY_INITIALIZERS);
-        }
-        CInit_CursorUnlock(cursor, &saved);
-        return;
-    }
-
-    if (CInit_CursorAtEnd(cursor)) {
-        goto done;
-    }
-
-    base = db->size;
-    for (;;) {
-        ivar = CInit_DesignatedIvar(cursor, tclass, ivar);
-        if (!ivar) {
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-
-        db->size = base + ivar->offset;
-        if (!ivar->type->size) {
-            // a flexible array member takes the rest of the values
-            if (!inList && IS_TYPE_ARRAY(ivar->type)) {
-                flex = *TYPE_POINTER(ivar->type);
-                if (CInit_CursorIsBrace(cursor)) {
-                    CInit_CursorEnter(cursor, &sub);
-                    CInit_InitArray(db, &sub, &flex, ivar->qual, TRUE);
-                    CInit_CursorLeave(&sub);
-                    CInit_CursorNext(cursor);
-                    if (!CInit_CursorAtEnd(cursor)) {
-                        CError_Error(ERR_ILLEGAL_INITIALIZATION);
-                    }
-                } else {
-                    CInit_InitArray(db, cursor, &flex, ivar->qual, TRUE);
-                }
-                db->flexsize = flex.size;
-                goto done;
-            }
-            CError_Error(ERR_TOO_MANY_INITIALIZERS);
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-
-        CInit_InitTypeGeneric(db, cursor, ivar->type, ivar->qual);
-        if (CInit_CursorAtEnd(cursor)) {
-            goto done;
-        }
-
-        // the next member, skipping the other members of an anonymous union
-        prevoffset = ivar->offset;
-        prev = ivar;
-        while ((ivar = ivar->next) &&
-               ivar->anonunion &&
-               ivar->offset <= prev->offset &&
-               !(IS_TYPE_BITFIELD(ivar->type) &&
-                 IS_TYPE_BITFIELD(prev->type) &&
-                 TYPE_BITFIELD(ivar->type)->offset != TYPE_BITFIELD(prev->type)->offset)) {}
-
-        ivar = CInit_DesignatedIvar(cursor, tclass, ivar);
-        if (!ivar || (tclass->mode == CLASS_MODE_UNION && ivar->offset == prevoffset)) {
-            break;
-        }
-    }
-
-    if (!CInit_CursorAtEnd(cursor) && !inList) {
-        CError_Error(ERR_TOO_MANY_INITIALIZERS);
-    }
-done:
-    CInit_CursorUnlock(cursor, &saved);
-}
-
-// b52 0x45FB10: the members of a struct or union; `inList` when the values
-// continue the enclosing list (no braces of their own)
-static void CInit_InitStruct(
-    CInit_DataBuffer* db, CInitCursor* cursor, TypeStruct* tstruct, UInt32 qual, Boolean inList
-) {
-    TStreamElement* saved;
-    StructMember* member;
-    ENode* expr;
-    SInt32 base;
-    Boolean ok;
-    TypePointer flex;
-
-    CInit_CursorLock(cursor, &saved);
-
-    if (!(member = tstruct->members)) {
-        CError_Error(ERR_DATA_TYPE_INCOMPLETE);
-        CInit_CursorUnlock(cursor, &saved);
-        return;
-    }
-
-    if (CInit_CursorAtEnd(cursor)) {
-        if (!copts.gcc_extensions) {
-            CError_Warning(ERR_ILLEGAL_INITIALIZATION);
-        }
-        CInit_CursorUnlock(cursor, &saved);
-        return;
-    }
-
-    // GCC: a struct initialized from a struct-valued expression (b52 0x45E490)
-    if (db->allow_nonconst && copts.gcc_extensions && CInit_CursorHasExpr(cursor)) {
-        expr = CInit_GetExpr(cursor);
-        if (expr->rtype == TYPE(tstruct)) {
-            expr = CExpr_AssignmentPromotion(expr, TYPE(tstruct), qual, TRUE);
-            if (IS_TYPE_STRUCT(expr->rtype)) {
-                CInit_InitNonConst(db, TYPE(tstruct), expr);
-                ok = TRUE;
-            } else {
-                ok = FALSE;
-            }
-        } else {
-            ok = FALSE;
-        }
-        if (ok) {
-            CInit_CursorNext(cursor);
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-    }
-
-    base = db->size;
-    for (;;) {
-        member = CInit_DesignatedMember(cursor, tstruct, member);
-        if (!member) {
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-
-        db->size = base + member->offset;
-        if (!member->type->size) {
-            // a flexible array member takes the rest of the values
-            if (!inList && IS_TYPE_ARRAY(member->type)) {
-                flex = *TYPE_POINTER(member->type);
-                CInit_InitArray(db, cursor, &flex, member->qual, TRUE);
-                db->flexsize = flex.size;
-                goto done;
-            }
-            CError_Error(ERR_TOO_MANY_INITIALIZERS);
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-
-        CInit_InitTypeGeneric(db, cursor, member->type, member->qual);
-        if (CInit_CursorAtEnd(cursor)) {
-            goto done;
-        }
-
-        do {
-            member = member->next;
-        } while (member && (member->qual & Q_WEAK));
-        if (!member) {
-            member = CInit_DesignatedMember(cursor, tstruct, member);
-        }
-        if (!member || tstruct->stype == STRUCT_TYPE_UNION) {
-            break;
-        }
-    }
-
-    if (!CInit_CursorAtEnd(cursor) && !inList) {
-        CError_Error(ERR_TOO_MANY_INITIALIZERS);
-    }
-done:
-    CInit_CursorUnlock(cursor, &saved);
-}
-
-// an [index] or [first ... last] designator; consumes it
-static Boolean CInit_DesignatedIndex(CInitCursor* cursor, SInt32* first, SInt32* last) {
-    CInitDesignator desig;
-
-    if ((copts.c9x || copts.gcc_extensions) && CInit_CursorDesignator(cursor, &desig)) {
-        if (!desig.first) {
-            CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        } else if (ENODE_IS(desig.first, EINTCONST) &&
-                   (*first = *last = desig.first->data.intval.lo, *first >= 0) &&
-                   (!desig.last ||
-                    (ENODE_IS(desig.last, EINTCONST) &&
-                     (*last = desig.last->data.intval.lo, *last > *first)))) {
-            return TRUE;
-        } else {
-            CError_Error(ERR_ILLEGAL_CONSTANT_EXPRESSION);
-        }
-    }
-    return FALSE;
-}
-
-// b52 0x45F5B0: the elements of an array; `inList` when the values continue
-// the enclosing list
-static void CInit_InitArray(
-    CInit_DataBuffer* db, CInitCursor* cursor, TypePointer* tarray, UInt32 qual, Boolean inList
-) {
-    TStreamElement* saved;
-    ENode* expr;
-    Type* target;
-    SInt32 elemsize;
-    SInt32 base;
-    SInt32 index;
-    SInt32 growsize;
-    SInt32 first;
-    SInt32 last;
-    SInt32 end;
-    SInt32 pos;
-    Boolean unsized;
-
-    CInit_CursorLock(cursor, &saved);
-    unsized = tarray->size == 0;
-
-    // char/wchar_t arrays from a string literal
-    if (CInit_CursorHasExpr(cursor)) {
-        expr = CInit_GetExpr(cursor);
-        if (ENODE_IS(expr, ESTRINGCONST) &&
-            IS_TYPE_INT(target = tarray->target) &&
-            (target->size == 1 || target->size == stwchar.size)) {
-            CInit_InitString(db, expr, tarray, qual);
-            CInit_CursorNext(cursor);
-            if (!CInit_CursorAtEnd(cursor) && !inList) {
-                CError_Error(ERR_ILLEGAL_INITIALIZATION);
-            }
-            CInit_CursorUnlock(cursor, &saved);
-            return;
-        }
-    }
-
-    if (!(elemsize = tarray->target->size)) {
-        CError_Error(ERR_DATA_TYPE_INCOMPLETE);
-        CInit_CursorUnlock(cursor, &saved);
-        return;
-    }
-
-    base = db->size;
-    growsize = elemsize << 4;
-    for (index = 0; !CInit_CursorAtEnd(cursor); index++) {
-        if (CInit_DesignatedIndex(cursor, &first, &last)) {
-            index = last;
-            if (last > first) {
-                index = CInit_InitRange(
-                            db, cursor, tarray, qual, elemsize, base, first, last, unsized
-                        ) -
-                    1;
-                continue;
-            }
-        }
-
-        if (unsized) {
-            end = (index + 1) * elemsize;
-            pos = base + end;
-            db->size = pos - elemsize - db->offset;
-            if (db->size + elemsize > db->bufferSize) {
-                db = CInit_GrowBuffer(db, growsize);
-            }
-            CInit_InitTypeGeneric(db, cursor, tarray->target, qual);
-            tarray->size = end;
-            db->size = pos - db->offset;
-            continue;
-        }
-
-        if (tarray->size <= index * elemsize) {
-            index--;
-            CError_Error(ERR_TOO_MANY_INITIALIZERS);
-        }
-        db->size = base + index * elemsize;
-        CInit_InitTypeGeneric(db, cursor, tarray->target, qual);
-        if (tarray->size > (index + 1) * elemsize) {
-            continue;
-        }
-
-        if (!CInit_DesignatedIndex(cursor, &first, &last)) {
-            break;
-        }
-        index = last;
-        if (last > first) {
-            index = CInit_InitRange(db, cursor, tarray, qual, elemsize, base, first, last, unsized);
-        }
-        index--;
-    }
-
-    if (!CInit_CursorAtEnd(cursor) && !inList) {
-        CError_Error(ERR_TOO_MANY_INITIALIZERS);
-    }
-    CInit_CursorUnlock(cursor, &saved);
-}
-
-// GCC's [first ... last] = value, for scalar elements; returns the index
-// after the range
-static SInt32 CInit_InitRange(
-    CInit_DataBuffer* db,
-    CInitCursor* cursor,
-    TypePointer* tarray,
-    UInt32 qual,
-    SInt32 elemsize,
-    SInt32 base,
-    SInt32 first,
-    SInt32 last,
-    Boolean unsized
-) {
-    ENode* expr;
-    Type* target;
-    SInt32 end;
-
-    if (!CInit_CursorHasExpr(cursor)) {
-        CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        return last;
-    }
-
-    expr = CInit_GetExpr(cursor);
-    CInit_CursorNext(cursor);
-
-    for (; first <= last; first++) {
-        if (unsized) {
-            end = (first + 1) * elemsize;
-            db->size = base + end - elemsize - db->offset;
-            if (db->size + elemsize > db->bufferSize) {
-                db = CInit_GrowBuffer(db, elemsize << 4);
-            }
-        } else {
-            if (tarray->size <= first * elemsize) {
-                first--;
-                CError_Error(ERR_TOO_MANY_INITIALIZERS);
-            }
-            db->size = base + first * elemsize;
-        }
-
-        target = tarray->target;
-        switch (target->type) {
-            case TYPEINT:
-                CInit_InitTypeInt(db, expr, TYPE_INTEGRAL(target), qual);
-                break;
-            case TYPEFLOAT:
-                CInit_InitTypeFloat(db, expr, TYPE_INTEGRAL(target), qual);
-                break;
-            case TYPEENUM:
-                CInit_InitTypeEnum(db, expr, TYPE_ENUM(target), qual);
-                break;
-            case TYPEPOINTER:
-                CInit_InitTypePointer(db, expr, TYPE_POINTER(target), qual);
-                break;
-            case TYPEMEMBERPOINTER:
-                CInit_InitTypeMemberPointer(db, expr, TYPE_MEMBER_POINTER(target), qual);
-                break;
-            default:
-                CError_Error(ERR_ILLEGAL_INITIALIZATION);
-                return last;
-        }
-
-        if (unsized) {
-            tarray->size = end;
-            db->size = base + end - db->offset;
-        }
-    }
-
-    return first;
-}
-
-// a char or wchar_t array from a string literal
-static void CInit_InitString(CInit_DataBuffer* db, ENode* expr, TypePointer* tarray, UInt32 qual) {
-    SInt32 size;
-
-    expr = pointer_generation(expr);
-    if (!ENODE_IS(expr, ESTRINGCONST) ||
-        !IS_TYPE_INT(tarray->target) ||
-        (tarray->target->size != 1 && tarray->target->size != stwchar.size)) {
-        CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        return;
-    }
-
-    if (IS_TYPE_POINTER_ONLY(expr->rtype) &&
-        tarray->target->size != TPTR_TARGET(expr->rtype)->size) {
-        CError_Warning(ERR_ILLEGAL_INITIALIZATION);
-    }
-
-    size = expr->data.string.size;
-    if (tarray->size) {
-        if (size > tarray->size) {
-            if (copts.cplusplus || (size - 1) > tarray->size) {
-                CError_Error(ERR_TOO_MANY_INITIALIZERS);
-            }
-            expr->data.string.size = tarray->size;
-            size = tarray->size;
-        }
-        memcpy(db->buffer + db->size, expr->data.string.data, size);
-    } else {
-        tarray->size = size;
-        if (db->bufferSize < size) {
-            db = CInit_GrowBuffer(db, size);
-        }
-        memcpy(db->buffer, expr->data.string.data, size);
-        db->size = size;
-    }
-}
-
-enum {
-    CIB_STREAM, // globals: the values come from the token stream
-    CIB_LIST, // locals: the list is parsed first, then its '}' read
-    CIB_LIST_AFTER // compound literals: the '}' is read after the list is used
-};
-
-// b52: a braced initializer (tk at '{') for an object of type `type`, into
-// db (the buffer set-up of CInit_InitData, then the cursor walk)
-static void CInit_InitBraced(
-    CInit_DataBuffer* db, Type* type, UInt32 qual, Boolean allowNonConst, int mode
-) {
-    TStreamElement* saved;
-    CInitCursor cursor;
-    SInt32 size;
-    CInit_DataBuffer* chunk;
-    char* joined;
-
-    if (mode == CIB_STREAM) {
-        tk = lex();
-        cursor.cur = NULL;
-        cursor.islist = FALSE;
-    } else {
-        cursor.cur = CInit_ParseInitList();
-        cursor.islist = TRUE;
-        if (mode == CIB_LIST) {
-            tk = lex();
-        }
-    }
-
-    locklheap();
-    memclrw(db, sizeof(CInit_DataBuffer));
-    db->root = db;
-    if (type->size) {
-        db->bufferSize = type->size;
-    } else if (IS_TYPE_ARRAY(type)) {
-        db->bufferSize = TPTR_TARGET(type)->size << 4;
-    } else {
-        CError_Error(ERR_DATA_TYPE_INCOMPLETE);
-    }
-
-    if ((UInt32)db->bufferSize >= 0x40000000) {
-        CError_Error(ERR_ILLEGAL_INITIALIZATION);
-        db->bufferSize = 100;
-    }
-
-    db->buffer = lalloc(db->bufferSize);
-    memset(db->buffer, 0, db->bufferSize);
-    db->allow_nonconst = allowNonConst;
-
-    switch (type->type) {
-        case TYPEARRAY:
-            CInit_InitArray(db, &cursor, TYPE_POINTER(type), qual, FALSE);
-            break;
-        case TYPESTRUCT:
-            CInit_InitStruct(db, &cursor, TYPE_STRUCT(type), qual, FALSE);
-            break;
-        case TYPECLASS:
-            CInit_InitClass(db, &cursor, TYPE_CLASS(type), qual, FALSE);
-            break;
-        default:
-            CInit_InitTypeGeneric(db, &cursor, type, qual);
-            if (!(cursor.islist ? cursor.cur == NULL : (cursor.cur == NULL && tk == '}'))) {
-                if (cursor.islist) {
-                    if (CURSOR_ITEM(&cursor)) {
-                        CError_LockErrorPos(&CURSOR_ITEM(&cursor)->element, &saved);
-                    } else {
-                        saved = cerror_locktoken;
-                    }
-                }
-                CError_Error(ERR_TOO_MANY_INITIALIZERS);
-                if (cursor.islist) {
-                    CError_UnlockErrorPos(&saved);
-                }
-            }
-    }
-
-    // CInit_FinishBuffer
-    if ((size = type->size + db->flexsize)) {
-        if (db->next) {
-            joined = lalloc(size);
-            for (chunk = db; chunk; chunk = chunk->next) {
-                CError_ASSERT(331, (chunk->offset + chunk->size) <= size);
-                memcpy(joined + chunk->offset, chunk->buffer, chunk->size);
-            }
-            db->buffer = joined;
-        }
-    } else {
-        CError_Error(ERR_ILLEGAL_INITIALIZATION);
-    }
-    db->size = size;
-    db->next = NULL;
-    unlocklheap();
-
-    if (mode == CIB_STREAM) {
-        CInit_CursorLeave(&cursor);
-    } else if (mode == CIB_LIST_AFTER) {
-        tk = lex();
-    }
-}
-
-#endif
 static void CInit_InitData(CInit_DataBuffer* db, Type* type, UInt32 qual, Boolean allowNonConst) {
     CInit_ParseState ps;
     SInt32 size;
@@ -2437,21 +1472,21 @@ static ENode* CInit_InitConcat(ENode* prev, ENode* base, SInt32 offset, Type* ty
     ENode* addr;
     ENode* lvalue;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     addr = CEXPR_COPYENODE(base);
-#else
-#if MWCC_CORE == MWCC_CORE_B52
-    addr = CExpr_CopyENode(base);
 #else
     addr = lalloc(sizeof(ENode));
     *addr = *base;
 #endif
-#endif
     if (offset) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         addr = makediadicnode(addr, intconstnode(TYPE_UNSIGNED_OFFSET, offset), EADD);
 #else
+#if MWCC_OLD // unsigned int (b69 0x45ADA0, b52 0x45D544)
+        addr = makediadicnode(addr, intconstnode(TYPE(&stunsignedint), offset), EADD);
+#else
         addr = makediadicnode(addr, intconstnode(TYPE(&stunsignedlong), offset), EADD);
+#endif
 #endif
     }
 
@@ -2482,14 +1517,14 @@ static ENode* CInit_RegisterDtorObject(Type* type, Object* dtor, ENode* objexpr)
         return objexpr;
     }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCCPSP || MWCC_OLD_LATE
     expr = CExpr_NewENode(EFUNCCALL);
 #else
     expr = lalloc(sizeof(ENode));
     expr->type = EFUNCCALL;
 #endif
     expr->cost = 4;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     expr->flags = 0;
 #endif
     expr->rtype = CDecl_NewPointerType(type);
@@ -2545,10 +1580,10 @@ static Boolean CInit_ConstructGlobalObject(
 
     expr = create_objectrefnode(obj);
     if (offset) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         expr = makediadicnode(expr, intconstnode(TYPE_UNSIGNED_OFFSET, offset), EADD);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedint), offset), EADD);
 #else
         expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedlong), offset), EADD);
@@ -2650,10 +1685,10 @@ static Boolean CInit_ConstructAutoObject(
             objexpr = create_objectrefnode(cinit_initinfo->auto_obj);
             if (offset) {
                 objexpr =
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                     makediadicnode(objexpr, intconstnode(TYPE_UNSIGNED_OFFSET, offset), EADD);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     makediadicnode(objexpr, intconstnode(TYPE(&stofsulong), offset), EADD);
 #else
                     makediadicnode(objexpr, intconstnode(TYPE(&stunsignedlong), offset), EADD);
@@ -2704,10 +1739,10 @@ static void CInit_ExprPointer(TypePointer* tptr, ENode* expr) {
             cinit_initinfo->list = list;
         } else {
             CMach_InitIntMem(
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                 TYPE_UNSIGNED_OFFSET, val, cinit_initinfo->buffer + cinit_initinfo->expr_offset
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 TYPE(&stofsulong), val, cinit_initinfo->buffer + cinit_initinfo->expr_offset
 #else
                 TYPE(&stunsignedlong), val, cinit_initinfo->buffer + cinit_initinfo->expr_offset
@@ -2778,7 +1813,7 @@ static void CInit_ExprEnum(TypeEnum* tenum, ENode* expr) {
 static void CInit_ExprMemberPointer(TypeMemberPointer* tmptr, ENode* expr) {
     if (ENODE_IS(expr, EINTCONST)) {
         CMach_InitIntMem(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             TYPE(&stofslong),
 #else
             TYPE(&stsignedlong),
@@ -2826,7 +1861,7 @@ static void CInit_TypeExpr(Type* type, ENode* expr) {
             CError_Error(ERR_ILLEGAL_INITIALIZATION);
             return;
         default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(2007);
 #else
             CError_FATAL(2082);
@@ -3248,10 +2283,14 @@ static void CInit_GlobalStaticInit(Type* type, ENode* valueexpr, Boolean isClass
 
         if (cinit_initinfo->expr_offset) {
             expr = makediadicnode(
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                 expr, intconstnode(TYPE_UNSIGNED_OFFSET, cinit_initinfo->expr_offset), EADD
 #else
+#if MWCC_OLD // unsigned int (b69 0x45ADA0, b52 0x45D544)
+                expr, intconstnode(TYPE(&stunsignedint), cinit_initinfo->expr_offset), EADD
+#else
                 expr, intconstnode(TYPE(&stunsignedlong), cinit_initinfo->expr_offset), EADD
+#endif
 #endif
             );
         }
@@ -3290,10 +2329,14 @@ static void CInit_AutoInit(Type* type, ENode* valueexpr, Boolean isClass) {
 
         if (cinit_initinfo->expr_offset) {
             expr = makediadicnode(
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                 expr, intconstnode(TYPE_UNSIGNED_OFFSET, cinit_initinfo->expr_offset), EADD
 #else
+#if MWCC_OLD // unsigned int (b69 0x45ADA0, b52 0x45D544)
+                expr, intconstnode(TYPE(&stunsignedint), cinit_initinfo->expr_offset), EADD
+#else
                 expr, intconstnode(TYPE(&stunsignedlong), cinit_initinfo->expr_offset), EADD
+#endif
 #endif
             );
         }
@@ -3508,10 +2551,10 @@ inline_data:
     return NULL;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-3)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (4386)
 #endif
@@ -3531,10 +2574,10 @@ void CInit_ExportConst(Object* obj) {
             CMach_InitIntMem(TYPE_ENUM(obj->type)->enumtype, obj->u.data.u.intconst, buffer);
             break;
         case TYPEPOINTER:
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             CMach_InitIntMem(TYPE_UNSIGNED_OFFSET, obj->u.data.u.intconst, buffer);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             CMach_InitIntMem(TYPE(&stofsulong), obj->u.data.u.intconst, buffer);
 #else
             CMach_InitIntMem(TYPE(&stunsignedlong), obj->u.data.u.intconst, buffer);
@@ -3548,17 +2591,22 @@ void CInit_ExportConst(Object* obj) {
             CError_FATAL(2810);
     }
 
+#if MWCC_ARM
+    // b137 (0x497291): a static one waits for the end of the file
+    declaredata(obj, buffer, NULL, obj->type->size, is_const_object(obj), obj->sclass == TK_STATIC);
+#else
     if (is_const_object(obj)) {
         CInit_DeclareReadOnlyData(obj, buffer, NULL, obj->type->size);
     } else {
         CInit_DeclareData(obj, buffer, NULL, obj->type->size);
     }
+#endif
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3572,8 +2620,9 @@ Statement* CInit_ConstructClassArray(
 ) {
     ENode* dtor_expr;
 
-#if MWCCPSP
+#if !OLD_IS(OLD_233)
     // 0x5098C0: without a destructor, 3.0.1 constructs the elements in a loop
+    // (b69 0x45C7C0, 011126 and b52 too)
     if (!dtor) {
         cinit_loop_class = tclass;
         stmt = CFunc_GenerateLoop(
@@ -3589,38 +2638,31 @@ Statement* CInit_ConstructClassArray(
             NULL,
             (ENode * (*)(ENode*, ENode*)) CInit_ClassInitLoopCallBack
         );
-        return stmt;
-    }
+    } else
 #endif
-#if MWCCPSP
+    {
+        if (stmt) {
+            stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt);
+        } else {
+            stmt = CFunc_AppendStatement(ST_EXPRESSION);
+        }
 
-#endif
-    if (stmt) {
-        stmt = CFunc_InsertStatement(ST_EXPRESSION, stmt);
-    } else {
-        stmt = CFunc_AppendStatement(ST_EXPRESSION);
+        if (dtor) {
+            dtor_expr = create_objectrefnode(CABI_GetDestructorObject(dtor, CABIDestroyComplete));
+        } else {
+            dtor_expr = nullnode();
+        }
+
+        stmt->expr = CExpr_FuncCallSix(
+            carr_func,
+            firstarg,
+            create_objectrefnode(ctor),
+            dtor_expr,
+            intconstnode(TYPE(&stunsignedlong), tclass->size),
+            intconstnode(TYPE(&stunsignedlong), count),
+            NULL
+        );
     }
-
-    if (dtor) {
-        dtor_expr = create_objectrefnode(CABI_GetDestructorObject(dtor, CABIDestroyComplete));
-    } else {
-        dtor_expr = nullnode();
-    }
-
-    stmt->expr = CExpr_FuncCallSix(
-        carr_func,
-        firstarg,
-        create_objectrefnode(ctor),
-        dtor_expr,
-#if MWCCPSP
-        intconstnode(TYPE(&stunsignedlong), tclass->size),
-        intconstnode(TYPE(&stunsignedlong), count),
-#else
-        intconstnode(TYPE(&stunsignedlong), tclass->size),
-        intconstnode(TYPE(&stunsignedlong), count),
-#endif
-        NULL
-    );
 
     return stmt;
 }
@@ -3628,12 +2670,12 @@ Statement* CInit_ConstructClassArray(
 static void CInit_InitializeClassArray(Object* obj, TypeClass* tclass, Boolean isGlobal) {
     Object* ctor;
     Object* dtor;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     SInt32 count;
     SInt32 i;
 #endif
     ENode* expr;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     SInt32 i;
     SInt32 count;
 #endif
@@ -3668,10 +2710,10 @@ static void CInit_InitializeClassArray(Object* obj, TypeClass* tclass, Boolean i
                 offset = i * tclass->size;
                 expr = create_objectrefnode(obj);
                 if (offset) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                     expr = makediadicnode(expr, intconstnode(TYPE_UNSIGNED_OFFSET, offset), EADD);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedint), offset), EADD);
 #else
                     expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedlong), offset), EADD);
@@ -3711,7 +2753,7 @@ static void CInit_InitializeClassArray(Object* obj, TypeClass* tclass, Boolean i
                     create_objectrefnode(obj),
                     create_objectrefnode(ctor),
                     dtor_expr,
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                     intconstnode(TYPE_UNSIGNED_OFFSET, tclass->size),
                     intconstnode(TYPE_UNSIGNED_OFFSET, count),
 #else
@@ -3833,7 +2875,7 @@ static void CInit_RefInit(Type* type, ENode* expr, Boolean unused) {
 
     if (cinit_initinfo->expr_offset) {
         objexpr = makediadicnode(
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             objexpr, intconstnode(TYPE_UNSIGNED_OFFSET, cinit_initinfo->expr_offset), EADD
 #else
             objexpr, intconstnode(TYPE(&stunsignedlong), cinit_initinfo->expr_offset), EADD
@@ -3962,22 +3004,9 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
     Type* newtype;
     Object* newobj;
 
-#if MWCC_CORE == MWCC_CORE_B52
-    // b52: a local's list is parsed first (CInit_ParseInitRecord(type, TRUE)
-    // from 0x4783D6); a compound literal's '}' is read after the list is used
-    if (tk == '{') {
-        CInit_InitBraced(
-            &db,
-            type,
-            qual,
-            copts.cplusplus || copts.gcc_extensions || copts.c9x || obj == NULL,
-            obj ? CIB_LIST : CIB_LIST_AFTER
-        );
-    } else
-#endif
-        CInit_InitData(
-            &db, type, qual, copts.cplusplus || copts.gcc_extensions || copts.c9x || obj == NULL
-        );
+    CInit_InitData(
+        &db, type, qual, copts.cplusplus || copts.gcc_extensions || copts.c9x || obj == NULL
+    );
     if (!obj && !cscope_currentfunc) {
         obj = CParser_NewCompilerDefDataObject();
         obj->name = CParser_GetUniqueName();
@@ -3987,7 +3016,7 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
         CScope_AddGlobalObject(obj);
     }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     if (IS_TYPE_VECTOR(type) && !db.nonconst) {
         if (obj) {
             obj_expr = create_objectrefnode(obj);
@@ -3996,7 +3025,7 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
         }
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         const_expr = CExpr_NewENode(EVECTOR128CONST);
         const_expr->rtype = type;
         const_expr->data.vector128val = *((MWVector128*)db.buffer);
@@ -4010,7 +3039,11 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
             *objval = *obj_expr;
             objval = makemonadicnode(objval, EINDIRECT);
             objval->rtype = type;
+#if MWCC_ARM
+            ENode_SetQuals(objval, qual);
+#else
             objval->flags = qual & ENODE_FLAG_QUALS;
+#endif
             expr = makecommaexpression(expr, objval);
         }
         return expr;
@@ -4018,7 +3051,7 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
 
 #endif
     if (db.flexsize) {
-        type = CDecl_NewStructType(type->size + db.flexsize, CMach_GetTypeAlign(type));
+        type = CDecl_NewStructType(type->size + db.flexsize, CMACH_TYPE_ALIGN(type));
         if (obj) {
             obj->type = type;
         }
@@ -4031,21 +3064,21 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
     }
 
     if (IS_TYPE_ARRAY((newtype = type))) {
-        newtype = CDecl_NewStructType(type->size, CMach_GetTypeAlign(type));
+        newtype = CDecl_NewStructType(type->size, CMACH_TYPE_ALIGN(type));
     }
     newobj = CInit_CreateStaticDataObject(newtype, 0, NULL);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x461642): the initialiser image is always declared with its
     // bytes, all zero or not (so it is .data, never .bss)
     CInit_DeclareData(newobj, db.buffer, db.list, db.size);
 #else
     if (db.list || !CInit_IsAllZero(db.buffer, db.size)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         extern Object* clear_func;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         CInit_DeclareData(newobj, db.buffer, db.list, db.size);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         indirect_expr = makemonadicnode(obj_expr, EINDIRECT);
         indirect_expr->rtype = newtype;
         expr = makediadicnode(indirect_expr, create_objectnode(newobj), EASS);
@@ -4055,12 +3088,12 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
         CInit_DeclareReadOnlyData(newobj, db.buffer, db.list, db.size);
 #endif
     } else {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         extern Object* clear_func;
         expr = funccallexpr(
             clear_func, obj_expr, intconstnode(CABI_GetSizeTType(), newtype->size), NULL, NULL
         );
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
         // b69 (0x45D2A4): the initialiser image is ordinary data (.data), not read-only
         CInit_DeclareData(newobj, NULL, NULL, db.size);
 #else
@@ -4069,7 +3102,7 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
     }
 #endif
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     indirect_expr = makemonadicnode(obj_expr, EINDIRECT);
     indirect_expr->rtype = newtype;
     expr = makediadicnode(indirect_expr, create_objectnode(newobj), EASS);
@@ -4080,7 +3113,7 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
     }
 
     if (!obj) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         ENode* objval = CExpr_CopyENode(obj_expr);
 #else
         ENode* objval = lalloc(sizeof(ENode));
@@ -4088,7 +3121,11 @@ ENode* CInit_AutoObject(Object* obj, Type* type, UInt32 qual) {
 #endif
         objval = makemonadicnode(objval, EINDIRECT);
         objval->rtype = type;
+#if MWCC_ARM
+        ENode_SetQuals(objval, qual);
+#else
         objval->flags = qual & ENODE_FLAG_QUALS;
+#endif
         expr = makecommaexpression(expr, objval);
     } else if (IS_TYPE_ARRAY(type)) {
         expr = makecommaexpression(expr, create_objectnode(obj));
@@ -4103,33 +3140,16 @@ static void CInit_GlobalObject(Object* obj) {
     ENode* obj_expr;
     ENode* expr;
 
-#if MWCC_CORE == MWCC_CORE_B52
-    // b52: a global's braced initializer is read from the token stream
-    // (CInit_ParseInitRecord(type, FALSE) from 0x461214)
-    if (tk == '{') {
-        CInit_InitBraced(&db, obj->type, obj->qual, copts.cplusplus, CIB_STREAM);
-    } else
-#endif
-        CInit_InitData(&db, obj->type, obj->qual, copts.cplusplus);
+    CInit_InitData(&db, obj->type, obj->qual, copts.cplusplus);
     obj_expr = create_objectrefnode(obj);
 
     IsCompleteType(obj->type);
 
-#if MWCC_CORE == MWCC_CORE_B52
-    // b52 (0x45D5D0): an all-zero image becomes uninitialised data; no
-    // read-only case
-    if (db.buffer && !db.list && CInit_IsAllZero(db.buffer, db.size)) {
-        db.buffer = NULL;
-#else
     if (!db.nonconst && is_const_object(obj)) {
         CInit_DeclareReadOnlyData(obj, db.buffer, db.list, db.size);
     } else {
         CInit_DeclareData(obj, db.buffer, db.list, db.size);
-#endif
     }
-#if MWCC_CORE == MWCC_CORE_B52
-    CInit_DeclareData(obj, db.buffer, db.list, db.size);
-#endif
 
     if (db.nonconst) {
         entry = db.nonconst;
@@ -4269,13 +3289,7 @@ void CInit_InitializeStaticData(Object* obj, InitExprRegisterCB cb) {
             if (tk == '=') {
                 tk = lex();
             }
-#if MWCC_CORE == MWCC_CORE_B52
-            // b52: a static local's list is parsed first (0x478440)
-            if (tk == '{') {
-                CInit_InitBraced(&db, obj->type, obj->qual, copts.cplusplus, CIB_LIST);
-            } else
-#endif
-                CInit_InitData(&db, obj->type, obj->qual, copts.cplusplus);
+            CInit_InitData(&db, obj->type, obj->qual, copts.cplusplus);
 
             IsCompleteType(obj->type);
 
@@ -4368,7 +3382,7 @@ void CInit_InitializeStaticData(Object* obj, InitExprRegisterCB cb) {
     CInit_CleanupInitInfo(&initinfo);
 }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 extern void func_00449980(Object* obj); // __attribute__((...)) after a declarator
 struct CInitRecord;
 extern struct CInitRecord* CInit_ParseInitRecord(Type* type, Boolean parseList);
@@ -4399,6 +3413,9 @@ void CInit_InitializeData(Object* obj) {
         }
         if (!copts.cplusplus) {
             if (IsCompleteType(obj->type)) {
+#if MWCC_ARM
+                CInit_AddTentative(obj); // b137: CMiddleLayer.c
+#else
                 ObjectList* list;
                 for (list = cinit_tentative; list; list = list->next) {
                     if (list->object == obj) {
@@ -4412,6 +3429,7 @@ void CInit_InitializeData(Object* obj) {
                     cinit_tentative = list;
                     obj->qual |= Q_TENTATIVE;
                 }
+#endif
             }
             return;
         }
@@ -4422,7 +3440,7 @@ void CInit_InitializeData(Object* obj) {
         obj->datatype == DABSOLUTE) {
         CError_Error(ERR_DATA_OBJECT_REDEFINED, obj);
     }
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145: no __attribute__ after an initializer
+#if PS2_BEFORE(151) // b145: no __attribute__ after an initializer
     CInit_StaticObject(obj, CInit_ParseInitRecord(obj->type, FALSE), NULL, FALSE);
 #else
     rec = CInit_ParseInitRecord(obj->type, FALSE);
@@ -4456,7 +3474,7 @@ void CInit_InitializeData(Object* obj) {
         if (obj->sclass == TK_EXTERN) {
             return;
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x461D70): a static is defined at once; any other C object is
         // tentative, complete or not
         if (!copts.cplusplus && obj->sclass != TK_STATIC) {
@@ -4577,11 +3595,11 @@ void CInit_InitializeData(Object* obj) {
 #endif
 
 Object* CInit_DeclareString(char* data, SInt32 size, Boolean ispascal, Boolean iswide) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     PooledString* str;
 #endif
     Object* obj;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     PooledString* str;
 #endif
     PooledString* scan;
@@ -4627,6 +3645,114 @@ Object* CInit_DeclareString(char* data, SInt32 size, Boolean ispascal, Boolean i
     return obj;
 }
 
+#if MWCC_ARM
+// b137: each kind's pooled strings are found through a hash table (257 chains), and their bytes are
+// counted as they are declared
+#define CINIT_POOLED_HASH 257
+
+static SInt32 cinit_pooledwstringsize; // 0x6087A0
+static Object* cinit_pooledwstringobj; // 0x6087A4
+static PooledString* cinit_pooledwstrings[CINIT_POOLED_HASH]; // 0x60839C
+static SInt32 cinit_pooledstringsize; // 0x608BAC
+static Object* cinit_pooledstringobj; // 0x608BB0
+static PooledString* cinit_pooledstrings[CINIT_POOLED_HASH]; // 0x6087A8
+
+// 0x4969E0
+static UInt32 CInit_HashPooledString(char* data, UInt32 size) {
+    UInt32 hash;
+    UInt32 i;
+
+    hash = size;
+    for (i = 0; i < size; i++) {
+        hash = ((hash >> 27) ^ (hash << 5)) ^ data[i];
+    }
+    return (hash ^ (hash >> 10) ^ (hash >> 20)) % CINIT_POOLED_HASH;
+}
+
+// 0x496C50
+PooledString* CInit_DeclarePooledString(char* data, SInt32 size, Boolean ispascal) {
+    PooledString* str;
+    Object* obj;
+    SInt32 offset;
+    UInt32 hash;
+
+    hash = CInit_HashPooledString(data, size);
+    if (!copts.dont_reuse_strings) {
+        for (str = cinit_pooledstrings[hash]; str; str = str->next) {
+            if (str->size == size && str->ispascal == ispascal && !memcmp(str->data, data, size)) {
+                return str;
+            }
+        }
+    }
+
+    if (cinit_pooledstringobj) {
+        offset = cinit_pooledstringsize;
+        obj = cinit_pooledstringobj;
+    } else {
+        obj = CInit_CreateStaticDataObject(
+            CDecl_NewArrayType(ispascal ? TYPE(&stunsignedchar) : TYPE(&stchar), size),
+            0,
+            GetHashNameNodeExport("@stringBase0")
+        );
+        cinit_pooledstringobj = obj;
+        offset = 0;
+    }
+
+    str = galloc(sizeof(PooledString));
+    str->next = cinit_pooledstrings[hash];
+    cinit_pooledstrings[hash] = str;
+    str->obj = obj;
+    str->data = galloc(size);
+    memcpy(str->data, data, size);
+    str->size = size;
+    str->offset = offset;
+    str->ispascal = ispascal;
+    cinit_pooledstringsize += size;
+    return str;
+}
+
+// 0x496D70
+PooledString* CInit_DeclarePooledWString(char* data, SInt32 size) {
+    PooledString* str;
+    Object* obj;
+    SInt32 offset;
+    UInt32 hash;
+
+    hash = CInit_HashPooledString(data, size);
+    if (!copts.dont_reuse_strings) {
+        for (str = cinit_pooledwstrings[hash]; str; str = str->next) {
+            if (str->size == size && !memcmp(str->data, data, size)) {
+                return str;
+            }
+        }
+    }
+
+    if (cinit_pooledwstringobj) {
+        offset = cinit_pooledwstringsize;
+        obj = cinit_pooledwstringobj;
+    } else {
+        obj = CInit_CreateStaticDataObject(
+            CDecl_NewArrayType(CParser_GetWCharType(), size),
+            0,
+            GetHashNameNodeExport("@wstringBase0")
+        );
+        cinit_pooledwstringobj = obj;
+        offset = 0;
+    }
+
+    str = galloc(sizeof(PooledString));
+    str->next = cinit_pooledwstrings[hash];
+    cinit_pooledwstrings[hash] = str;
+    str->obj = obj;
+    str->data = galloc(size);
+    memcpy(str->data, data, size);
+    str->size = size;
+    str->offset = offset;
+    str->ispascal = FALSE;
+    cinit_pooledwstringsize += size;
+    return str;
+}
+#else
 PooledString* CInit_DeclarePooledString(char* data, SInt32 size, Boolean ispascal) {
     PooledString* str;
     Object* obj;
@@ -4649,7 +3775,7 @@ PooledString* CInit_DeclarePooledString(char* data, SInt32 size, Boolean ispasca
             0,
             GetHashNameNodeExport("@stringBase0")
         );
-#if !MWCCPSP
+#if MWCC_OLD_EARLY
         PPC_EABI_SetSection(obj, 0, copts.readonly_strings, TRUE);
 #endif
         offset = 0;
@@ -4703,24 +3829,27 @@ PooledString* CInit_DeclarePooledWString(char* data, SInt32 size) {
     memcpy(str->data, data, size);
     return str;
 }
+#endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-9)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (2711)
 #endif
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -6 // b145 asserts
 #endif
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 6 // b151 asserts
 void CInit_RewriteString(ENode* expr, Boolean unused) {
     PooledString* str;
     Boolean is_wide;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     // 0x504D90: the copts byte at 0x069 allows strings in a precompiled
     // header; nothing is pooled while precompiling
     if (cparamblkptr->precompile == 1 && !copts.cpp_extensions) {
@@ -4736,7 +3865,7 @@ void CInit_RewriteString(ENode* expr, Boolean unused) {
         CError_Error(ERR_ILLEGAL_USE_PRECOMPILED_HEADER);
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(4020, expr->rtype->type == TYPEPOINTER);
 #else
     CError_ASSERT(4229, expr->rtype->type == TYPEPOINTER);
@@ -4755,10 +3884,10 @@ void CInit_RewriteString(ENode* expr, Boolean unused) {
 
         if (str->offset) {
             expr->type = EADD;
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             expr->data.diadic.right = intconstnode(TYPE_UNSIGNED_OFFSET, str->offset);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             expr->data.diadic.right = intconstnode(TYPE(&stofsulong), str->offset);
 #else
             expr->data.diadic.right = intconstnode(TYPE(&stunsignedlong), str->offset);
@@ -4777,19 +3906,62 @@ void CInit_RewriteString(ENode* expr, Boolean unused) {
         );
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 #endif
 
+#if MWCC_ARM
+// 0x497070
+void CInit_DeclarePooledStrings(void) {
+    SInt32 size;
+    char* buffer;
+    PooledString* str;
+    int i;
+
+    size = cinit_pooledstringsize;
+    if (size) {
+        cinit_pooledstringobj->type = CDecl_NewArrayType(TYPE(&stchar), size);
+        buffer = galloc(size);
+        for (i = 0; i < CINIT_POOLED_HASH; i++) {
+            for (str = cinit_pooledstrings[i]; str; str = str->next) {
+                memcpy(buffer + str->offset, str->data, str->size);
+            }
+        }
+        if (copts.readonly_strings) {
+            CInit_DeclareReadOnlyData(cinit_pooledstringobj, buffer, NULL, size);
+        } else {
+            CInit_DeclareData(cinit_pooledstringobj, buffer, NULL, size);
+        }
+    }
+
+    size = cinit_pooledwstringsize;
+    if (size) {
+        cinit_pooledwstringobj->type = CDecl_NewArrayType(CParser_GetWCharType(), size);
+        buffer = galloc(size);
+        for (i = 0; i < CINIT_POOLED_HASH; i++) {
+            for (str = cinit_pooledwstrings[i]; str; str = str->next) {
+                memcpy(buffer + str->offset, str->data, str->size);
+            }
+        }
+        if (copts.readonly_strings) {
+            CInit_DeclareReadOnlyData(cinit_pooledwstringobj, buffer, NULL, size);
+        } else {
+            CInit_DeclareData(cinit_pooledwstringobj, buffer, NULL, size);
+        }
+    }
+}
+#else
 void CInit_DeclarePooledStrings(void) {
     SInt32 size;
     char* buffer;
@@ -4833,10 +4005,11 @@ void CInit_DeclarePooledStrings(void) {
         }
     }
 }
-#if MWCCPSP
+#endif
+#if MWCCPSP || MWCC_OLD_LATE
 
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1: data declared while precompiling (and string literals) is kept in
 // a list and emitted at the end of the unit (CInit_DefineTentativeData).
 typedef struct CInitDeferredData {
@@ -4850,7 +4023,11 @@ typedef struct CInitDeferredData {
 CInitDeferredData* data_00624D38;
 
 #pragma inline_depth(6)
+#if MWCC_ARM
+OLinkList* CInit_CopyOLinkList(OLinkList* list) { // b137: CMiddleLayer.c and CInline.c call it
+#else
 static OLinkList* CInit_CopyOLinkList(OLinkList* list) {
+#endif
     OLinkList* copy;
 
     if (!list) {
@@ -4862,6 +4039,7 @@ static OLinkList* CInit_CopyOLinkList(OLinkList* list) {
     return copy;
 }
 
+#if !MWCC_ARM // b137: CMiddleLayer.c
 static void CInit_DeferData(
     Object* obj, void* data, OLinkList* list, SInt32 size, Boolean copy, Boolean is_readonly
 ) {
@@ -4879,12 +4057,20 @@ static void CInit_DeferData(
         memcpy(d->data, data, obj->type->size);
     }
 }
+#endif
 extern void func_0049F360(
     Object* obj, Object* func, SInt32 index
 ); // its "@STRING@" name (CMangler.c)
 
+#if MWCCPSP // b52's string ENode has no inline id
 // 0x504E90: a string literal of an inline function with external linkage
 // becomes a named object, so that every expansion shares it
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -6 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -1879 // b137 asserts
+#endif
 void func_00504E90(ENode* expr) {
     Boolean wide;
     Object* obj;
@@ -4893,8 +4079,8 @@ void func_00504E90(ENode* expr) {
 
     CError_ASSERT(6880, IS_TYPE_POINTER_ONLY(expr->rtype));
     wide = TPTR_TARGET(expr->rtype)->size != 1;
-    data = expr->data.string.data;
     size = expr->data.string.size;
+    data = expr->data.string.data;
     obj = CParser_NewCompilerDefDataObject();
     obj->name = CParser_GetUniqueName();
     if (wide) {
@@ -4909,12 +4095,28 @@ void func_00504E90(ENode* expr) {
         obj->qual |= Q_CONST;
     }
     func_0049F360(obj, cscope_currentfunc, expr->data.string.inlineid - 1);
+#if MWCC_ARM
+    declaredata(obj, data, NULL, obj->type->size, FALSE, TRUE);
+#else
     CInit_DeferData(obj, data, NULL, obj->type->size, FALSE, FALSE);
+#endif
     expr->type = EOBJREF;
     expr->data.objref = obj;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#endif
 #endif
 
+#if MWCC_ARM
+// b137: CMiddleLayer.c's, which takes one more argument (defer)
+#define declaredata(obj, data, list, size, is_readonly) \
+    declaredata(obj, data, list, size, is_readonly, FALSE)
+#else
 static void declaredata(
     Object* obj, void* data, OLinkList* list, SInt32 size, Boolean is_readonly
 ) {
@@ -4924,7 +4126,7 @@ static void declaredata(
     qual = obj->qual;
 
     if (cparamblkptr->precompile == 1) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         if (obj->sclass != TK_STATIC &&
             !(qual & (Q_WEAK | Q_IMPLICIT_WEAK)) &&
             !(copts.cpp_extensions && is_const_object(obj))) {
@@ -4957,6 +4159,7 @@ static void declaredata(
         obj->qual = qual;
     }
 }
+#endif
 
 void CInit_DeclareData(Object* obj, void* data, OLinkList* list, SInt32 size) {
     declaredata(obj, data, list, size, FALSE);
@@ -4966,6 +4169,7 @@ void CInit_DeclareReadOnlyData(Object* obj, void* data, OLinkList* list, SInt32 
     declaredata(obj, data, list, size, TRUE);
 }
 
+#if !MWCC_ARM // b137: CMiddleLayer.c
 void CInit_DefineTentativeData(void) {
     ObjectList* list;
 
@@ -4976,7 +4180,7 @@ void CInit_DefineTentativeData(void) {
     }
 
     cinit_tentative = NULL;
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     if (cparamblkptr->precompile != 1) {
         CInitDeferredData* d;
 
@@ -4993,11 +4197,12 @@ void CInit_DefineTentativeData(void) {
     }
 #endif
 }
+#endif
 
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(2)
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 
 // ---------------------------------------------------------------------------
 // 3.0.1 initializer engine (being decompiled; the 2.4.7 code above is still
@@ -5219,6 +4424,13 @@ static Boolean CInit_ParseDesignator(CInitDesignator* desig) {
     return TRUE;
 }
 
+#if MWCC_ARM // b137 (0x491C20): read-only when every part is constant and the object is const
+extern Boolean CParser_IsConstObjectType(Type* type, UInt32 qual);
+#define CINIT_BUFFER_READONLY(obj, db) \
+    (!(db)->nonconst && CParser_IsConstObjectType((obj)->type, (obj)->qual))
+#else
+#define CINIT_BUFFER_READONLY(obj, db) FALSE
+#endif
 #pragma auto_inline off
 // 0x50AEC0: declare a static object's data; returns the stores for the
 // parts that are not constant
@@ -5231,7 +4443,7 @@ static ENode* CInit_DeclareBuffer(Object* obj, CInit_DataBuffer* db) {
         db->buffer = NULL;
     }
 
-    declaredata(obj, db->buffer, db->list, db->size, FALSE);
+    declaredata(obj, db->buffer, db->list, db->size, CINIT_BUFFER_READONLY(obj, db));
 
     if (db->nonconst) {
         expr = NULL;
@@ -5351,7 +4563,11 @@ static ENode* CInit_ReferenceExpr(CInitInfo* ii, ENode* expr) {
         if (IS_TYPE_CLASS(target) &&
             IS_TYPE_CLASS(expr->rtype) &&
             CExpr_IsReferenceCompatible(
+#if MWCC_ARM
+                target, temp->qual, expr->rtype, ENODE_QUALS(expr)
+#else
                 target, temp->qual, expr->rtype, expr->flags & ENODE_FLAG_QUALS
+#endif
             )) {
             // a derived class object: construct it, bind to its base
             temp->type = expr->rtype;
@@ -5466,6 +4682,16 @@ static Boolean CInit_CursorHasValue(CInitCursor* cursor) {
     }
     return tk != '{' && tk != '}' && tk != ';' && tk != '.' && tk != '[';
 }
+
+#if MWCC_ARM && ARM_BEFORE(136)
+// a designator comes next
+static Boolean CInit_CursorHasDesignator(CInitCursor* cursor) {
+    if (cursor->islist) {
+        return CURSOR_ITEM(cursor) && CURSOR_ITEM(cursor)->designator;
+    }
+    return cursor->cur == NULL && (tk == '[' || tk == '.');
+}
+#endif
 
 // an expression (not a designator or a brace) comes next
 static Boolean CInit_CursorHasExpr(CInitCursor* cursor) {
@@ -6114,6 +5340,9 @@ static void CInit_InitArray(
     SInt32 end;
     SInt32 pos;
     Boolean unsized;
+#if MWCC_ARM && ARM_BEFORE(136)
+    Boolean grown = FALSE;
+#endif
 
     CInit_CursorLock(cursor, &saved);
     unsized = tarray->size == 0;
@@ -6143,6 +5372,14 @@ static void CInit_InitArray(
     base = db->size;
     growsize = elemsize << 4;
     for (index = 0; !CInit_CursorAtEnd(cursor); index++) {
+#if MWCC_ARM && ARM_BEFORE(136)
+        // b114-b131 (b131 0x494210): a grown buffer is a new chunk that does not know which array
+        // owns it, so the array leaves the next designator to the enclosing list ('}' expected)
+        if (grown && CInit_CursorHasDesignator(cursor)) {
+            CInit_CursorUnlock(cursor, &saved);
+            return;
+        }
+#endif
         if (CInit_DesignatedIndex(cursor, &first, &last)) {
             index = last;
             if (last > first) {
@@ -6160,6 +5397,9 @@ static void CInit_InitArray(
             db->size = pos - elemsize - db->offset;
             if (db->size + elemsize > db->bufferSize) {
                 db = CInit_GrowBuffer(db, growsize);
+#if MWCC_ARM && ARM_BEFORE(136)
+                grown = TRUE;
+#endif
             }
             CInit_InitTypeGeneric(db, cursor, tarray->target, qual);
             tarray->size = end;
@@ -6323,8 +5563,6 @@ static void CInit_InitString(CInit_DataBuffer* db, ENode* expr, TypePointer* tar
     }
 }
 
-extern Object* func_005043C0(TypeClass* tclass); // CClass_DefaultConstructor
-
 // 0x509340: default-construct the class array ii->obj (no initializer)
 static void CInit_InitClassArray(CInitInfo* ii, TypeClass* tclass) {
     Object* ctor;
@@ -6340,7 +5578,8 @@ static void CInit_InitClassArray(CInitInfo* ii, TypeClass* tclass) {
     dtor = CClass_Destructor(tclass);
     count = ii->obj->type->size / tclass->size;
     if (CClass_Constructor(tclass)) {
-        if (!(ctor = func_005043C0(tclass)) && !(ctor = CClass_DummyDefaultConstructor(tclass))) {
+        if (!(ctor = CClass_DefaultConstructor(tclass)) &&
+            !(ctor = CClass_DummyDefaultConstructor(tclass))) {
             CError_Error(ERR_CLASS_NO_DEFAULT_CONSTRUCTOR);
             return;
         }
@@ -6571,6 +5810,10 @@ static void CInit_EmitExpr(CInitInfo* ii, ENode* expr) {
 // not inlined in 3.0.1 (our compiler would)
 #pragma auto_inline off
 // 0x509DF0: the current expression
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 284 // b137 asserts
+#endif
 static ENode* CInit_GetExpr(CInitCursor* cursor) {
     if (cursor->islist) {
         CError_ASSERT(1802, cursor->cur);
@@ -6588,6 +5831,10 @@ static ENode* CInit_GetExpr(CInitCursor* cursor) {
     }
     return cursor->cur;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #pragma auto_inline reset
 
 // 0x509E90: the expression that initializes a local (or, with obj NULL, a
@@ -6616,7 +5863,7 @@ static ENode* CInit_AutoDataExpr(
     }
 
     if (db->flexsize) {
-        type = CDecl_NewStructType(type->size + db->flexsize, CMach_GetTypeAlign(type));
+        type = CDecl_NewStructType(type->size + db->flexsize, CMACH_TYPE_ALIGN(type));
         if (obj) {
             if (IS_TYPE_STRUCT(obj->type) || IS_TYPE_CLASS(obj->type)) {
                 // keep the declared type under a new name for later references
@@ -6640,9 +5887,40 @@ static ENode* CInit_AutoDataExpr(
     }
 
     if (IS_TYPE_ARRAY((newtype = type))) {
-        newtype = CDecl_NewStructType(type->size, CMach_GetTypeAlign(type));
+        newtype = CDecl_NewStructType(type->size, CMACH_TYPE_ALIGN(type));
     }
     newobj = CInit_CreateStaticDataObject(newtype, 0, NULL);
+#if MWCC_ARM
+    // b137 (0x492FF0): the image is read-only data, and an all-zero image is not cleared when the
+    // non-constant parts (but bitfields and classes) cover every byte
+    if (db->list || !CInit_IsAllZero(db->buffer, db->size)) {
+        CInit_DeclareReadOnlyData(newobj, db->buffer, db->list, db->size);
+        indirect_expr = makemonadicnode(obj_expr, EINDIRECT);
+        indirect_expr->rtype = newtype;
+        expr = makediadicnode(indirect_expr, create_objectnode(newobj), EASS);
+    } else {
+        SInt32 i;
+
+        for (entry = db->nonconst; entry; entry = entry->next) {
+            if (entry->type->type != TYPEBITFIELD && entry->type->type != TYPECLASS) {
+                memset(db->buffer + entry->offset, 1, entry->type->size);
+            }
+        }
+        expr = NULL;
+        for (i = 0; i < db->size; i++) {
+            if (!db->buffer[i]) {
+                expr = funccallexpr(
+                    clear_func,
+                    obj_expr,
+                    intconstnode(CABI_GetSizeTType(), newtype->size),
+                    NULL,
+                    NULL
+                );
+                break;
+            }
+        }
+    }
+#else
     if (db->list || !CInit_IsAllZero(db->buffer, db->size)) {
         declaredata(newobj, db->buffer, db->list, db->size, FALSE);
         indirect_expr = makemonadicnode(obj_expr, EINDIRECT);
@@ -6653,11 +5931,28 @@ static ENode* CInit_AutoDataExpr(
             clear_func, obj_expr, intconstnode(CABI_GetSizeTType(), newtype->size), NULL, NULL
         );
     }
+#endif
 
     for (entry = db->nonconst; entry; entry = entry->next) {
         expr = CInit_InitConcat(expr, obj_expr, entry->offset, entry->type, entry->expr);
     }
 
+#if MWCC_ARM
+    // b137 (0x4932C2): the object is the value whatever its type, and the comma is marked 0x8000
+    if (obj) {
+        if (commaObj) {
+            expr = makecommaexpression(expr, create_objectnode(obj));
+            ENode_AddFlags(expr, 0x8000);
+        }
+    } else {
+        indirect_expr = makemonadicnode(CExpr_CopyENode(obj_expr), EINDIRECT);
+        indirect_expr->rtype = type;
+        ENode_SetFlags(indirect_expr, 0);
+        ENode_SetQuals(indirect_expr, qual);
+        expr = makecommaexpression(expr, indirect_expr);
+        ENode_AddFlags(expr, 0x8000);
+    }
+#else
     if (obj) {
         if (commaObj && IS_TYPE_ARRAY(type)) {
             expr = makecommaexpression(expr, create_objectnode(obj));
@@ -6665,9 +5960,14 @@ static ENode* CInit_AutoDataExpr(
     } else {
         indirect_expr = makemonadicnode(CExpr_CopyENode(obj_expr), EINDIRECT);
         indirect_expr->rtype = type;
+#if MWCC_ARM
+        ENode_SetQuals(indirect_expr, qual);
+#else
         indirect_expr->flags = qual & ENODE_FLAG_QUALS;
+#endif
         expr = makecommaexpression(expr, indirect_expr);
     }
+#endif
 
     return expr;
 }
@@ -6684,6 +5984,17 @@ static void CInit_FinishBuffer(CInit_DataBuffer* db, Type* type, UInt32 qual) {
             buffer = lalloc(size);
             for (scan = db; scan; scan = scan->next) {
                 CError_ASSERT(331, scan->offset + scan->size <= size);
+#ifndef __MWERKS__
+                // a designator past a chunk's end leaves its size beyond its buffer: the original
+                // copies those bytes from past the buffer, where its fresh heap is zero
+                if (scan->size > scan->bufferSize) {
+                    memcpy(buffer + scan->offset, scan->buffer, scan->bufferSize);
+                    memset(
+                        buffer + scan->offset + scan->bufferSize, 0, scan->size - scan->bufferSize
+                    );
+                    continue;
+                }
+#endif
                 memcpy(buffer + scan->offset, scan->buffer, scan->size);
             }
             db->buffer = buffer;
@@ -7406,5 +6717,62 @@ ENode* func_00505D30(Type* type, UInt32 qual) {
     CInit_InitBuffer(&db, &cursor, type, qual, TRUE);
     tk = lex();
     return CInit_AutoDataExpr(&db, NULL, type, qual, TRUE);
+}
+#elif MWCC_ARM
+// b137 0x495F50: a compound literal (type){...}: with non-constant parts an unnamed auto object;
+// else its image, an E80 node that becomes an object where it is used (0x495FF0)
+ENode* func_00505D30(Type* type, UInt32 qual) {
+    CInit_DataBuffer db;
+    CInitCursor cursor;
+    ENode* expr;
+
+    cursor.cur = CInit_ParseInitList();
+    cursor.islist = TRUE;
+    CInit_InitBuffer(&db, &cursor, type, qual, TRUE);
+    tk = lex();
+    if (db.nonconst) {
+        return CInit_AutoDataExpr(&db, NULL, type, qual, TRUE);
+    }
+    expr = CExpr_NewENode(E80);
+    expr->rtype = type;
+    ENode_SetQuals(expr, qual);
+    expr->data.e80.data = db.buffer;
+    expr->data.e80.size = db.size;
+    expr->data.e80.objects = db.list;
+    return expr;
+}
+
+// b137 0x495FF0: an E80 node becomes its object: in a function a temporary set from the image,
+// outside one an unnamed static with the image as its data
+void b137_func_00495FF0(ENode* expr, int unused) {
+    CInit_DataBuffer db;
+    Object* obj;
+
+    if (expr->type != E80) {
+        CError_Internal("CInit.c", 0x1070);
+    }
+    if (cscope_currentfunc) {
+        memclrw(&db, sizeof(CInit_DataBuffer));
+        db.buffer = expr->data.e80.data;
+        db.size = expr->data.e80.size;
+        db.bufferSize = expr->data.e80.size;
+        db.list = expr->data.e80.objects;
+        *expr = *CInit_AutoDataExpr(
+            &db, create_temp_object(expr->rtype), expr->rtype, ENode_GetQuals(expr), TRUE
+        );
+        return;
+    }
+    obj = CParser_NewCompilerDefDataObject();
+    obj->name = CParser_GetUniqueName();
+    obj->type = expr->rtype;
+    obj->qual = ENode_GetQuals(expr);
+    obj->sclass = TK_STATIC;
+    CScope_AddGlobalObject(obj);
+    if (!expr->data.e80.objects && CInit_IsAllZero(expr->data.e80.data, expr->data.e80.size)) {
+        CInit_DeclareData(obj, NULL, NULL, expr->data.e80.size);
+    } else {
+        CInit_DeclareData(obj, expr->data.e80.data, expr->data.e80.objects, expr->data.e80.size);
+    }
+    *expr = *create_objectnode(obj);
 }
 #endif

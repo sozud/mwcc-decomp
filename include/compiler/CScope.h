@@ -16,6 +16,22 @@ struct CScopeSave {
     Boolean is_member_func;
 };
 struct NameResult {
+#if MWCC_ARM
+    // b137: 0x30 bytes (CScope_FindTypeName); object at +8, objects at +0xC, type at +0x1C, qual
+    // at +0x24, access at +0x28, is_type at +0x2D (CScope_SetupParseNameResult). basePath and
+    // memberclass are placed provisionally.
+    struct NameSpace* nspace;
+    struct HashNameNode* name;
+    struct ObjBase* object;
+    struct NameSpaceObjectList* objects;
+    UInt32 unk10;
+    struct BClassList* basePath; // +0x14 (CScope_FindClassMember)
+    struct TypeClass* memberclass;
+    struct Type* type;
+    UInt32 unk20;
+    UInt32 qual;
+    UInt8 access;
+#else
     struct NameSpace* nspace;
     struct HashNameNode* name;
     struct Type* type;
@@ -23,12 +39,13 @@ struct NameResult {
     struct ObjBase* object;
     struct NameSpaceObjectList* objects;
     struct BClassList* basePath;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-#if MWCCPSP
+#endif
+#if !MWCC_OLD
+#if MWCCPSP && !MWCC_ARM
     // 3.0.1: 0x28 bytes, is_qualified at +0x22. One pointer after objects
     // and one Boolean before is_qualified are new; where exactly they sit
     // among their neighbours is not settled by the matched code.
-    void* unk1C;
+    struct TypeClass* memberclass;
     UInt8 access; // +0x20: a found type's access (CScope_SetupParseNameResult)
 #endif
 #endif
@@ -39,9 +56,9 @@ struct NameResult {
     Boolean is_type;
     Boolean is_conv_operator;
 #if MWCCPSP_NATIVE
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     // 3.0.1 keeps only the ends of the path to a class member: basePath holds
-    // the most derived class and unk1C the class the member is in. Code here
+    // the most derived class and memberclass the class the member is in. Code here
     // still written the 2.4.7 way reads the whole path from this field (see
     // NAMERESULT_PATH).
     struct BClassList* path;
@@ -49,7 +66,7 @@ struct NameResult {
 #endif
 };
 #pragma pack(pop)
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 
 // the path to a class member, for code written the 2.4.7 way
@@ -86,7 +103,7 @@ extern void CScope_SetMethodScope(
 extern void CScope_RestoreScope(CScopeSave* saved);
 extern Boolean CScope_IsEmptySymTable(void);
 extern Boolean CScope_IsInLocalNameSpace(NameSpace* nspace);
-extern NameSpaceObjectList* CScope_FindName(NameSpace* nspace, HashNameNode* name);
+extern NameSpaceObjectList* CScope_FindName(const NameSpace* nspace, HashNameNode* name);
 extern NameSpaceName* CScope_FindNameSpaceName(NameSpace* nspace, HashNameNode* name);
 extern NameSpaceObjectList* CScope_InsertName(NameSpace* nspace, HashNameNode* name);
 extern NameSpaceObjectList* CScope_ArgumentDependentNameLookup(
@@ -101,7 +118,7 @@ extern void CScope_MergeNameSpace(NameSpace* dst, NameSpace* src);
 extern void CScope_AddObject(NameSpace* nspace, HashNameNode* name, ObjBase* obj);
 extern void CScope_AddGlobalObject(Object* obj);
 extern Boolean CScope_FindQualifiedClassMember(
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     NameResult* result, TypeClass* tclass, HashNameNode* name
 );
 extern Type* CScope_GetType(NameSpace* nspace, HashNameNode* name, UInt32* qual);
@@ -134,7 +151,7 @@ extern Boolean CScope_ParseQualifiedNameSpace(
 #endif
 #endif
 extern Boolean CScope_ParseElaborateName(NameResult* result);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern Boolean CScope_ParseTypeName(NameResult* result);
 #endif
@@ -146,7 +163,7 @@ extern Boolean CScope_FindClassMemberObject(
     TypeClass* tclass, NameResult* result, HashNameNode* name
 );
 extern void CScope_InitObjectIterator(CScopeObjectIterator* iterator, NameSpace* nspace);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern ObjBase* CScope_NextObjectIteratorObject(CScopeObjectIterator* iterator);
 extern NameSpaceObjectList* CScope_NextObjectIteratorObjectList(CScopeObjectIterator* iterator);
 extern void CScope_DefineTypeTag(NameSpace* nspace, HashNameNode* name, Type* type);

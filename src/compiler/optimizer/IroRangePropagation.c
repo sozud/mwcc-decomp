@@ -72,7 +72,7 @@ static ERecord* ERecordFound(Object* obj) {
     return scan;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 static BOOL_INT EREandHasNoUse(ERange* range, CInt64 val) {
 #else
 static Boolean EREandHasNoUse(ERange* range, CInt64 val) {
@@ -177,7 +177,7 @@ static void SetRangesForKillsByIndirectAssignment(IROLinear* nd) {
         inner->type == IROLinearOp1Arg &&
         inner->nodetype == EINDIRECT &&
         (analysend = inner->u.monadic) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         COPTS_T.opt_pointer_analysis &&
 #else
         copts.opt_pointer_analysis &&
@@ -215,7 +215,7 @@ static void SetRangesForKillsByIndirectAssignment(IROLinear* nd) {
                          scannd = scannd->next) {
                         if (scannd->type == IROLinearOperand && scannd->u.node->type == EOBJREF) {
                             obj = scannd->u.node->data.objref;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             CError_ASSERT(314, obj != NULL);
 #else
                             CError_ASSERT(302, obj != NULL);
@@ -238,7 +238,7 @@ static void SetRangesForKillsByIndirectAssignment(IROLinear* nd) {
 
             while (resultList) {
                 next = resultList->nextList;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 IRO_free2(resultList); // b52 (0x52CF10) calls the second copy
 #else
                 IRO_free(resultList);
@@ -258,7 +258,7 @@ static void SetRangesForKillsByIndirectAssignment(IROLinear* nd) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (24)
 #endif
@@ -279,7 +279,7 @@ static void InvalidateRangesForKillsByFunctionCall(IROLinear* nd) {
     failed = FALSE;
 
     if ((analysend = nd->u.funccall.callee) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         COPTS_T.opt_pointer_analysis &&
 #else
         copts.opt_pointer_analysis &&
@@ -376,7 +376,7 @@ static void InvalidateRangesForKillsByFunctionCall(IROLinear* nd) {
         ERinvalidAll();
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -841,8 +841,8 @@ static Boolean ERfoldExpr(IROLinear* nd) {
 }
 
 static Boolean ERfoldLinear(IROLinear* nd) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
     Boolean result = FALSE;
 
 #endif
@@ -870,8 +870,8 @@ static Boolean ERfoldLinear(IROLinear* nd) {
             break;
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     return FALSE;
 #else
     return result;
@@ -881,7 +881,7 @@ static Boolean ERfoldLinear(IROLinear* nd) {
 #endif
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 extern Boolean IRO_B233RangeResult; // IrOptimizer.c
 #endif
 Boolean IRO_RangePropagateInFNode(void) {
@@ -889,7 +889,7 @@ Boolean IRO_RangePropagateInFNode(void) {
     IROLinear* nd;
     Boolean result;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     result = IRO_B233RangeResult;
 #else
     result = FALSE;

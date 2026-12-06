@@ -133,7 +133,11 @@ typedef struct IALookupResult {
     struct CLabel* label;
     struct Object* object;
     struct Type* type;
+#if MWCC_ARM
+    CInt64 value; // b137 (InlineAsm.c, 0x4E14B0): a 64-bit constant
+#else
     UInt32 value;
+#endif
     Boolean has_value;
 } IALookupResult;
 
@@ -172,7 +176,7 @@ struct IAEffects {
     UInt8 unmodeledControlFlow;
     UInt8 branchWithLink;
     UInt8 noFallthrough;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // b69's CodeGen_GetAsmEffects (0x4C0B00) clears and sets a seventh flag
     // at +6 (3.0.1's reachBarrier: the instruction is volatile, or follows a
     // branch); numoperands is at +8, numlabels +0xC, operands +0x10, labels +0xF0
@@ -200,7 +204,11 @@ extern SInt32 InlineAsm_StructMemberOffset(Type* type);
 extern SInt32 InlineAsm_StructArrayMemberOffset(Type* type);
 extern SInt32 InlineAsm_StructPointerMemberOffset(Type* type);
 extern void InlineAsm_ScanFunction(volatile short endToken);
+#if MWCC_ARM
+extern void InlineAsm_Assemble(Boolean gccmode, Boolean isvolatile); // b137: 0x4E2120
+#else
 extern void InlineAsm_Assemble(void);
+#endif
 extern void InlineAsm_PackAsmStatement(
     Statement* stmt, Statement* first, void** output, SInt32* outsize
 );
@@ -208,6 +216,7 @@ extern void InlineAsm_UnpackAsmStatement(
     Statement* stmt, CLabel** labelArray, Boolean inlineCopy, void* data, SInt32 size
 );
 extern void InlineAsm_CheckLocalUsage(Statement* stmt);
+extern char* InlineAsm_DumpStatement(const Statement* stmt);
 extern CLabel* InlineAsm_GetReferencedLabel(Statement* stmt);
 extern CLabel* InlineAsm_GetReferencedLabel2(Statement* stmt);
 extern Object* InlineAsm_GetObjectOffset(void* p, SInt32 index, SInt32* offset);

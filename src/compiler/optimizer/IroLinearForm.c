@@ -20,6 +20,7 @@
 #include "compiler/CompilerTools.h"
 #include "compiler/CParser.h"
 #include "compiler/enode.h"
+#include "compiler/InlineAsm.h"
 #include "compiler/InlineAsmPPC.h"
 #include "compiler/types.h"
 #include <string.h>
@@ -115,7 +116,7 @@ static void MarkAssigned(IROLinear* linear, Boolean isModify) {
                 }
             }
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
             // b145 decomposes into an allocated address record
             {
                 IROAddrRecord301* rec = IRO_Alloc(sizeof(IROAddrRecord301));
@@ -130,7 +131,7 @@ static void MarkAssigned(IROLinear* linear, Boolean isModify) {
                 }
             }
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             // b145 decomposes into an allocated address record; b52
             // (0x4FE9DD) only when the one object is the sum's left operand
             {
@@ -146,7 +147,7 @@ static void MarkAssigned(IROLinear* linear, Boolean isModify) {
 #endif
                     if (isModify) {
                         linear->flags |= IROLF_Used;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         ((IROLinear*)rec->objRefs->element)->flags |= IROLF_Used;
 #else
                     objref->flags |= IROLF_Used;
@@ -156,7 +157,7 @@ static void MarkAssigned(IROLinear* linear, Boolean isModify) {
 #endif
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 }
 #endif
 
@@ -186,7 +187,7 @@ if (IS_LINEAR_MONADIC(linear, EINDIRECT)) {
             }
         }
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
         // b145 decomposes into an allocated address record
         {
             IROAddrRecord301* rec = IRO_Alloc(sizeof(IROAddrRecord301));
@@ -201,7 +202,7 @@ if (IS_LINEAR_MONADIC(linear, EINDIRECT)) {
             }
         }
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 // b145 decomposes into an allocated address record; b52
                 // (0x4FE9DD) only when the one object is the sum's left operand
                 {
@@ -217,7 +218,7 @@ if (IS_LINEAR_MONADIC(linear, EINDIRECT)) {
 #endif
                         if (isModify) {
                             linear->flags |= IROLF_Used;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             ((IROLinear*)rec->objRefs->element)->flags |= IROLF_Used;
 #else
                     objref->flags |= IROLF_Used;
@@ -228,7 +229,7 @@ if (IS_LINEAR_MONADIC(linear, EINDIRECT)) {
     }
 }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 }
 #endif
 #else
@@ -463,6 +464,13 @@ static inline void MarkSubExpr(IROLinear* linear) {
         case IROLinearGotoExpr:
             linear->u.monadic->flags |= IROLF_Reffed;
             break;
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (MarkSubExpr 0x547AB3)
+            if (linear->u.info.operand) {
+                linear->u.info.operand->flags |= IROLF_Reffed;
+            }
+            break;
+#endif
         case IROLinearNop:
         case IROLinearOperand:
         case IROLinearScope:
@@ -579,7 +587,7 @@ static void MarkSubs1(IROLinear* linear) {
     }
 
     if (IS_LINEAR_DIADIC(linear, EADD)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (IS_LINEAR_ENODE(linear->u.diadic.left, EOBJREF) &&
             IRO_IsIntConstant(linear->u.diadic.right)) {
 #else
@@ -589,7 +597,7 @@ static void MarkSubs1(IROLinear* linear) {
             linear->u.diadic.left->flags |= IROLF_Ind;
         }
 
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198)
         // b145 decomposes into an allocated address record
         {
             IROAddrRecord301* rec = IRO_Alloc(sizeof(IROAddrRecord301));
@@ -600,7 +608,7 @@ static void MarkSubs1(IROLinear* linear) {
             }
         }
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 // b145 decomposes into an allocated address record; b52 (0x4FECE7)
                 // marks the one object only when it is the sum's left operand
                 {
@@ -618,12 +626,12 @@ static void MarkSubs1(IROLinear* linear) {
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 }
 #endif
 #else
 static void MarkSubs1(IROLinear* linear) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     IROAddrRecord* rec = NULL;
 #else
     IROAddrRecord* rec;
@@ -659,8 +667,11 @@ static void MakeLeftChildAsAssignment(ENode* enode) {
     stmt->expr = enode->data.diadic.left;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -697,8 +708,11 @@ static void AssignCommaRToTemp(ENode* enode, Boolean discardResult) {
         stmt->expr->rtype = enode->rtype;
         stmt->dobjstack = CurrStmt->dobjstack;
         stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+        stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
         stmt->value = CurrStmt->value;
         stmt->flags = CurrStmt->flags;
@@ -721,8 +735,11 @@ static void AssignCommaRToTemp(ENode* enode, Boolean discardResult) {
         stmt->expr = enode->data.diadic.right;
         stmt->dobjstack = CurrStmt->dobjstack;
         stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+        stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
         stmt->value = CurrStmt->value;
         stmt->flags = CurrStmt->flags;
@@ -768,8 +785,11 @@ static void AssignDangerousArgumentToTemp(ENode* enode) {
     stmt->expr->rtype = enode->rtype;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -813,8 +833,11 @@ static void CreateTempAssignmentToZero(ENode* enode, Object** objptr) {
     stmt->expr->rtype = enode->rtype;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -829,12 +852,12 @@ static void CreateTempAssignmentToZero(ENode* enode, Object** objptr) {
 }
 
 static void CreateTempAssignmentToOne(ENode* enode, Object** objptr) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     Statement* stmt;
 #endif
     ENode* indnode;
     ENode* rightnode;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Statement* stmt;
 #endif
 
@@ -860,8 +883,11 @@ static void CreateTempAssignmentToOne(ENode* enode, Object** objptr) {
     stmt->expr->rtype = enode->rtype;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -874,7 +900,7 @@ static void CreateTempAssignmentToOne(ENode* enode, Object** objptr) {
     }
     PrevStmt = stmt;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -891,8 +917,11 @@ static void GenerateCondExpression(ENode* enode, CLabel** label) {
     stmt->label = *label;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -917,8 +946,11 @@ static void GenerateGoToStmt(ENode* enode, CLabel** label) {
     stmt->label = *label;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -992,8 +1024,11 @@ static void GenerateNullcheckExprTempAssignment(ENode* enode, Object** objptr) {
 
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1033,8 +1068,11 @@ static void GenerateExpr1TempAssignment(ENode* enode, Object** objptr) {
 
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1048,7 +1086,7 @@ static void GenerateExpr1TempAssignment(ENode* enode, Object** objptr) {
     PrevStmt = stmt;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-3)
 #endif
@@ -1080,8 +1118,11 @@ static void GenerateExpr2TempAssignment(ENode* enode, Object** objptr) {
 
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1094,7 +1135,7 @@ static void GenerateExpr2TempAssignment(ENode* enode, Object** objptr) {
     }
     PrevStmt = stmt;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -1125,8 +1166,11 @@ static void GenerateForceLoadTempAssignment(ENode* enode, Object** objptr) {
 
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1150,8 +1194,11 @@ static void GenerateLabel(CLabel** labelptr) {
     stmt->label->stmt = stmt;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1166,11 +1213,11 @@ static void GenerateLabel(CLabel** labelptr) {
 }
 
 static void GenerateIfNotTemp(ENode* enode, Object** objptr, CLabel** labelptr) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     Statement* stmt;
 #endif
     ENode* indnode;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Statement* stmt;
 #endif
 
@@ -1191,8 +1238,11 @@ static void GenerateIfNotTemp(ENode* enode, Object** objptr, CLabel** labelptr) 
     stmt->label = *labelptr;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1231,8 +1281,11 @@ static void GenerateNullcheckCondExpr(ENode* enode, Object** objptr) {
     }
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1258,8 +1311,11 @@ static void TransformLogicalAndLHS(ENode* enode, Object** objptr, CLabel** label
     stmt->label = *labelptr;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1285,8 +1341,11 @@ static void TransformLogicalAndRHS(ENode* enode, Object** objptr, CLabel** label
     stmt->label = *labelptr;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1320,8 +1379,11 @@ static void TransformLogicalAndRHS(ENode* enode, Object** objptr, CLabel** label
     stmt->expr->rtype = enode->rtype;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1341,8 +1403,11 @@ static void TransformLogicalAndRHS(ENode* enode, Object** objptr, CLabel** label
     stmt->label->stmt = stmt;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1372,8 +1437,11 @@ static void TransformLogicalOrLHS(ENode* enode, Object** objptr, CLabel** labelp
     stmt->label = *labelptr;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1399,8 +1467,11 @@ static void TransformLogicalOrRHS(ENode* enode, Object** objptr, CLabel** labelp
     stmt->label = *labelptr;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1434,8 +1505,11 @@ static void TransformLogicalOrRHS(ENode* enode, Object** objptr, CLabel** labelp
     stmt->expr->rtype = enode->rtype;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1455,8 +1529,11 @@ static void TransformLogicalOrRHS(ENode* enode, Object** objptr, CLabel** labelp
     stmt->label->stmt = stmt;
     stmt->dobjstack = CurrStmt->dobjstack;
     stmt->sourceoffset = CurrStmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = CurrStmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = CurrStmt->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->value = CurrStmt->value;
     stmt->flags = CurrStmt->flags;
@@ -1740,7 +1817,7 @@ static void GenerateNullcheckExprTempAssignment(ENode* enode, Object** objptr) {
     NullCheckListNode* n;
 
     if (IS_TYPE_VOID(enode->rtype)) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         *objptr =
             create_temp_object(IRO_UnqualifiedType(enode->data.nullcheck.nullcheckexpr->rtype));
 #else
@@ -1768,7 +1845,7 @@ static void GenerateNullcheckExprTempAssignment(ENode* enode, Object** objptr) {
     stmt = IRO_NewStatement(ST_EXPRESSION, IRO_NewENode(EASS));
     stmt->expr->data.diadic.left = ind;
     stmt->expr->data.diadic.right = enode->data.nullcheck.nullcheckexpr;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (!IRO_TypesEqual(
             stmt->expr->data.diadic.left->rtype, stmt->expr->data.diadic.right->rtype
         )) {
@@ -1796,11 +1873,15 @@ static void GenerateNullcheckCondExpr(ENode* enode, Object** objptr) {
     } else {
         ind = IRO_NewENode(EINDIRECT);
         ind->data.monadic = create_objectrefnode(*objptr);
-        ind->rtype = NULLCHECK_TYPE(enode);
+        if (!IS_TYPE_VOID(enode->rtype)) {
+            ind->rtype = IRO_UnqualifiedType(enode->rtype);
+        } else {
+            ind->rtype = IRO_UnqualifiedType(enode->data.nullcheck.nullcheckexpr->rtype);
+        }
         stmt = IRO_NewStatement(ST_EXPRESSION, IRO_NewENode(EASS));
         stmt->expr->data.diadic.left = ind;
         stmt->expr->data.diadic.right = enode->data.nullcheck.condexpr;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (!IRO_TypesEqual(
                 stmt->expr->data.diadic.left->rtype, stmt->expr->data.diadic.right->rtype
             )) {
@@ -1815,14 +1896,18 @@ static void GenerateNullcheckCondExpr(ENode* enode, Object** objptr) {
             conv->rtype = IRO_UnqualifiedType(stmt->expr->data.diadic.left->rtype);
             stmt->expr->data.diadic.right = conv;
         }
-        stmt->expr->rtype = NULLCHECK_TYPE(enode);
+        if (!IS_TYPE_VOID(enode->rtype)) {
+            stmt->expr->rtype = IRO_UnqualifiedType(enode->rtype);
+        } else {
+            stmt->expr->rtype = IRO_UnqualifiedType(enode->data.nullcheck.nullcheckexpr->rtype);
+        }
     }
     LinkStatement(stmt);
 }
 
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 17 // b145 asserts
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static void LinearizeExpr1(
     ENode* expr, ENode* parent, Boolean discardResult, Boolean checkArgument
 ) {
@@ -2118,6 +2203,13 @@ static void LinearizeExpr1(
             CError_ASSERT(1347, !IS_TYPE_VOID(expr->rtype));
             break;
         }
+#if MWCC_ARM
+        case EINFO: // b137 (0x546A45)
+            if (expr->data.info.expr) {
+                LinearizeExpr1(expr->data.info.expr, expr, FALSE, FALSE);
+            }
+            break;
+#endif
         default:
             CError_FATAL(1471);
     }
@@ -2318,7 +2410,7 @@ static void LinearizeExpr1(ENode* expr, ENode* parent, Boolean discardResult, Bo
         case ESTRINGCONST:
         case EOBJREF:
         case ESETCONST:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
             break;
@@ -2329,8 +2421,8 @@ static void LinearizeExpr1(ENode* expr, ENode* parent, Boolean discardResult, Bo
 }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-3)
 #endif
@@ -2346,7 +2438,7 @@ extern void RearrangeMultipleSubscripts(ENode* enode);
 
 // 0x5647A0: whether no optimization is enabled
 Boolean IRO_AllOptimizationsOff(void) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     return !copts.multiplepasses &&
         !copts.opt_rotateloops &&
         !copts.opt_optimizenonregaccess &&
@@ -2370,8 +2462,9 @@ Boolean IRO_AllOptimizationsOff(void) {
         !copts.opt_foldconstants &&
         !copts.opt_optimizecontrolflow &&
         !copts.opt_markcounterloops &&
+        !copts.opt_marknonregtemps;
 #else
-                return !copts.multiplepasses &&
+                if (!copts.multiplepasses &&
                     !copts.opt_rotateloops &&
                     !copts.opt_optimizenonregaccess &&
                     !copts.opt_removeemptyloops &&
@@ -2394,8 +2487,13 @@ Boolean IRO_AllOptimizationsOff(void) {
                     !copts.opt_foldconstants &&
                     !copts.opt_optimizecontrolflow &&
                     !copts.opt_markcounterloops &&
+                    !copts.opt_marknonregtemps &&
+                    !copts.opt_rebuildconditionals &&
+                    !copts.opt_rebuildlogicals) {
+                    return TRUE;
+                }
+                return FALSE;
 #endif
-        !copts.opt_marknonregtemps;
 }
 extern Boolean IRO_IsSinCall(IROLinear* linear, IROLinear** arg);
 extern Boolean IRO_IsCosCall(IROLinear* linear, IROLinear** arg);
@@ -2422,7 +2520,7 @@ static IROLinear* LinearizeExpr(ENode* enode) {
         case EFORCELOAD:
         case ETYPCON:
         case EBITFIELD:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (copts.opt_rearrangemultiplesubscripts &&
                 enode->type == EINDIRECT &&
 #else
@@ -2449,7 +2547,7 @@ static IROLinear* LinearizeExpr(ENode* enode) {
             }
             break;
         case ELESSEQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (copts.opt_intelcompareoplinearizationhack &&
                 IS_TYPE_FLOAT(enode->data.diadic.left->rtype)) {
 #else
@@ -2461,7 +2559,7 @@ static IROLinear* LinearizeExpr(ENode* enode) {
             }
             goto diadic;
         case EGREATEREQU:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (copts.opt_intelcompareoplinearizationhack &&
                 IS_TYPE_FLOAT(enode->data.diadic.left->rtype)) {
 #else
@@ -2513,7 +2611,7 @@ static IROLinear* LinearizeExpr(ENode* enode) {
 diadic:
             linear = IRO_NewLinear(IROLinearOp2Arg);
             linear->nodeflags = enode->flags;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if ((!ENODE_IS(enode, ECOMMA) &&
                  enode->data.diadic.left->cost <= enode->data.diadic.right->cost) ||
 #else
@@ -2613,6 +2711,21 @@ diadic:
                 linear->rtype = IRO_UnqualifiedType(enode->rtype);
             }
             break;
+#if MWCC_ARM
+        case EINFO: // b137 (0x547466): kept only when no optimization runs
+            if (enode->data.info.kind < 3 || enode->data.info.kind > 5) {
+                CError_FATAL(1907);
+            } else if (IRO_AllOptimizationsOff()) {
+                linear = IRO_NewLinear(IROLinearInfo);
+                linear->nodetype = enode->type;
+                linear->nodeflags = enode->flags;
+                linear->u.info.kind = enode->data.info.kind;
+                linear->u.info.operand =
+                    enode->data.info.expr ? LinearizeExpr(enode->data.info.expr) : NULL;
+                linear->rtype = IRO_UnqualifiedType(enode->rtype);
+            }
+            break;
+#endif
         default:
             CError_FATAL(1792);
     }
@@ -2620,7 +2733,7 @@ diadic:
     if (linear) {
         LinkLinear(linear);
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (linear &&
         data_00625ECA &&
         IRO_Hook15 &&
@@ -2736,7 +2849,7 @@ static IROLinear* LinearizeExpr(ENode* enode) {
         case EFLOATCONST:
         case ESTRINGCONST:
         case EOBJREF:
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
             linear = IRO_NewLinear(IROLinearOperand);
@@ -2801,14 +2914,14 @@ static IROLinear* LinearizeExpr(ENode* enode) {
     }
     return linear;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-3)
 #endif
@@ -2948,16 +3061,159 @@ void IRO_PreLinearize(Statement* stmt) {
 
     IRO_CheckForUserBreak();
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (20)
 #endif
+#if MWCC_ARM
+// b137's IR optimizer keeps out of an access to an aligned or tentative object (qualifiers
+// 0x1F000000)
+#define IRO_UNFOLLOWABLE_QUALS 0x1F000000
+
+// 0x5458F0: whether the optimizer can follow every access in the expression
+static Boolean IRO_IsOptimizableExpr(ENode* expr) {
+    ENodeList* list;
+    Boolean ok;
+
+    ok = TRUE;
+    if (expr->rtype &&
+        (CParser_GetTypeQualifiers(expr->rtype, ENODE_QUALS(expr)) & IRO_UNFOLLOWABLE_QUALS)) {
+        return FALSE;
+    }
+    switch (expr->type) {
+        case EPOSTINC:
+        case EPOSTDEC:
+        case EPREINC:
+        case EPREDEC:
+        case EINDIRECT:
+        case EMONMIN:
+        case EBINNOT:
+        case ELOGNOT:
+        case EFORCELOAD:
+        case ETYPCON:
+        case EBITFIELD:
+        case EVECPREINC:
+        case EVECPOSTINC:
+        case EVECPREDEC:
+        case EVECPOSTDEC:
+        case EVECINDIRECT:
+        case EVECADDACROSS:
+        case EVECSUBACROSS:
+            ok = IRO_IsOptimizableExpr(expr->data.monadic);
+            break;
+        case ECOND:
+            ok = FALSE;
+            if (IRO_IsOptimizableExpr(expr->data.cond.cond) &&
+                IRO_IsOptimizableExpr(expr->data.cond.expr1) &&
+                IRO_IsOptimizableExpr(expr->data.cond.expr2)) {
+                ok = TRUE;
+            }
+            break;
+        case EFUNCCALL:
+        case EFUNCCALLP:
+            ok = IRO_IsOptimizableExpr(expr->data.funccall.funcref);
+            for (list = expr->data.funccall.args; list && ok; list = list->next) {
+                ok = IRO_IsOptimizableExpr(list->node);
+            }
+            break;
+        case EOBJREF:
+            if (CParser_GetTypeQualifiers(expr->data.objref->type, expr->data.objref->qual) &
+                IRO_UNFOLLOWABLE_QUALS) {
+                ok = FALSE;
+            }
+            break;
+        case ENULLCHECK:
+            ok = IRO_IsOptimizableExpr(expr->data.nullcheck.nullcheckexpr) &&
+                IRO_IsOptimizableExpr(expr->data.nullcheck.condexpr);
+            break;
+        case EGCCASM:
+            ok = FALSE;
+            break;
+        case EINTCONST:
+        case EFLOATCONST:
+        case ESTRINGCONST:
+        case EPRECOMP:
+        case ELABEL:
+        case ESCOPEBEGIN:
+        case ESCOPEEND:
+        case EINFO:
+        case EMFPOINTER:
+        case ETEMP:
+        case ELOCOBJ:
+        case EARGOBJ:
+        case ESETCONST:
+        case ENEWEXCEPTION:
+        case ENEWEXCEPTIONARRAY:
+        case EINITTRYCATCH:
+        case EOBJACCESS:
+        case ETEMPLDEP:
+        case ECTORINIT:
+        case ESTMT:
+        case E80:
+        case EINSTRUCTION:
+        case EDEFINE:
+        case EREUSE:
+        case EASSBLK:
+        case ECONDASS:
+            break;
+        default:
+            if (expr->type < MAXEXPR) {
+                // the binary operators
+                ok = IRO_IsOptimizableExpr(expr->data.diadic.left) &&
+                    IRO_IsOptimizableExpr(expr->data.diadic.right);
+            }
+            break;
+    }
+    return ok;
+}
+
+// 0x545A20: whether the optimizer may transform the function, or only linearize it and put it
+// back: every expression it can follow, every assembly statement one it can model
+Boolean IRO_IsOptimizable(Statement* stmt) {
+    Boolean ok;
+
+    ok = TRUE;
+    while (stmt && ok) {
+        switch (stmt->type) {
+            case ST_EXPRESSION:
+            case ST_SWITCH:
+            case ST_IFGOTO:
+            case ST_IFNGOTO:
+            case ST_BEGINCATCH:
+            case ST_ENDCATCH:
+            case ST_ENDCATCHDTOR:
+            case ST_GOTOEXPR:
+                ok = IRO_IsOptimizableExpr(stmt->expr);
+                break;
+            case ST_RETURN:
+                if (stmt->expr) {
+                    ok = IRO_IsOptimizableExpr(stmt->expr);
+                }
+                break;
+            case ST_ASM:
+                if (copts.unk1FD[0] && IRO_GetAsmEffectsHook) {
+                    IROAsmEffects effects IRO_ASM_EFFECTS_INIT;
+                    IRO_GetAsmEffectsHook(stmt, &effects);
+                    if (effects.optimizationBarrier || effects.unmodeledControlFlow) {
+                        ok = FALSE;
+                    }
+                } else {
+                    ok = FALSE;
+                }
+                break;
+        }
+        stmt = stmt->next;
+    }
+    return ok;
+}
+#endif
+
 static void MarkAllSubExprs(IROLinear* linear) {
     IROLinear* scan;
 
@@ -2969,13 +3225,13 @@ static void MarkAllSubExprs(IROLinear* linear) {
         MarkSubExpr(scan);
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-3)
 #endif
@@ -3004,7 +3260,7 @@ static void CollectCatchObjects(Statement* first) {
     for (stmt = first; stmt; stmt = stmt->next) {
         if (stmt->type == ST_BEGINCATCH) {
             for (act = stmt->dobjstack; act; act = act->prev) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (act->type == EAT_CATCHBLOCK &&
                     act->data.catch_block.catch_type &&
 #else
@@ -3053,7 +3309,7 @@ Boolean IRO_IsCatchCopyAssignment(IROLinear* linear) {
             if (src && (dstObj = IRO_IsVariable(dst)) && IRO_IsVariable(src)) {
                 copy = NULL;
                 found = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (src->u.monadic->type == IROLinearOperand &&
                     src->u.monadic->u.node &&
 #else
@@ -3134,7 +3390,9 @@ void IRO_Linearize(Statement* stmt) {
 
     IRO_FirstLinear = IRO_LastLinear = NULL;
     IRO_NumLinear = 0;
+#if !MWCC_ARM // b137 decides before linearizing (IRO_IsOptimizable)
     DisableDueToAsm = FALSE;
+#endif
     IRO_HasSinCall = IRO_HasCosCall = IRO_HasDivide = FALSE;
 
     if (copts.microsoft_EH) {
@@ -3222,6 +3480,7 @@ void IRO_Linearize(Statement* stmt) {
             case ST_ASM:
                 linear = IRO_NewLinear(IROLinearAsm);
                 linear->u.asm_stmt = stmt;
+#if !MWCC_ARM
                 if (copts.optimizewithasm && IRO_GetAsmEffectsHook) {
                     IROAsmEffects effects IRO_ASM_EFFECTS_INIT;
                     IRO_GetAsmEffectsHook(stmt, &effects);
@@ -3231,6 +3490,7 @@ void IRO_Linearize(Statement* stmt) {
                 } else {
                     DisableDueToAsm = TRUE;
                 }
+#endif
                 break;
             default:
                 CError_FATAL(2327);
@@ -3246,7 +3506,13 @@ void IRO_Linearize(Statement* stmt) {
     linear->flags |= IROLF_StartsNode;
     LinkLinear(linear);
 
-    MarkAllSubExprs(IRO_FirstLinear);
+#if MWCC_ARM
+    IRO_UpdateFlagsOnInts(
+        IRO_FirstLinear
+    ); // b137 (0x5480EF): the flags too, not only the references
+#else
+                MarkAllSubExprs(IRO_FirstLinear);
+#endif
     IRO_CheckForUserBreak();
 }
 #undef CError_B145_SHIFT
@@ -3331,7 +3597,7 @@ void IRO_Linearize(Statement* stmt) {
             case ST_ASM:
                 linear = IRO_NewLinear(IROLinearAsm);
                 linear->u.asm_stmt = stmt;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x43B690): any asm statement turns the optimizer off
                 // for the function
                 DisableDueToAsm = TRUE;
@@ -3365,7 +3631,7 @@ void IRO_Linearize(Statement* stmt) {
     MarkAllSubExprs(IRO_FirstLinear);
     IRO_CheckForUserBreak();
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3379,14 +3645,17 @@ static Statement* NewStatement(IROLinear* linear, StatementType sttype) {
     if (linear->stmt) {
         stmt->dobjstack = linear->stmt->dobjstack;
         stmt->sourceoffset = linear->stmt->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         stmt->sourcefilepath = linear->stmt->sourcefilepath;
+#endif
+#if MWCC_ARM
+        stmt->sourceline = linear->stmt->sourceline; // b137 copies the 0xC-byte position
 #endif
         stmt->value = linear->stmt->value;
         stmt->flags = linear->stmt->flags;
     } else {
         stmt->sourceoffset = -1;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         stmt->sourcefilepath = NULL;
 #endif
     }
@@ -3402,8 +3671,8 @@ ENode* IRO_NewENode(ENodeType nodetype) {
 }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-3)
 #endif
@@ -3428,7 +3697,7 @@ static ENode* BuildExpr(IROLinear* linear) {
         case IROLinearOperand:
             if (copts.microsoft_EH) {
                 copy = NULL;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 if (linear->type == IROLinearOperand &&
                     linear->u.node &&
                     linear->u.node->type == EOBJREF) {
@@ -3452,7 +3721,7 @@ static ENode* BuildExpr(IROLinear* linear) {
             *enode = *linear->u.node;
             break;
         case IROLinearOp1Arg:
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
             if (linear->nodetype == EINDIRECT && linear->u.monadic->nodetype == EOBJREF) {
                 Type* ptype = linear->u.monadic->u.node->rtype;
                 if (ptype && ptype->type == TYPEPOINTER && TPTR_TARGET(ptype) && linear->rtype) {
@@ -3487,7 +3756,7 @@ static ENode* BuildExpr(IROLinear* linear) {
             enode->flags = linear->nodeflags;
             enode->data.diadic.left = BuildExpr(linear->u.diadic.left);
             enode->data.diadic.right = BuildExpr(linear->u.diadic.right);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             if (copts.opt_defineargorder &&
                 IRO_Hook2 &&
                 linear->u.diadic.right->index < linear->u.diadic.left->index) {
@@ -3536,6 +3805,21 @@ static ENode* BuildExpr(IROLinear* linear) {
                 enode->cost = 200;
             }
             break;
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (BuildExpr 0x548410)
+            enode = IRO_NewENode(EINFO);
+            enode->flags = linear->nodeflags;
+            enode->data.info.kind = linear->u.info.kind;
+            if (linear->u.info.operand) {
+                enode->data.info.expr = BuildExpr(linear->u.info.operand);
+                enode->cost = enode->data.info.expr->cost;
+            } else {
+                enode->data.info.expr = NULL;
+                enode->cost = 0;
+            }
+            enode->rtype = IRO_UnqualifiedType(linear->rtype);
+            break;
+#endif
         case IROLinearScope:
             enode = IRO_NewENode(linear->u.node->type);
             *enode = *linear->u.node;
@@ -3662,7 +3946,7 @@ static ENode* BuildExpr(IROLinear* linear) {
     enode->pointsTo = linear->pointsToFunction;
     return enode;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3773,11 +4057,14 @@ Statement* IRO_Delinearize(IRONode* node, IROLinear* linear) {
                     case IROLinearOp1Arg:
                     case IROLinearOp2Arg:
                     case IROLinearOp3Arg:
+#if MWCC_ARM
+                    case IROLinearInfo:
+#endif
                     case IROLinearScope:
                     case IROLinearFunccall:
                         if (!copts.opt_markcounterloops ||
                             ((scanlin->type != IROLinearOp1Arg || !scanlin->u.op1x.counterUpdate) &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                              (scanlin->type != IROLinearOp2Arg ||
                               !scanlin->u.op2x.counterUpdate))) {
 #else
@@ -4094,8 +4381,8 @@ void IRO_RenumberInts(void) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
@@ -4105,13 +4392,34 @@ void IRO_RenumberInts(void) {
 #define CError_B145_SHIFT 17 // b145 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -1 // b119 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -1 // b95 asserts
+#if MWCC_ARM
+static int trav_ininfo; // b137 passes it as TravExprToUpdateFlags' second argument
+#endif
 static void TravExprToUpdateFlags(IROLinear* linear) {
     int i;
 
     linear->flags &=
         ~(IROLF_Assigned | IROLF_ReplaceCSE | IROLF_Used | IROLF_Ind | IROLF_Subs |
           IROLF_LoopInvariant | IROLF_Ris | IROLF_Immind | IROLF_CouldError | IROLF_Unk200000);
+#if MWCC_ARM
+    linear->flags &= ~IROLF_InInfo;
+    if (trav_ininfo) {
+        linear->flags |= IROLF_InInfo;
+    }
+#endif
     switch (linear->type) {
+#if MWCC_ARM
+        case IROLinearInfo: // b137: it and everything under it are marked
+            linear->flags |= IROLF_InInfo;
+            if (linear->u.info.operand) {
+                trav_ininfo++;
+                TravExprToUpdateFlags(linear->u.info.operand);
+                trav_ininfo--;
+            }
+            break;
+#endif
         case IROLinearOperand:
         case IROLinearScope:
             break;
@@ -4150,13 +4458,15 @@ static void TravExprToUpdateFlags(IROLinear* linear) {
             IRO_Dump(
                 "Oh, oh, bad expression type in TravExprToUpdateFlags at: %d\n", linear->index
             );
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             CError_FATAL(3071);
 #else
                         CError_FATAL(3114);
 #endif
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #undef CError_B145_SHIFT
@@ -4210,14 +4520,14 @@ static void TravExprToUpdateFlags(IROLinear* linear) {
             CError_FATAL(2860);
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-7)
 #endif
@@ -4239,6 +4549,9 @@ void IRO_UpdateFlagsOnInts(IROLinear* first) {
                 case IROLinearOp1Arg:
                 case IROLinearOp2Arg:
                 case IROLinearOp3Arg:
+#if MWCC_ARM
+                case IROLinearInfo:
+#endif
                 case IROLinearScope:
                 case IROLinearFunccall:
                     TravExprToUpdateFlags(linear);
@@ -4342,7 +4655,7 @@ void IRO_UpdateFlagsOnInts(void) {
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -4373,6 +4686,380 @@ void IRO_RestoreLinearIR(IROLinearIRSave* save) {
     CurrStmt = save->currStmt;
     PrevStmt = save->prevStmt;
 }
+
+#if !MWCC_OLD
+static char* nodenames[IRO_MAXEXPR];
+
+void IRO_InitializeNodeNamesArray(void) {
+    int i;
+    for (i = 0; i < IRO_MAXEXPR; i++) {
+        nodenames[i] = "";
+    }
+
+    nodenames[EPOSTINC] = "EPOSTINC";
+    nodenames[EPOSTDEC] = "EPOSTDEC";
+    nodenames[EPREINC] = "EPREINC";
+    nodenames[EPREDEC] = "EPREDEC";
+    nodenames[EINDIRECT] = "EINDIRECT";
+    nodenames[EMONMIN] = "EMONMIN";
+    nodenames[EBINNOT] = "EBINNOT";
+    nodenames[ELOGNOT] = "ELOGNOT";
+    nodenames[EFORCELOAD] = "EFORCELOAD";
+    nodenames[EMUL] = "EMUL";
+    nodenames[EMULV] = "EMULV";
+    nodenames[EDIV] = "EDIV";
+    nodenames[EMODULO] = "EMODULO";
+    nodenames[EADDV] = "EADDV";
+    nodenames[ESUBV] = "ESUBV";
+    nodenames[EADD] = "EADD";
+    nodenames[ESUB] = "ESUB";
+    nodenames[ESHL] = "ESHL";
+    nodenames[ESHR] = "ESHR";
+    nodenames[ELESS] = "ELESS";
+    nodenames[EGREATER] = "EGREATER";
+    nodenames[ELESSEQU] = "ELESSEQU";
+    nodenames[EGREATEREQU] = "EGREATEREQU";
+    nodenames[EEQU] = "EEQU";
+    nodenames[ENOTEQU] = "ENOTEQU";
+    nodenames[EAND] = "EAND";
+    nodenames[EXOR] = "EXOR";
+    nodenames[EOR] = "EOR";
+    nodenames[ELAND] = "ELAND";
+    nodenames[ELOR] = "ELOR";
+    nodenames[EASS] = "EASS";
+    nodenames[EMULASS] = "EMULASS";
+    nodenames[EDIVASS] = "EDIVASS";
+    nodenames[EMODASS] = "EMODASS";
+    nodenames[EADDASS] = "EADDASS";
+    nodenames[ESUBASS] = "ESUBASS";
+    nodenames[ESHLASS] = "ESHLASS";
+    nodenames[ESHRASS] = "ESHRASS";
+    nodenames[EANDASS] = "EANDASS";
+    nodenames[EXORASS] = "EXORASS";
+    nodenames[EORASS] = "EORASS";
+    nodenames[ECOMMA] = "ECOMMA";
+    nodenames[EMIN] = "EMIN";
+    nodenames[EMAX] = "EMAX";
+    nodenames[EPMODULO] = "EPMODULO";
+    nodenames[EROTL] = "EROTL";
+    nodenames[EROTR] = "EROTR";
+    nodenames[EBCLR] = "EBCLR";
+    nodenames[EBTST] = "EBTST";
+    nodenames[EBSET] = "EBSET";
+    nodenames[ETYPCON] = "ETYPCON";
+    nodenames[EBITFIELD] = "EBITFIELD";
+    nodenames[EINTCONST] = "EINTCONST";
+    nodenames[EFLOATCONST] = "EFLOATCONST";
+    nodenames[ESTRINGCONST] = "ESTRINGCONST";
+    nodenames[ECOND] = "ECOND";
+    nodenames[EFUNCCALL] = "EFUNCCALL";
+    nodenames[EFUNCCALLP] = "EFUNCCALLP";
+    nodenames[EOBJREF] = "EOBJREF";
+    nodenames[ENULLCHECK] = "ENULLCHECK";
+    nodenames[EPRECOMP] = "EPRECOMP";
+    nodenames[ELABEL] = "ELABEL";
+    nodenames[ESCOPEBEGIN] = "ESCOPEBEGIN";
+    nodenames[ESCOPEEND] = "ESCOPEEND";
+    nodenames[EMFPOINTER] = "EMFPOINTER";
+    nodenames[ETEMP] = "ETEMP";
+    nodenames[ELOCOBJ] = "ELOCOBJ";
+    nodenames[EARGOBJ] = "EARGOBJ";
+    nodenames[ESETCONST] = "ESETCONST";
+    nodenames[ENEWEXCEPTION] = "ENEWEXCEPTION";
+    nodenames[ENEWEXCEPTIONARRAY] = "ENEWEXCEPTIONARRAY";
+    nodenames[EINITTRYCATCH] = "EINITTRYCATCH";
+    nodenames[EOBJACCESS] = "EOBJACCESS";
+    nodenames[ETEMPLDEP] = "ETEMPLDEP";
+    nodenames[EPOINTERSTAR] = "EPOINTERSTAR";
+    nodenames[EDOTSTAR] = "EDOTSTAR";
+    nodenames[ECTORINIT] = "ECTORINIT";
+    nodenames[ESTMT] = "ESTMT";
+    nodenames[EINSTRUCTION] = "EINSTRUCTION";
+    nodenames[EDEFINE] = "EDEFINE";
+    nodenames[EREUSE] = "EREUSE";
+    nodenames[EASSBLK] = "EASSBLK";
+    nodenames[ECONDASS] = "ECONDASS";
+}
+
+static void DumpString(const char* str, UInt32 len) {
+    while (len--) {
+        switch (*str) {
+            case 0:
+                IRO_Dump("\\x00");
+                break;
+            case 7:
+                IRO_Dump("\\a");
+                break;
+            case 8:
+                IRO_Dump("\\b");
+                break;
+            case 12:
+                IRO_Dump("\\f");
+                break;
+            case 10:
+                IRO_Dump("\\n");
+                break;
+            case 13:
+                IRO_Dump("\\r");
+                break;
+            case 9:
+                IRO_Dump("\\t");
+                break;
+            case 11:
+                IRO_Dump("\\v");
+                break;
+            case '\'':
+            case '"':
+            case '\\':
+            case '?':
+                IRO_Dump("%c", '\\');
+            default:
+                IRO_Dump("%c", *str);
+                break;
+        }
+        str++;
+    }
+}
+
+static void DumpENode(ENode* enode) {
+    char buf[64];
+
+    if (!IRO_Log) {
+        return;
+    }
+    switch (enode->type) {
+        case EOBJREF:
+        case ESCOPEBEGIN:
+        case ESCOPEEND:
+            IRO_Dump("%s", enode->data.objref->name->name);
+            break;
+        case EINTCONST:
+            CInt64_PrintDec(buf, enode->data.intval);
+            IRO_Dump("%s", buf);
+            break;
+        case EFLOATCONST:
+            IRO_Dump("%g", enode->data.floatval.data.value);
+            break;
+        case ESTRINGCONST:
+            if (enode->data.string.ispascal) {
+                IRO_Dump("\"\\p");
+                DumpString(enode->data.string.data, enode->data.string.size);
+                IRO_Dump("\"");
+            } else {
+                IRO_Dump("\"");
+                DumpString(enode->data.string.data, strlen(enode->data.string.data));
+                IRO_Dump("\"");
+            }
+            break;
+        case ELABEL:
+            IRO_Dump("%s", enode->data.label->uniquename->name);
+            break;
+    }
+}
+
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 15 // b95 asserts
+void DumpLinearNode(IROLinear* linear) {
+    int i;
+
+    if (!IRO_Log) {
+        return;
+    }
+
+    IRO_Dump("%4d: ", linear->index);
+    switch (linear->type) {
+        case IROLinearNop:
+            IRO_Dump("Nop");
+            break;
+        case IROLinearOperand:
+            IRO_Dump("Operand ");
+            DumpENode(linear->u.node);
+            break;
+        case IROLinearOp1Arg:
+            IRO_Dump("%s %d", nodenames[linear->nodetype], linear->u.monadic->index);
+            break;
+        case IROLinearOp2Arg:
+            IRO_Dump(
+                "%s %d %d",
+                nodenames[linear->nodetype],
+                linear->u.diadic.left->index,
+                linear->u.diadic.right->index
+            );
+            break;
+        case IROLinearGoto:
+            IRO_Dump("Goto %s", linear->u.label.label->name->name);
+            break;
+        case IROLinearGotoExpr:
+            IRO_Dump("GotoExpr %d", linear->u.monadic->index);
+            break;
+        case IROLinearIf:
+            IRO_Dump("If %d %s", linear->u.label.cond->index, linear->u.label.label->name->name);
+            break;
+        case IROLinearIfNot:
+            IRO_Dump("IfNot %d %s", linear->u.label.cond->index, linear->u.label.label->name->name);
+            break;
+        case IROLinearReturn:
+            IRO_Dump("Return ");
+            if (linear->u.monadic) {
+                IRO_Dump("%d", linear->u.monadic->index);
+            }
+            break;
+        case IROLinearLabel:
+            IRO_Dump("Label %s", linear->u.label.label->name->name);
+            break;
+        case IROLinearSwitch:
+            IRO_Dump("Switch %d", linear->u.swtch.cond->index);
+            break;
+        case IROLinearOp3Arg:
+            IRO_Dump(
+                "%s %d %d %d",
+                nodenames[linear->nodetype],
+                linear->u.args3.a->index,
+                linear->u.args3.b->index,
+                linear->u.args3.c->index
+            );
+            break;
+#if MWCC_ARM
+        case IROLinearInfo: // b137 (DumpLinearNode 0x54981D)
+            IRO_Dump("Info ");
+            switch (linear->u.info.kind) {
+                case 3:
+                    IRO_Dump("BLOCK_START ");
+                    break;
+                case 4:
+                    IRO_Dump("BLOCK_END ");
+                    break;
+                case 5:
+                    IRO_Dump("LOCALVAR ");
+                    break;
+                default:
+                    CError_FATAL(3749);
+            }
+            if (linear->u.info.operand) {
+                IRO_Dump("%d", linear->u.info.operand->index);
+            }
+            break;
+#endif
+        case IROLinearScope:
+            IRO_Dump("%s ", nodenames[linear->nodetype]);
+            DumpENode(linear->u.node);
+            break;
+        case IROLinearFunccall:
+            IRO_Dump("Funccall %d(", linear->u.funccall.callee->index);
+            for (i = 0; i < linear->u.funccall.argCount; i++) {
+                IRO_Dump("%d", linear->u.funccall.args[i]->index);
+                if (i < (linear->u.funccall.argCount - 1)) {
+                    IRO_Dump(",");
+                }
+            }
+            IRO_Dump(")");
+            break;
+        case IROLinearBeginCatch:
+            IRO_Dump("BeginCatch %d", linear->u.ctch.linear->index);
+            break;
+        case IROLinearEndCatch:
+            IRO_Dump("EndCatch %d", linear->u.monadic->index);
+            break;
+        case IROLinearEndCatchDtor:
+            IRO_Dump("EndCatchDtor %d", linear->u.monadic->index);
+            break;
+        case IROLinearEnd:
+            IRO_Dump("End");
+            break;
+        case IROLinearAsm:
+            if (linear->u.asm_stmt) {
+                IRO_Dump("Asm [%s]", InlineAsm_DumpStatement(linear->u.asm_stmt));
+            } else {
+                IRO_Dump("Asm");
+            }
+            break;
+        default:
+            CError_FATAL(3556);
+    }
+
+    if (copts.opt_dumptypes && linear->rtype) {
+        IRO_DumpType(linear->rtype);
+    }
+    if (linear->flags & IROLF_Assigned) {
+        IRO_Dump(" <assigned>");
+    }
+    if (linear->flags & IROLF_Used) {
+        IRO_Dump(" <used>");
+    }
+    if (linear->flags & IROLF_Ind) {
+        IRO_Dump(" <ind>");
+    }
+    if (linear->flags & IROLF_Subs) {
+        IRO_Dump(" <subs>");
+    }
+    if (linear->flags & IROLF_LoopInvariant) {
+        IRO_Dump(" <loop invariant>");
+    }
+    if (linear->flags & IROLF_BeginLoop) {
+        IRO_Dump(" <begin loop>");
+    }
+    if (linear->flags & IROLF_EndLoop) {
+        IRO_Dump(" <end loop>");
+    }
+    if (linear->flags & IROLF_Ris) {
+        IRO_Dump(" <ris>");
+    }
+    if (linear->flags & IROLF_Immind) {
+        IRO_Dump(" <immind>");
+    }
+    if (linear->flags & IROLF_Reffed) {
+        IRO_Dump(" <reffed>");
+    }
+    if (linear->flags & IROLF_VecOp) {
+        IRO_Dump(" <vec op>");
+    }
+    if (linear->flags & IROLF_VecOpBase) {
+        IRO_Dump(" <vec op_base>");
+    }
+    if (linear->flags & IROLF_CounterLoop) {
+        IRO_Dump(" <counter loop>");
+    }
+    if (linear->flags & IROLF_BitfieldIndirect) {
+        IRO_Dump(" <bitfield_indirect>");
+    }
+    if (linear->flags & IROLF_CouldError) {
+        IRO_Dump(" <could_error>");
+    }
+    if (linear->flags & IROLF_Unk200000) {
+        IRO_Dump(" <inv_ass_cand>");
+    }
+#if MWCC_ARM
+    if (linear->flags & IROLF_InInfo) {
+        IRO_Dump(" <info>");
+    }
+#endif
+
+    if (linear->rtype && CParser_IsVolatile(linear->rtype, linear->nodeflags & ENODE_FLAG_QUALS)) {
+        IRO_Dump(" <volatile>");
+    }
+
+    if (IS_LINEAR_ENODE(linear, EOBJREF)) {
+        if (is_volatile_object(linear->u.node->data.objref)) {
+            IRO_Dump(" <volatile obj>");
+        }
+    }
+
+    IRO_Dump("\n");
+}
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+
+static void DumpAct(IROLinear* linear, Boolean isFirst) {
+    if (!isFirst) {
+        DumpLinearNode(linear);
+    }
+}
+
+void IRO_DumpIntTree(IROLinear* linear) {
+    IRO_WalkTree(linear, DumpAct);
+}
+#endif
+
 #if MWCCPSP
 
 #endif

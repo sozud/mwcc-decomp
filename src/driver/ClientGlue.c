@@ -7,7 +7,7 @@
 #include "driver/Resources.h"
 #include "driver/ResourceStrings.h"
 #include <string.h>
-#if MWCCPS2
+#if MWCCPS2 || MWCC_ARM
 #include "compiler/win32.h"
 // declared here, not in win32.h: new declarations there renumber other units' statics
 __declspec(dllimport) DWORD __stdcall GetModuleFileNameA(
@@ -17,7 +17,7 @@ __declspec(dllimport) HMODULE __stdcall LoadLibraryA(LPCSTR lpLibFileName);
 __declspec(dllimport) BOOL __stdcall FreeLibrary(HMODULE hLibModule);
 #endif
 
-#if MWCCPS2
+#if MWCCPS2 || MWCC_ARM
 // b210 first looks for the string table in the exe's own Win32 resources
 int __stdcall RegisterResource(const char* name, SInt16 rsrcid, const char** list) {
     char str[256];
@@ -67,19 +67,31 @@ int __stdcall RegisterResource(const char* name, SInt16 rsrcid, const char** lis
 #endif
 
 int __stdcall RegisterStaticPlugin(const BasePluginCallbacks* callbacks) {
+#if MWCC_ARM
+    return Plugins_Add(Plugin_New(callbacks, NULL, NULL, NULL, NULL));
+#else
     return Plugins_Add(Plugin_New(callbacks, NULL, NULL));
+#endif
 }
 
 int __stdcall RegisterStaticCompilerLinkerPlugin(
     const BasePluginCallbacks* callbacks, const CompilerLinkerPluginCallbacks* cl_callbacks
 ) {
+#if MWCC_ARM
+    return Plugins_Add(Plugin_New(callbacks, cl_callbacks, NULL, NULL, NULL));
+#else
     return Plugins_Add(Plugin_New(callbacks, cl_callbacks, NULL));
+#endif
 }
 
 int __stdcall RegisterStaticParserPlugin(
     const BasePluginCallbacks* callbacks, const ParserPluginCallbacks* pr_callbacks
 ) {
+#if MWCC_ARM
+    return Plugins_Add(Plugin_New(callbacks, NULL, pr_callbacks, NULL, NULL));
+#else
     return Plugins_Add(Plugin_New(callbacks, NULL, pr_callbacks));
+#endif
 }
 
 void __stdcall SetBuildTarget(OSType cpu, OSType os) {

@@ -10,6 +10,10 @@ Boolean Proj_Initialize(Project* this) {
     return TRUE;
 }
 
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT (-1)
+#endif
 Boolean Proj_Terminate(Project* this) {
     OS_ASSERT(25, this != NULL);
 

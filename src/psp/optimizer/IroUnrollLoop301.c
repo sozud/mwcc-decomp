@@ -23,6 +23,7 @@
 #include "compiler/CParser.h"
 #include "compiler/enode.h"
 #include "compiler/IroDump.h"
+#include "compiler/IroEval.h"
 #include "compiler/IroFlowgraph.h"
 #include "compiler/IroLinearForm.h"
 #include "compiler/IroLoop301.h"
@@ -37,23 +38,13 @@
 #define UNROLL_FILE "IroUnrollLoop.c"
 
 // IroLoop.c (3.0.1)
-extern IRONaturalLoop* IRO_FindLoopHeaders301(void); // FindLoopHeaders, 0x589B20
-extern void IRO_AddLoopPreds(IRONode* fnode, BitVector* bv);
-extern IROLinear* func_00588A10(
-    IRONaturalLoop* loop, IROLoopInd301* ind
-); // the induction's start value
-extern void func_00589A80(IRONaturalLoop* loops); // free the loop records
 extern Boolean func_00584670(IRONaturalLoop* loop, Boolean withConds); // trip count
 extern void func_00588880(IROLinear* nd, Boolean isFirst, void* arg);
 // IroUtil.c / IroType.c / others (3.0.1)
 extern void func_005530D0(IROLinear* linear, IROWalkTreeArgFunc func, void* arg);
-extern Boolean func_00555C60(IROLinear* nd); // an int or float constant
 extern Boolean func_00555B60(IROLinear* linear, int* powvalue); // 2^n constant
-extern Type* func_0055A650(Type* type); // the integer type for a pointer type
 extern Type* func_0055A660(void); // the pointer-difference type
 extern IROLinear* func_00552790(Object* obj); // *&obj
-extern void func_0058C530(IROLinear* nd); // IroEval.c
-extern IROLinear* func_00554440(CLabel* label, IROLinear* start);
 extern Statement* IRO_PreLinearize301(Statement* stmt);
 extern CInt64 cint64_negone;
 
@@ -140,7 +131,7 @@ static void NopNonLabels(IRONode* node) {
 // reference (the left side). The counted-loop builders first run the
 // constant evaluator over the value; the while-loop builders do not, and
 // 0x5604B0 leaves the value without the reffed flag.
-#if MWCCPS2 // b210 inlines it into every builder
+#if MWCC_PS2_SHARED // b210 inlines it into every builder
 inline
 #endif
     static IROLinear* AssignToNewTemp(
@@ -149,9 +140,14 @@ inline
     Object* obj;
     IROLinear* ass;
 
+#if PS2_BEFORE(119)
+    // b95 (0x5661D0, 0x5663A0, ...): no builder runs the constant evaluator first
+    (void)eval;
+#else
     if (eval) {
         func_0058C530(value);
     }
+#endif
     obj = create_temp_object(type);
     IRO_FindVar(obj, TRUE, TRUE);
     ass = IRO_NewLinear(IROLinearOp2Arg);
@@ -163,7 +159,7 @@ inline
     ass->u.diadic.left->u.monadic->flags |= IROLF_Assigned | IROLF_Ind;
     ass->u.diadic.right = value;
     if (reff) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         ass->u.diadic.right->flags |= IROLF_Reffed;
 #else
         value->flags |= IROLF_Reffed;
@@ -172,33 +168,6 @@ inline
     ass->rtype = type;
     IRO_AddToList(ass, list);
     return ass->u.diadic.left;
-}
-
-// IroLoop.c's ComputeLoopBody (0x589940, static there): the nodes of the loop
-static void ComputeLoopBody(IRONaturalLoop* loop) {
-    IRONode* header;
-    IRONode* pred;
-    BitVector* bv;
-    UInt16 i;
-
-    if (loop->nodes) {
-        IRO_free(loop->nodes);
-        loop->nodes = NULL;
-    }
-    header = loop->header;
-    Bv_AllocVector(&bv, IRO_NumNodes + 1);
-    Bv_Clear(bv);
-    Bv_SetBit(header->index, bv);
-    for (i = 0; i < header->numpred; i++) {
-        pred = IRO_NodeTable[header->pred[i]];
-        if (Bv_IsBitSet(header->index, pred->dom)) {
-            Bv_SetBit(pred->index, bv);
-            if (pred != header) {
-                IRO_AddLoopPreds(pred, bv);
-            }
-        }
-    }
-    loop->nodes = bv;
 }
 
 // 0x561280
@@ -258,7 +227,7 @@ void func_00587340(IRONaturalLoop* loops) {
 }
 
 // 0x5887E0 (IroLoop.c): free the induction update linears list
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0055CFC0)
 #endif
 void func_005887E0(IRONaturalLoop* loop) {
@@ -275,7 +244,7 @@ void func_005887E0(IRONaturalLoop* loop) {
 }
 
 // 0x588820 (IroLoop.c): collect the counting induction's update linears
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0055CFC0)
 #endif
 void func_00588820(IRONaturalLoop* loop) {
@@ -285,31 +254,41 @@ void func_00588820(IRONaturalLoop* loop) {
 }
 
 // 0x5888B0 (IroLoop.c): the induction side of the loop test
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 __declspec(noinline) // b210 calls it (func_0055D090)
 #endif
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 2 // b145 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -6 // b119 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -1 // b95 asserts
 IROLinear* func_005888B0(IRONaturalLoop* loop) {
     IROLinear* cond = loop->cond;
+    IROLinear* nd;
 
     if (cond->type == IROLinearOp2Arg) {
-        return (loop->flags & LP301_INDUCTION_AT_LEFT) ? cond->u.diadic.left : cond->u.diadic.right;
+        if (loop->flags & LP301_INDUCTION_AT_LEFT) {
+            nd = cond->u.diadic.left;
+        } else {
+            nd = cond->u.diadic.right;
+        }
+    } else if (cond->type == IROLinearOp1Arg) {
+        nd = cond->u.monadic;
+    } else {
+        CError_Internal("IroLoop.c", CError_B145_LINE(0x870));
     }
-    if (cond->type == IROLinearOp1Arg) {
-        return cond->u.monadic;
-    }
-    CError_Internal("IroLoop.c", CError_B145_LINE(0x870));
-    return NULL;
+    return nd;
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
-#if MWCCPS2 // b210's calls pass only the induction (func_00583FD0 ignores the type)
+// b210's calls pass only the induction (func_00583FD0 ignores the type)
+#if MWCC_PS2_SHARED
 #define IND_STEP(ind) (((CInt64 (*)(IROLoopInd301*))func_00583FD0)(ind))
 #else
 #define IND_STEP(ind) func_00583FD0(ind, NULL)
@@ -393,7 +372,9 @@ void func_0055CDE0(
 // statement and linearized again with the linear state saved around it)
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -24 // b145 asserts
-#if MWCCPS2 && !MWCC_CORE
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 24 // b151 asserts
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 RelinearizeExpr, b210): the first node in a local (the PS2 b198
 // decompilation's); b210 leaves the last expression unset (the list always holds one)
 void func_0055CF00(IROLinear* expr, IROList* list) {
@@ -423,12 +404,14 @@ void func_0055CF00(IROLinear* expr, IROList* list) {
     list->tail->next = NULL;
     func_00561320(&state);
 }
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
 #else
 void func_0055CF00(IROLinear* expr, IROList* list) {
     IROLinearState state;
     Statement* stmt;
     IROLinear* nd;
-#if MWCCPS2 // b210 leaves it unset (the list always holds an expression)
+#if MWCC_PS2_SHARED // b210 leaves it unset (the list always holds an expression)
     IROLinear* last;
 #else
     IROLinear* last = NULL;
@@ -1106,7 +1089,9 @@ IROLinear* func_0055E500(
 // ((bound - (init + adjust)) + step [+-1 for < / >]) / step
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -1 // b145 asserts
-#if MWCCPS2 && !MWCC_CORE
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 1 // b151 asserts
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // b210/b198 (0x571350): the count built in every case, then one assignment to a temporary
 IROLinear* func_0055E6D0(IROList* list, IRONaturalLoop* loop, CInt64 adjust) {
     IROLinear* ass;
@@ -1302,7 +1287,7 @@ IROLinear* func_0055E6D0(IROList* list, IRONaturalLoop* loop, CInt64 adjust) {
             IRO_DuplicateExpr(loop->countExpr.tail, list);
             expr = list->tail;
         }
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 does not evaluate the count first
+#if !(!MWCCPS2 || PS2_SINCE(151)) // b145 does not evaluate the count first (b151 does)
         return AssignToNewTemp(expr, expr->rtype, list, FALSE, TRUE);
 #else
         return AssignToNewTemp(expr, expr->rtype, list, TRUE, TRUE);
@@ -1418,6 +1403,8 @@ IROLinear* func_0055E6D0(IROList* list, IRONaturalLoop* loop, CInt64 adjust) {
 #endif
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
 
 // 0x55EC40: the unroll factor (when no back end hook chooses it): at most
 // count / stride, the whole loop when that is within copts.unknownF6, else the
@@ -1728,7 +1715,7 @@ void func_0055F1B0(IRONaturalLoop* loop, CInt64 factor, UnrollWhilePattern* pat)
     pre = loop->preheader;
     ind = loop->induction;
     preLbl = pre->last->u.label.label;
-    target = func_00554440(preLbl, pre->last);
+    target = IRO_FindLabelNode(preLbl, pre->last);
 
     // the test, copied before the loop: exit when it fails
     IRO_InitList(&list);
@@ -2130,7 +2117,8 @@ IROLinear* func_00560100(IROLinear* count, CInt64 factor, IROList* list, IRONatu
 
 // 0x5602F0: a temporary holding (i / factor + 1) * factor (the next word
 // boundary)
-#if MWCCPS2 // b210/b198 (0x573640): the induction reference and the temporary written out
+// b210/b198 (0x573640): the induction reference and the temporary written out
+#if MWCC_PS2_SHARED
 IROLinear* func_005602F0(IROLoopInd301* ind, CInt64 factor, IROList* list) {
     Type* type;
     IROLinear* indnd;
@@ -2246,7 +2234,7 @@ IROLinear* func_005602F0(IROLoopInd301* ind, CInt64 factor, IROList* list) {
 
 // 0x5604B0: a temporary holding n + 1 (the count the while (n--) test
 // leaves)
-#if MWCCPS2 // b210/b198 (0x573810): the temporary's assignment written out
+#if MWCC_PS2_SHARED // b210/b198 (0x573810): the temporary's assignment written out
 IROLinear* func_005604B0(IROList* list, IRONaturalLoop* loop) {
     IROLinear* one;
     IROLinear* add;
@@ -2318,7 +2306,7 @@ Boolean func_00560840(IRONaturalLoop* loop, CInt64* factor, UnrollWhilePattern* 
     IROLoopInd301* ind;
     Type* type;
     UInt32 flags;
-#if MWCCPS2 // b210 leaves them to func_00560C50
+#if MWCC_PS2_SHARED // b210 leaves them to func_00560C50
     int numMatches;
     int numAssigns;
 #else
@@ -2397,7 +2385,7 @@ Boolean func_00560840(IRONaturalLoop* loop, CInt64* factor, UnrollWhilePattern* 
     }
     upd = ind->nd;
     if (upd->type == IROLinearOp2Arg) {
-        if (!(upd->nodetype == EADDASS && func_00555C60(upd->u.diadic.right))) {
+        if (!(upd->nodetype == EADDASS && IRO_IsConstant(upd->u.diadic.right))) {
             if (ind->nd->nodetype != EASS) {
                 IRO_Dump(
                     "IsWhileLoopUnrollable: No because induction assignment doesn't match pattern\n"
@@ -2407,7 +2395,7 @@ Boolean func_00560840(IRONaturalLoop* loop, CInt64* factor, UnrollWhilePattern* 
             right = ind->nd->u.diadic.right;
             if (!(right->type == IROLinearOp2Arg &&
                   right->nodetype == EADD &&
-                  func_00555C60(right->u.diadic.right))) {
+                  IRO_IsConstant(right->u.diadic.right))) {
                 IRO_Dump(
                     "IsWhileLoopUnrollable: No because induction EASS doesn't match pattern\n"
                 );
@@ -2430,7 +2418,7 @@ Boolean func_00560840(IRONaturalLoop* loop, CInt64* factor, UnrollWhilePattern* 
     func_00588820(loop);
     memset(pat, 0, sizeof(UnrollWhilePattern));
     for (node = IRO_FirstNode; node; node = node->nextnode) {
-#if MWCCPS2 // b210 shifts the bit number unsigned
+#if MWCC_PS2_SHARED // b210 shifts the bit number unsigned
         if (Bv_IsBitSet((UInt32)node->index, loop->nodes) && node != loop->header) {
 #else
         if (Bv_IsBitSet(node->index, loop->nodes) && node != loop->header) {
@@ -2507,7 +2495,7 @@ Boolean func_00560C50(
             pat->index = add->u.diadic.right;
             if (pat->index->type == IROLinearOp2Arg &&
                 pat->index->nodetype == ESHL &&
-                func_00555C60(pat->index->u.diadic.right)) {
+                IRO_IsConstant(pat->index->u.diadic.right)) {
                 pat->indexShift = pat->index->u.diadic.right->u.node->data.intval;
                 idx = pat->index->u.diadic.left;
             } else {
@@ -2529,7 +2517,7 @@ Boolean func_00560C50(
                 }
                 if (!(pat->bit->type == IROLinearOp2Arg &&
                       pat->bit->nodetype == ESHL &&
-                      func_00555C60(pat->bit->u.diadic.left))) {
+                      IRO_IsConstant(pat->bit->u.diadic.left))) {
                     return FALSE;
                 }
             } else if (value->type == IROLinearOp2Arg &&
@@ -2537,7 +2525,7 @@ Boolean func_00560C50(
                        nd->type == IROLinearOp2Arg &&
                        (nd->nodetype == EXORASS || nd->nodetype == EORASS)) {
                 pat->bit = value;
-                if (!func_00555C60(pat->bit->u.diadic.left)) {
+                if (!IRO_IsConstant(pat->bit->u.diadic.left)) {
                     return FALSE;
                 }
             } else if (value->type == IROLinearOp1Arg &&
@@ -2547,7 +2535,7 @@ Boolean func_00560C50(
                 pat->bit = value->u.monadic;
                 if (!(pat->bit->type == IROLinearOp2Arg &&
                       pat->bit->nodetype == ESHL &&
-                      func_00555C60(pat->bit->u.diadic.left))) {
+                      IRO_IsConstant(pat->bit->u.diadic.left))) {
                     return FALSE;
                 }
             } else {
@@ -2571,7 +2559,7 @@ Boolean func_00560C50(
             }
             shift = idx->u.diadic.right;
             maskNd = amount->u.diadic.right;
-            if (!func_00555C60(shift) || !func_00555C60(maskNd)) {
+            if (!IRO_IsConstant(shift) || !IRO_IsConstant(maskNd)) {
                 return FALSE;
             }
             wordBits = CInt64_Shl(cint64_one, shift->u.node->data.intval);
@@ -2600,7 +2588,7 @@ Boolean func_00560C50(
 
 // 0x561160: do bits << 0 .. bits << (count - 1) not overlap; *mask = their
 // union
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x00574620, b210): a for loop, the overlap in a local and the union in an else (the
 // PS2 b198 decompilation's)
 Boolean func_00561160(CInt64 count, CInt64 bits, CInt64* mask) {

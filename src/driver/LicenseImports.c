@@ -48,7 +48,7 @@ int lp_checkout(
     return 0;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 void lp_checkin(LP_HANDLE* handle) {}
 #else
 void lp_checkin(LP_HANDLE* handle) {}

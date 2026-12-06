@@ -5,7 +5,7 @@ game code and `librtanim`/`librtquat` with it (`-O2 -gccincludes`, `-O3`).
 
 011126 is b69's code with its own differences: 4,293 of b69's 4,494 functions are byte for byte in it
 (relocations and call operands masked), the other 201 changed. The native is b69's sources with
-`-DMWCCPS2_B69=1 -DMWCCPS2_B011126=1` (`MWCC_CORE_B011126`, include/compiler/mwcc_core.h), built by
+`-DMWCCPS2_B69=1 -DMWCCPS2_B011126=1` (`MWCC_OLD == OLD_011126`, include/compiler/mwcc_core.h), built by
 `native_b011126.py` through `../native_core.py`.
 
 | File | What |
@@ -22,7 +22,8 @@ Tools in `re/`: `fdiff.py ADDR [--noreg]` diffs one b69 function's x86 code agai
 ## Differences ported
 
 Every changed function in `worklist.txt` has been compared with 011126's code; the ports are in the
-shared sources under `MWCC_CORE == MWCC_CORE_B011126` with the 011126 address in a comment. About
+shared sources under `MWCC_OLD_011126_LINE` (011126 and 3.0.1 020123, which keeps them; the driver and the few
+that 020123 has as b69 stay under `OLD_IS(OLD_011126)`) with the 011126 address in a comment. About
 half the changed functions differ only in assert line numbers, string addresses, struct offsets
 (copts is 4 bytes smaller, File lost a field) or register allocation, and need nothing. The ports,
 by area:

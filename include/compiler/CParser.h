@@ -1,5 +1,5 @@
 #include "compiler/mwcc_core.h"
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #ifndef COMPILER_CPARSER_H
 #define COMPILER_CPARSER_H
 
@@ -64,8 +64,14 @@ enum {
 #define COPTS_FIELD(f, absent) (absent)
 #define COPTS_B210_OPTION(name, f)
 #define COPTS_B210_SET(f, v) ((void)0)
+#define COPTS_B151_FIELDS 0
+#define COPTS_B151_OPTION(name, f)
+#define COPTS_B151_SET(f, v) ((void)0)
+#define COPTS_B95_FIELDS 1 // (b87's missing fields, MWCCPS2_B87: never these builds)
+#define COPTS_B95_OPTION(name, f) name, OPT_OFFSET(f),
+#define COPTS_B95(stmt) stmt
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 /* mwccps2 2.3.3's copts (0x557BA0): 0xD2 bytes (initialize_compiler_options
    0x41FC80 clears 0xD2). Every field marked #pragma sits at the offset the
    compileroptions table gives (tools/mwccps2/re/b233/pragmas.txt; checked by
@@ -364,7 +370,7 @@ struct CompilerLinkerOptions {
     Boolean asmsemicolcomment;
     Boolean asmpoundcomment;
     // b69: inline_bottom_up at 0x050, cplusplus at 0x051 (pragma table)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // extra bytes sit before it is unverified
     UInt8 unknown66[4];
 #else
@@ -375,12 +381,12 @@ struct CompilerLinkerOptions {
     SInt32 inlinemaxsize;
     SInt32 inlinemaxtotalsize;
     UInt8 inline_bottom_up;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 inline_bottom_up_once; // b52 0x053
 #endif
     UInt8 cplusplus;
     UInt8 ecplusplus;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     char ARMconform;
 #endif
     char ARMscoping;
@@ -406,7 +412,7 @@ struct CompilerLinkerOptions {
     UInt8 som_env_check;
     UInt8 som_call_optimize;
     UInt8 booltruefalse; // b52 0x06c: bool and _Bool
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     Boolean old_enum_mangler;
 #endif
     UInt8 longlong;
@@ -431,7 +437,7 @@ struct CompilerLinkerOptions {
     char simple_prepdump;
     char line_prepdump;
     UInt8 fullpath_prepdump;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 unknown83_b52; // b52 0x083: no pragma
 #endif
     Boolean old_mtemplparser;
@@ -444,7 +450,7 @@ struct CompilerLinkerOptions {
     UInt8 const_strings;
     Boolean dumpir;
     UInt8 experimental;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 late_fixes; // b52 0x08e
 #endif
     UInt8 gcc_extensions;
@@ -455,7 +461,7 @@ struct CompilerLinkerOptions {
     char optEH;
     Boolean optEH2;
     Boolean new_mangler;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 parse_func_templ; // b52 0x097
     UInt8 parse_mfunc_templ;
     UInt8 old_depfunc_lookup;
@@ -466,7 +472,7 @@ struct CompilerLinkerOptions {
     UInt8 new_calldeduction; // b52 0x09e
 #endif
     Boolean fullpath_file;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 opt_classresults; // b52 0x0a0
     UInt8 ushort_wchar_t; // b52 0x0a1 (RECONF)
     UInt8 thread_safe_init; // b52 0x0a2
@@ -476,7 +482,7 @@ struct CompilerLinkerOptions {
     // are gone from b52's table); the field is kept here, unverified
     Boolean no_ansi_lib_builtin;
     char warningerrors;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 access_errors; // b52 0x0a6
 #endif
     char pedantic;
@@ -491,7 +497,7 @@ struct CompilerLinkerOptions {
     Boolean warn_hidevirtual;
     char warn_largeargs;
     Boolean warn_implicitconv;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 warn_impl_i2f_conv; // b52 0x0b3
     UInt8 warn_impl_f2i_conv;
     UInt8 warn_impl_s2u_conv;
@@ -502,7 +508,7 @@ struct CompilerLinkerOptions {
     Boolean warn_no_side_effect;
     Boolean warn_resultnotused;
     UInt8 warn_ptr_int_conv;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 warn_no_typename; // b52 0x0bc
     UInt8 warn_filenamecaps;
     UInt8 warn_filenamecaps_system;
@@ -510,7 +516,7 @@ struct CompilerLinkerOptions {
     UInt8 warn_pch_portability; // b52 0x0c0
 #endif
     UInt8 warn_uninitializedvar;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 warn_illunionmembers; // b52 0x0c2
     UInt8 warn_undefmacro;
 #endif
@@ -546,11 +552,11 @@ struct CompilerLinkerOptions {
     UInt8 strengthreduction;
     UInt8 strengthreductionstrict;
     UInt8 deadcode;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     UInt8 lifetimes;
 #endif
     UInt8 logopts;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 lifetimes; // b52 0x0e5
 #endif
     UInt8 unrolling;
@@ -560,7 +566,7 @@ struct CompilerLinkerOptions {
     UInt8 opt_pointer_analysis_mode;
     signed char unrollfactor;
     SInt8 unrollinstrfactor;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 unknownED_b52; // b52 0x0ed: no pragma
     // b52 0x0ee..0x120: the 3.0 optimizer switches (b69 has none), as in
     // tools/mwccpsp's 3.0.1 tree and in b52's pragma table order
@@ -617,7 +623,7 @@ struct CompilerLinkerOptions {
     UInt8 opt_scalarizeliveranges; // b52 0x120
 #endif
     UInt8 filesyminfo;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     UInt8 symstringtypes; // b52 0x122
 #endif
     UInt8 unknownfd;
@@ -628,7 +634,7 @@ struct CompilerLinkerOptions {
     CWDataType headtype;
     CWDataType texttype;
     struct HashNameNode* cursegmentname;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // fields b52's pragma table no longer places: an unverified tail
     char ARMconform;
     Boolean old_enum_mangler;
@@ -779,7 +785,7 @@ extern Object* Xicth_func;
 extern Object* Xecth_func;
 extern Object* Xunex_func;
 extern CompilerLinkerOptions copts;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 extern COptsT233 copts_tail;
 #define COPTS_T copts_tail
 #else
@@ -788,7 +794,7 @@ extern COptsT233 copts_tail;
 extern COptsX coptsx;
 #define COPTS_X coptsx
 // ushort_wchar_t: b52's copts has it (0x0a1, re/b52/pragmas.txt); b69's has not
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define COPTS_WCHAR copts
 #else
 #define COPTS_WCHAR COPTS_X
@@ -872,11 +878,14 @@ extern Object* CParser_FindDeallocationObject(
     Type* type, FuncArg* args, Boolean isArray, Boolean isGlobal, Boolean* includeSize
 );
 extern short is_memberpointerequal(Type* a, Type* b);
-extern short is_typeequal(Type* a, Type* b);
-extern short iscpp_typeequal(Type* a, Type* b);
+extern short is_typeequal(const Type* a, const Type* b);
+extern short iscpp_typeequal(const Type* a, const Type* b);
 extern short CParser_CompareArgLists(FuncArg* a, FuncArg* b);
-extern Boolean is_arglistsame(FuncArg* a, FuncArg* b);
-extern short is_typesame(Type* a, Type* b);
+#if MWCCPSP
+extern Boolean oldstylecompatible(const FuncArg* arg);
+#endif
+extern Boolean is_arglistsame(const FuncArg* a, const FuncArg* b);
+extern short is_typesame(const Type* a, const Type* b);
 extern Type* CParser_GetBoolType(void);
 extern Type* CParser_GetWCharType(void);
 extern short CParser_GetOperator(ENodeType t);
@@ -891,7 +900,7 @@ extern Boolean isdeclaration(
 extern Boolean islookaheaddeclaration(void);
 extern Type* CParser_ParseTypeID(UInt32* qual, Boolean* isTemplateName);
 extern Boolean CParser_TryParamList(Boolean stopAtComma);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern Type* CParser_RemoveTopMostQualifiers(Type* type, UInt32* qual);
 extern UInt32 CParser_GetTypeQualifiers(Type* type, UInt32 qual);
 extern UInt32 CParser_GetCVTypeQualifiers(Type* type, UInt32 qual);
@@ -907,14 +916,14 @@ extern Boolean CParser_IsReadOnly(Type* type, UInt32 qual);
 #endif
 #endif
 extern Boolean CParser_IsConst(Type* type, UInt32 qual);
-extern Boolean CParser_IsVolatile(Type* type, UInt32 qual);
+extern Boolean CParser_IsVolatile(const Type* type, UInt32 qual);
 extern Boolean is_const_object(Object* obj);
 extern Boolean is_volatile_object(Object* obj);
 extern Boolean CParserIsConstExpr(ENode* expr);
 extern Boolean CParserIsVolatileExpr(ENode* expr);
 extern Boolean CParser_HasInternalLinkage(const Object* obj);
 extern Boolean CParser_HasInternalLinkage2(const Object* obj);
-extern Boolean CParser_IsVirtualFunction(Object* obj, TypeClass** tclass, SInt32* index);
+extern Boolean CParser_IsVirtualFunction(const Object* obj, TypeClass** tclass, SInt32* index);
 extern Boolean is_pascal_object(Object* obj);
 extern void CParser_ParseAttribute(Type* type, DeclInfo* declinfo);
 extern void CParser_ParseDeclSpec(DeclInfo* declinfo, Boolean unused);
@@ -1001,17 +1010,27 @@ enum {
    field sits 1 (from 0x01e), 7 (from 0x02e) or 8 (from 0x050) bytes lower
    than b210's. no_branch_likely stays (0x026 in b145) without its pragma. COPTS_FIELD(name, value) reads such a field, and
    is `value` in a build without it. */
-#if MWCCPS2 && !defined(MWCCPS2_BUILD)
-#define MWCCPS2_BUILD 210
-#endif
 /* b198 already has b210's layout (identical compileroptions tables), so the
    fields arrived between b145 and b198. */
-#define COPTS_B210_FIELDS (!MWCCPS2 || MWCCPS2_BUILD >= 198)
-/* b119 (MWCCPS2_BUILD == 119) also lacks cse_vector_type (b145 0x043) and
+#define COPTS_B210_FIELDS (!MWCCPS2 || PS2_SINCE(198))
+/* b151 already has mwabi_bitfields (b151 0x048: its compileroptions table), and one byte fewer
+   after asmpoundcomment (oldprefixname stays at b145's 0x04c): asmsemicolcomment and
+   asmpoundcomment sit 1 byte higher than b145's, the rest where b145's are. */
+#define COPTS_B151_FIELDS (COPTS_B210_FIELDS || PS2_SINCE(151))
+/* b119 (PS2_BEFORE(120)) also lacks cse_vector_type (b145 0x043) and
    opt_constnonchanging (b145 0x12b) (pragma tables of both exes): fields
    from b145 0x044 sit 1 byte lower up to oldprefixname, whose alignment
    absorbs it, and from b145 0x12c on 1 byte lower again. */
-#define COPTS_B145_FIELDS (!MWCCPS2 || MWCCPS2_BUILD != 119)
+#define COPTS_B145_FIELDS (!MWCCPS2 || MWCC_OLD || PS2_SINCE(120))
+/* b95 (PS2_BEFORE(119)) also lacks cse_hard_reg_gpr/fpr/special (b119 0x034..0x036) and
+   cse_hard_reg_vu0 (b119 0x042) (pragma tables of both exes): fields from b119 0x037 sit 3
+   bytes lower, from 0x043 on 4 bytes lower. */
+#define COPTS_B119_FIELDS (!MWCCPS2 || MWCC_OLD || PS2_SINCE(119))
+/* b87 (PS2_BEFORE(95)) also lacks memoryrewrite (b95 0x040, no pragma), mips_option47
+   (b95 0x042) and mips_option3D (b95 0x046) (the pragma table, CMach_Get/SetBackEndOptions and
+   the processor setup of both exes): asmsemicolcomment/asmpoundcomment sit 2 bytes lower,
+   mips_option3C 2 and everything from oldprefixname on 4. */
+#define COPTS_B95_FIELDS (!PS2_BEFORE(95))
 /* COPTS_B210_OPTION (a compileroptions entry) and COPTS_B210_SET (a store)
    vanish in such a build; they keep the line numbers asserts encode. */
 /* b145's processor setup sets conditional_move where b210's sets
@@ -1027,7 +1046,437 @@ enum {
 #define COPTS_B210_OPTION(name, f)
 #define COPTS_B210_SET(f, v) ((void)0)
 #endif
+#if COPTS_B151_FIELDS
+#define COPTS_B151_OPTION(name, f) name, OPT_OFFSET(f),
+#define COPTS_B151_SET(f, v) (copts.f = (v))
+#else
+#define COPTS_B151_OPTION(name, f)
+#define COPTS_B151_SET(f, v) ((void)0)
+#endif
+/* the same for b87's missing fields: COPTS_B95_OPTION (a compileroptions entry) and
+   COPTS_B95(statement) vanish in b87 without moving the lines after them */
+#if COPTS_B95_FIELDS
+#define COPTS_B95_OPTION(name, f) name, OPT_OFFSET(f),
+#define COPTS_B95(stmt) stmt
+#else
+#define COPTS_B95_OPTION(name, f)
+#define COPTS_B95(stmt)
+#endif
 
+#if MWCC_ARM
+struct CompilerLinkerOptions {
+    // mwccarm b137 layout (tools/mwccarm/b137/re/gen_copts.py): placed by b137's compileroptions
+    // table (#pragma name -> offset); PSP 3.0.1 fields without a b137 pragma follow, not placed
+    UInt8 littleendian; // 0x000 #pragma little_endian
+    UInt8 unk001[1]; // 0x001
+    unsigned char debuglisting; // 0x002 #pragma debug_listing
+    UInt8 unk003; // 0x003 1 (b137_func_004F1A50)
+    SInt16 unk004; // 0x004 0xB010 (b137_func_004F1A50)
+    UInt8 unk006[4]; // 0x006
+    SInt32 unk00A; // 0x00a 150 (b137_func_004F1A50)
+    UInt8 processor; // 0x00e ARM CodeGen panel: the processor's index
+    UInt8 unk00F[1]; // 0x00f
+    UInt32 processorfeatures; // 0x010 the processor's feature bits (a table by index)
+    UInt8 fpu; // 0x014 ARM CodeGen panel; then set to 3
+    UInt8 unk015[1]; // 0x015
+    SInt32
+        sdata_threshold; // 0x016 objects up to this size go in sdata (ObjGen.c, ObjGen_GetObjectSection)
+    UInt8 thumb; // 0x01a #pragma thumb
+    UInt8 profile; // 0x01b #pragma profile
+    UInt8 stack_alloc_vla; // 0x01c #pragma stack_alloc_vla
+    UInt8 interworking; // 0x01d #pragma interworking
+    UInt8 PIC; // 0x01e #pragma PIC
+    UInt8 PID; // 0x01f #pragma PID
+    UInt8 ASHLA; // 0x020 #pragma ASHLA
+    UInt8 dead_stripping; // 0x021 #pragma dead_stripping
+    UInt8 unk022[2]; // 0x022
+    SInt32 unk024; // 0x024 cleared by ObjGen_Setup
+    UInt8 unk028[1]; // 0x028
+    UInt8 nintendo029[7]; // 0x029 bytes 2..8 of the Nintendo CodeGen panel (byte 9: rename_statics)
+    UInt8 rename_statics; // 0x030 statics get unique link names (ObjGen_RenameStatic); ObjGen_Setup
+    // clears it when symbolics are on
+    UInt8 big_switch; // 0x031 #pragma big_switch
+    UInt8 pace_native_object; // 0x032 #pragma pace_native_object
+    UInt8 armlet_callback; // 0x033 #pragma armlet_callback
+    UInt8 unk034[6]; // 0x034
+    UInt8 keepcomments; // 0x03a #pragma keepcomments
+    char trigraphs; // 0x03b #pragma trigraphs
+    char multibyteaware; // 0x03c #pragma multibyteaware
+    UInt8 dollar_identifiers; // 0x03d #pragma dollar_identifiers
+    UInt8 srcrelincludes; // 0x03e #pragma srcrelincludes
+    char flat_include; // 0x03f #pragma flat_include
+    char syspath_once; // 0x040 #pragma syspath_once
+    char always_import; // 0x041 #pragma always_import
+    UInt8 warn_filenamecaps; // 0x042 #pragma warn_filenamecaps
+    UInt8 warn_filenamecaps_system; // 0x043 #pragma warn_filenamecaps_system
+    Boolean fullpath_file; // 0x044 #pragma fullpath_file
+    char simple_prepdump; // 0x045 #pragma simple_prepdump
+    char line_prepdump; // 0x046 #pragma line_prepdump
+    UInt8 fullpath_prepdump; // 0x047 #pragma fullpath_prepdump
+    UInt8 space_prepdump; // 0x048 #pragma space_prepdump
+    UInt8 macro_prepdump; // 0x049 #pragma macro_prepdump
+    Boolean longlong_prepeval; // 0x04a #pragma longlong_prepeval
+    Boolean asmsemicolcomment; // 0x04b #pragma asmsemicolcomment
+    Boolean asmpoundcomment; // 0x04c #pragma asmpoundcomment
+    UInt8 warn_undefmacro; // 0x04d #pragma warn_undefmacro
+    UInt8 multibyteaware_preserve_literals; // 0x04e #pragma multibyteaware_preserve_literals
+    UInt8 msg_show_lineref; // 0x04f #pragma msg_show_lineref
+    UInt8 msg_show_realref; // 0x050 #pragma msg_show_realref
+    UInt8 pragma_prepdump; // 0x051 #pragma pragma_prepdump
+    UInt8 warn_illtokenpasting; // 0x052 #pragma warn_illtokenpasting
+    UInt8 new_textloading; // 0x053 #pragma new_textloading
+    UInt8 filestack_show_fullpath; // 0x054 #pragma filestack_show_fullpath
+    UInt8 allow_macro_redefs; // 0x055 #pragma allow_macro_redefs
+    UInt8 asm_accept_unterm_quote; // 0x056 #pragma asm_accept_unterm_quote
+    UInt8 showmessagenumber; // 0x057 #pragma showmessagenumber
+    char warningerrors; // 0x058 #pragma warning_errors
+    UInt8 unk059[1]; // 0x059
+    SInt32 unk05A; // 0x05a b137_func_00473E20 adds its seventh argument to it
+    Boolean supress_warnings; // 0x05e #pragma suppress_warnings
+    UInt8 unk05F[1]; // 0x05f
+    UInt8 oldprefixname[256]; // 0x060 the prefix file, a C string (initialize_compiler_options)
+    SInt32 unknown52; // 0x160 set to 15
+    SInt32 inlinemaxsize; // 0x164 default 256
+    SInt32 inlinemaxtotalsize; // 0x168 default 10000
+    SInt16 inlinelevel; // 0x16c
+    UInt8 unk16E[2]; // 0x16e
+    UInt8 inline_bottom_up; // 0x170 #pragma inline_bottom_up
+    UInt8 inline_bottom_up_once; // 0x171 #pragma inline_bottom_up_once
+    UInt8 cplusplus; // 0x172 #pragma cplusplus
+    UInt8 ecplusplus; // 0x173 #pragma ecplusplus
+    char ARMscoping; // 0x174 #pragma ARM_scoping
+    Boolean checkprotos; // 0x175 #pragma require_prototypes
+    UInt8 error_on_missingprotos; // 0x176 #pragma error_on_missingprotos
+    UInt8 onlystdkeywords; // 0x177 #pragma only_std_keywords
+    UInt8 enumsalwaysint; // 0x178 #pragma enumsalwaysint
+    UInt8 ANSIstrict; // 0x179 #pragma ANSI_strict
+    UInt8 mpwc_relax; // 0x17a #pragma mpwc_relax
+    UInt8 mpwc_newline; // 0x17b #pragma mpwc_newline
+    Boolean ignore_oldstyle; // 0x17c #pragma ignore_oldstyle
+    Boolean cpp_extensions; // 0x17d #pragma cpp_extensions
+    UInt8 pointercast_lvalue; // 0x17e #pragma pointercast_lvalue
+    char RTTI; // 0x17f #pragma RTTI
+    UInt8 delete_exception; // 0x180 #pragma delete_exception
+    UInt8 unk181[1]; // 0x181
+    Boolean oldalignment; // 0x182 #pragma oldalignment
+    UInt8 unsigned_char; // 0x183 #pragma unsigned_char
+    UInt8 auto_inline; // 0x184 #pragma auto_inline
+    UInt8 defer_codegen; // 0x185 #pragma defer_codegen
+    UInt8 booltruefalse; // 0x186 #pragma _Bool / bool
+    UInt8 longlong; // 0x187 #pragma longlong
+    UInt8 reject_floats; // 0x188 #pragma reject_floats
+    UInt8 longlong_enums; // 0x189 #pragma longlong_enums
+    UInt8 unk18A[1]; // 0x18a
+    UInt8 simple_class_byval; // 0x18b #pragma simple_class_byval
+    char wchar_type; // 0x18c #pragma wchar_type
+    UInt8 vbase_ctor_offset; // 0x18d #pragma vbase_ctor_offset
+    char def_inherited; // 0x18e #pragma def_inherited
+    UInt8 template_patch; // 0x18f #pragma template_patch
+    Boolean faster_pch_gen; // 0x190 #pragma faster_pch_gen
+    UInt8 array_new_delete; // 0x191 #pragma array_new_delete
+    UInt8 arg_dep_lookup; // 0x192 #pragma arg_dep_lookup
+    UInt8 suppress_init_code; // 0x193 #pragma suppress_init_code
+    Boolean reverse_bitfields; // 0x194 #pragma reverse_bitfields
+    UInt8 c9x; // 0x195 #pragma c99 / c9x
+    UInt8 c9x_alias_by_type; // 0x196 #pragma c9x_alias_by_type
+    Boolean float_constants; // 0x197 #pragma float_constants
+    Boolean no_static_dtors; // 0x198 #pragma no_static_dtors
+    UInt8 const_strings; // 0x199 #pragma const_strings
+    Boolean dumpir; // 0x19a #pragma dumpir
+    UInt8 dumpfsir; // 0x19b #pragma dumpfsir
+    UInt8 dumpfsalias; // 0x19c #pragma dumpfsalias
+    UInt8 dumpir_postiro; // 0x19d #pragma dumpir_postiro
+    UInt8 dump_file; // 0x19e #pragma dump_file
+    UInt8 dump_files; // 0x19f #pragma dump_files
+    UInt8 dump_source; // 0x1a0 #pragma dump_source
+    UInt8 dump_options; // 0x1a1 #pragma dump_options
+    UInt8 experimental; // 0x1a2 #pragma experimental
+    UInt8 late_fixes; // 0x1a3 #pragma late_fixes
+    UInt8 gcc_extensions; // 0x1a4 #pragma gcc_extensions
+    Boolean stdc_fp_contract; // 0x1a5 #pragma stdc_fp_contract
+    Boolean stdc_fenv_access; // 0x1a6 #pragma stdc_fenv_access
+    Boolean stdc_cx_limitedr; // 0x1a7 #pragma stdc_cx_limitedr
+    UInt8 always_fold_floats; // 0x1a8 #pragma always_fold_floats
+    char optEH; // 0x1a9 #pragma optEH
+    UInt8 optEHC; // 0x1aa #pragma optEHC
+    Boolean new_mangler; // 0x1ab #pragma new_mangler
+    UInt8 parse_func_templ; // 0x1ac #pragma parse_func_templ
+    UInt8 parse_mfunc_templ; // 0x1ad #pragma parse_mfunc_templ
+    UInt8 old_depfunc_lookup; // 0x1ae #pragma old_depfunc_lookup
+    UInt8 show_error_filestack; // 0x1af #pragma show_error_filestack
+    UInt8 defer_defarg_parsing; // 0x1b0 #pragma defer_defarg_parsing
+    UInt8 reg_class_allocs; // 0x1b1 #pragma reg_class_allocs
+    UInt8 new_calldeduction; // 0x1b2 #pragma new_calldeduction
+    UInt8 opt_classresults; // 0x1b3 #pragma opt_classresults
+    UInt8 thread_safe_init; // 0x1b4 #pragma thread_safe_init
+    UInt8 old_class_export; // 0x1b5 #pragma old_class_export
+    UInt8 use_simple_stdpnew; // 0x1b6 #pragma use_simple_stdpnew
+    UInt8 unk1B7[1]; // 0x1b7
+    UInt8 rvalue_refs; // 0x1b8 #pragma rvalue_refs
+    UInt8 old_tail_padding; // 0x1b9 #pragma old_tail_padding
+    UInt8 old_pods; // 0x1ba #pragma old_pods
+    UInt8 cobj_extensions; // 0x1bb #pragma cobj_extensions
+    Boolean microsoft_EH; // 0x1bc #pragma microsoft_RTTI / microsoft_exceptions
+    UInt8 no_conststringconv; // 0x1bd #pragma no_conststringconv
+    UInt8 unk1BE[1]; // 0x1be
+    UInt8 store_object_files; // 0x1bf #pragma store_object_files
+    UInt8 emit_templ_stack; // 0x1c0 #pragma emit_templ_stack
+    UInt8 continue_on_error; // 0x1c1 #pragma continue_on_error
+    UInt8 access_errors; // 0x1c2 #pragma access_errors
+    char pedantic; // 0x1c3 #pragma extended_errorcheck
+    UInt8 checkprecompflags; // 0x1c4 #pragma check_header_flags
+    Boolean warn_illpragma; // 0x1c5 #pragma warn_illpragma
+    UInt8 warn_emptydecl; // 0x1c6 #pragma warn_emptydecl
+    Boolean warn_possunwant; // 0x1c7 #pragma warn_possunwant
+    char warn_unusedvar; // 0x1c8 #pragma warn_unusedvar
+    char warn_unusedarg; // 0x1c9 #pragma warn_unusedarg
+    UInt8 warn_extracomma; // 0x1ca #pragma warn_extracomma
+    Boolean warn_hidevirtual; // 0x1cb #pragma warn_hidevirtual
+    char warn_largeargs; // 0x1cc #pragma warn_largeargs
+    Boolean warn_implicitconv; // 0x1cd #pragma warn_implicitconv
+    UInt8 warn_impl_i2f_conv; // 0x1ce #pragma warn_impl_i2f_conv
+    UInt8 warn_impl_f2i_conv; // 0x1cf #pragma warn_impl_f2i_conv
+    UInt8 warn_impl_s2u_conv; // 0x1d0 #pragma warn_impl_s2u_conv
+    UInt8 relax_i2i_conv; // 0x1d1 #pragma relax_i2i_conv
+    UInt8 warn_notinlined; // 0x1d2 #pragma warn_notinlined
+    SInt8 warn_structclass; // 0x1d3 #pragma warn_structclass
+    Boolean warn_padding; // 0x1d4 #pragma warn_padding
+    Boolean warn_no_side_effect; // 0x1d5 #pragma warn_no_side_effect
+    Boolean warn_resultnotused; // 0x1d6 #pragma warn_resultnotused
+    UInt8 warn_ptr_int_conv; // 0x1d7 #pragma warn_ptr_int_conv
+    UInt8 warn_no_typename; // 0x1d8 #pragma warn_no_typename
+    UInt8 warn_no_explicit_virtual; // 0x1d9 #pragma warn_no_explicit_virtual
+    UInt8 warn_uninitializedvar; // 0x1da #pragma warn_uninitializedvar
+    UInt8 warn_possiblyuninitializedvar; // 0x1db #pragma warn_possiblyuninitializedvar
+    UInt8 warn_illunionmembers; // 0x1dc #pragma warn_illunionmembers
+    UInt8 warn_hiddenlocals; // 0x1dd #pragma warn_hiddenlocals
+    UInt8 warn_missingreturn; // 0x1de #pragma warn_missingreturn
+    UInt8 warn_any_ptr_int_conv; // 0x1df #pragma warn_any_ptr_int_conv
+    UInt8 warn_imm_to_ptr_conv; // 0x1e0 #pragma warn_imm_to_ptr_conv
+    UInt8 warn_nonpod_vararg; // 0x1e1 #pragma warn_nonpod_vararg
+    UInt8 warn_missing_enum_case; // 0x1e2 #pragma warn_missing_enum_case
+    UInt8 unk1E3[1]; // 0x1e3
+    UInt8 alignarraymembers; // 0x1e4 #pragma align_array_members
+    SInt8 dont_reuse_strings; // 0x1e5 #pragma dont_reuse_strings
+    UInt8 poolstrings; // 0x1e6 #pragma pool_strings
+    UInt8 explicit_zero_data; // 0x1e7 #pragma explicit_zero_data
+    UInt8 readonly_strings; // 0x1e8 #pragma readonly_strings
+    UInt8 exceptions; // 0x1e9 #pragma exceptions
+    UInt8 unk1EA[1]; // 0x1ea
+    UInt8 dontinline; // 0x1eb #pragma dont_inline
+    UInt8 alwaysinline; // 0x1ec #pragma always_inline
+    char peephole; // 0x1ed #pragma peephole
+    Boolean globaloptimizer; // 0x1ee #pragma global_optimizer
+    UInt8 sideeffects; // 0x1ef #pragma side_effects
+    UInt8 cfm_internal; // 0x1f0 #pragma internal
+    UInt8 cfm_import; // 0x1f1 #pragma import
+    UInt8 cfm_export; // 0x1f2 #pragma export
+    UInt8 cfm_lib_export; // 0x1f3 #pragma lib_export
+    char nosyminline; // 0x1f4 #pragma nosyminline
+    UInt8 unk1F5[1]; // 0x1f5
+    char force_active; // 0x1f6 #pragma force_active
+    unsigned char block_assign; // 0x1f7 #pragma block_assign
+    UInt8 force_func_export; // 0x1f8 #pragma force_func_export
+    UInt8 inlineintrinsics; // 0x1f9 #pragma inlineintrinsics
+    UInt8 strictheaderchecking; // 0x1fa #pragma strictheaderchecking
+    UInt8 optimization_level; // 0x1fb #pragma optimization_level
+    UInt8 optimizesize; // 0x1fc #pragma optimize_for_size
+    UInt8 unk1FD[1]; // 0x1fd
+    UInt8 crippled; // 0x1fe
+    UInt8 commonsubs; // 0x1ff #pragma opt_common_subs
+    UInt8 loopinvariants; // 0x200 #pragma opt_loop_invariants
+    UInt8 propagation; // 0x201 #pragma opt_propagation
+    UInt8 deadstore; // 0x202 #pragma opt_dead_assignments
+    UInt8 strengthreduction; // 0x203 #pragma opt_strength_reduction
+    UInt8 strengthreductionstrict; // 0x204 #pragma opt_strength_reduction_strict
+    UInt8 deadcode; // 0x205 #pragma opt_dead_code
+    UInt8 unk206[1]; // 0x206
+    UInt8 lifetimes; // 0x207 #pragma opt_lifetimes
+    UInt8 unrolling; // 0x208 #pragma opt_unroll_loops
+    Boolean vectorizeloops; // 0x209 #pragma opt_vectorize_loops
+    UInt8 unk20A[1]; // 0x20a
+    UInt8 opt_pointer_analysis; // 0x20b #pragma opt_pointer_analysis
+    UInt8 unk20C[1]; // 0x20c
+    signed char unrollfactor; // 0x20d default 8
+    UInt8 unknownF6; // 0x20e default 8
+    SInt8 unrollinstrfactor; // 0x20f default 100
+    UInt8 opt_scalarize; // 0x210 #pragma opt_scalarize
+    UInt8 opt_prelinearize; // 0x211 #pragma opt_prelinearize
+    UInt8 opt_treetransformation; // 0x212 #pragma opt_treetransformation
+    UInt8 opt_arithtransformation; // 0x213 #pragma opt_arithtransformation
+    UInt8 opt_rebuildconditionals; // 0x214 #pragma opt_rebuildconditionals
+    UInt8 opt_rebuildlogicals; // 0x215 #pragma opt_rebuildlogicals
+    UInt8 opt_generateconditionalassignments; // 0x216 #pragma opt_generateconditionalassignments
+    UInt8 opt_removeemptyloops; // 0x217 #pragma opt_removeemptyloops
+    UInt8 opt_alwaysdumpopts; // 0x218 #pragma opt_alwaysdumpopts
+    UInt8 opt_rotateloops; // 0x219 #pragma opt_rotateloops
+    UInt8 opt_optimizenonregaccess; // 0x21a #pragma opt_optimizenonregaccess
+    UInt8 opt_movepostops; // 0x21b #pragma opt_movepostops
+    UInt8 opt_findoptimalunrollfactor; // 0x21c #pragma opt_findoptimalunrollfactor
+    UInt8 opt_findoptimalvectorunrollfactor; // 0x21d #pragma opt_findoptimalvectorunrollfactor
+    UInt8 opt_unrollpostloop; // 0x21e #pragma opt_unrollpostloop
+    UInt8 opt_unrollvectorpostloop; // 0x21f #pragma opt_unrollvectorpostloop
+    UInt8 opt_createvectortemps; // 0x220 #pragma opt_createvectortemps
+    UInt8 opt_unpromotetypes; // 0x221 #pragma opt_unpromotetypes
+    UInt8 opt_dumptypes; // 0x222 #pragma opt_dumptypes
+    UInt8 opt_scalarizebitfields; // 0x223 #pragma opt_scalarizebitfields
+    UInt8
+        opt_propagatemultiplydivideassignments; // 0x224 #pragma opt_propagatemultiplydivideassignments
+    UInt8 opt_moveinvariantsinaddressexpr; // 0x225 #pragma opt_moveinvariantsinaddressexpr
+    UInt8 opt_convertfpconsts; // 0x226 #pragma opt_convertfpconsts
+    UInt8 opt_transformcounterloops; // 0x227 #pragma opt_transformcounterloops
+    UInt8 opt_markcounterloops; // 0x228 #pragma opt_markcounterloops
+    UInt8 opt_markvariablecounterloops; // 0x229 #pragma opt_markvariablecounterloops
+    UInt8 opt_pulloutconstants; // 0x22a #pragma opt_pulloutconstants
+    UInt8 opt_defineargorder; // 0x22b #pragma opt_defineargorder
+    UInt8
+        opt_useexpressioncostswhenlinearizingassignments; // 0x22c #pragma opt_useexpressioncostswhenlinearizingassignments
+    UInt8 opt_intelcompareoplinearizationhack; // 0x22d #pragma opt_intelcompareoplinearizationhack
+    UInt8 opt_rearrangemultiplesubscripts; // 0x22e #pragma opt_rearrangemultiplesubscripts
+    UInt8 opt_returnloopdepthinstatementvalue; // 0x22f #pragma opt_returnloopdepthinstatementvalue
+    UInt8 opt_marknonregtemps; // 0x230 #pragma opt_marknonregtemps
+    UInt8 opt_addgotounrolledlooptest; // 0x231 #pragma opt_addgotounrolledlooptest
+    UInt8
+        opt_addtogetherconstantpartsoftreeexpressions; // 0x232 #pragma opt_addtogetherconstantpartsoftreeexpressions
+    UInt8 opt_propagateequivalentscalartypes; // 0x233 #pragma opt_propagateequivalentscalartypes
+    UInt8 opt_unpromoteenumtointconversions; // 0x234 #pragma opt_unpromoteenumtointconversions
+    UInt8 opt_unpromotemultipliestochartype; // 0x235 #pragma opt_unpromotemultipliestochartype
+    UInt8 opt_dospecialmultiplyunpromotion; // 0x236 #pragma opt_dospecialmultiplyunpromotion
+    UInt8
+        opt_docrossconversionofinductionreference; // 0x237 #pragma opt_docrossconversionofinductionreference
+    UInt8
+        opt_intrinsicfunctioncallscanhavesideeffects; // 0x238 #pragma opt_intrinsicfunctioncallscanhavesideeffects
+    UInt8
+        opt_collapselogicalselectionintobittest; // 0x239 #pragma opt_collapselogicalselectionintobittest
+    UInt8
+        opt_collapselogicalselectionintobittest_uselonglong; // 0x23a #pragma opt_collapselogicalselectionintobittest_uselonglong
+    UInt8 opt_reverseloops; // 0x23b #pragma opt_reverseloops
+    UInt8 opt_foldconstants; // 0x23c #pragma opt_foldconstants
+    UInt8 opt_optimizecontrolflow; // 0x23d #pragma opt_optimizecontrolflow
+    UInt8 opt_serializeassignments; // 0x23e #pragma opt_serializeassignments
+    UInt8 opt_branchlessexpensivethandiv; // 0x23f #pragma opt_branchlessexpensivethandiv
+    UInt8 opt_repositioncode; // 0x240 #pragma opt_repositioncode
+    UInt8 opt_decomposeaggregates; // 0x241 #pragma opt_decomposeaggregates
+    UInt8 opt_recomposeaggregates; // 0x242 #pragma opt_recomposeaggregates
+    UInt8 opt_scalarizeliveranges; // 0x243 #pragma opt_scalarizeliveranges
+    UInt8 opt_obeyfunceffects; // 0x244 #pragma opt_obeyfunceffects
+    UInt8 inlineforsize; // 0x245 #pragma inlineforsize
+    SInt32 unk246; // 0x246 0 (initialize_compiler_options)
+    SInt32 unk24A; // 0x24a 0x7FFFFFFF
+    UInt8 opt_econdsfromarithmeticexpressions; // 0x24e #pragma opt_econdsfromarithmeticexpressions
+    UInt8 opt_altransformlandtoand; // 0x24f #pragma opt_altransformlandtoand
+    UInt8 opt_removetailrecursions; // 0x250 #pragma opt_removetailrecursions
+    UInt8 filesyminfo; // 0x251 #pragma sym
+    UInt8 symstringtypes; // 0x252 #pragma symstringtypes
+    UInt8 debuginline; // 0x253 #pragma debuginline
+    UInt8 unk254[5]; // 0x254
+    UInt8 compilestats; // 0x259 #pragma compilestats
+    CWDataType appltype; // 0x25a 'CWIE'
+    CWDataType headtype; // 0x25e 'MMCH'
+    CWDataType texttype; // 0x262 'TEXT'
+    // PSP 3.0.1 fields b137's compileroptions table does not place (0x266 on)
+    UInt8 mips_option01; // cleared from the PSP MIPS CodeGen panel
+    SInt16
+        mips_flags02; // BE nop pass: 0x2000 puts a nop between some HI/LO operations; 0x1E from the PSP MIPS CodeGen panel
+    SInt16 mips_option04; // set from the PSP Project panel; 0 turns on .mwcats
+    char fp_library; // #pragma fp_library
+    UInt8 mips_option07; // ObjGen_GetObjectAddress: required for far $gp-relative sections
+    UInt8 mips_option08; // ObjGen_GetObjectAddress: required for $s7-relative sections
+    UInt8 unknown09[1]; // unknown (1 bytes)
+    SInt16 mips_option0A; // ObjGen_Setup: 1 sets a flag (0x20000000) in data_00625388
+    SInt16 mips_isa; // ObjGen_Setup: ISA level, picks the EF_MIPS_ARCH bits
+    UInt8 unknown0E[1]; // unknown (1 bytes)
+    UInt8 mips_option0F; // from the PSP MIPS CodeGen panel
+    UInt8 mips_option10; // from the PSP MIPS CodeGen panel
+    UInt8 mips_option11; // from the PSP MIPS CodeGen panel
+    UInt8 inline_intrinsics; // #pragma inline_intrinsics
+    UInt8 interrupt; // #pragma interrupt
+    UInt8 mips_long64; // CMach_Configure: long is 8 bytes
+    UInt8 mips_option16; // processor setup (0x435300)
+    UInt8 mips_option17; // set when the PSP Project panel's option is nonzero
+    char cats; // #pragma cats
+    UInt8 mips_option19; // from the PSP MIPS CodeGen panel
+    UInt8 mips_option1A; // Coloring
+    UInt8 warn_inlineasm; // #pragma warn_inlineasm
+    UInt8 conditional_move; // #pragma conditional_move
+    UInt8 late_conditional_move; // #pragma late_conditional_move
+    UInt8 gencvtcheck; // #pragma gencvtcheck
+    UInt8 far_call; // #pragma far_call
+    UInt8 prefetch; // #pragma prefetch
+    UInt8 trunc; // #pragma trunc
+    UInt8 sqrt; // #pragma sqrt
+    UInt8 mips_option23; // processor setup (0x435300)
+    UInt8 floatsp32; // #pragma floatsp32
+    UInt8 mips_option25; // processor setup (0x435300)
+    UInt8 mips_option26; // processor setup (0x435300)
+    UInt8 no_branch_likely; // #pragma no_branch_likely (b145: no pragma, still read)
+    UInt8 debug_1; // #pragma debug_1
+    UInt8 debug_2; // #pragma debug_2
+    UInt8 debug_3; // #pragma debug_3
+    UInt8 debug_4; // #pragma debug_4
+    UInt8 debug_5; // #pragma debug_5
+    UInt8 int_multiply_add; // #pragma int_multiply_add
+    UInt8 no_load_delay_nops; // BE nop pass: when set, loads get no delay nop
+    UInt8 mips_option2F; // processor setup (0x435300)
+    UInt8 mips_option30; // processor setup (0x435300)
+    UInt8 mips_option31; // processor setup (0x435300)
+    UInt8 nofpregforblkmv; // #pragma nofpregforblkmv
+    UInt8 mips_option33; // from the PSP MIPS CodeGen panel (4)
+    UInt8 schedule; // #pragma schedule
+    UInt8 tailcall; // #pragma tailcall
+    UInt8 unknown36[1]; // unknown (1 bytes)
+    UInt8 divbyzerocheck; // #pragma divbyzerocheck
+    UInt8 nomacro; // #pragma nomacro
+    UInt8 mips_option39; // from the PSP MIPS CodeGen panel (2)
+    UInt8 mips_option3A; // set without optimize_for_size
+    UInt8 mips_option3B; // from the PSP MIPS CodeGen panel
+    UInt8 mips_option3C; // processor setup (0x435300)
+    UInt8 mips_option3D; // from the PSP MIPS CodeGen panel
+    UInt8 function_align16; // ObjGen_EmitCode: functions aligned to 16 instead of 4
+    UInt8 unknown3F[2]; // unknown (2 bytes)
+    UInt8 mips_option41; // from the PSP MIPS CodeGen panel
+    UInt8 fastmath; // #pragma fastmath
+    UInt8 mips_option43; // from the PSP MIPS CodeGen panel (0x20)
+    UInt8 volatileasm; // #pragma volatileasm
+    UInt8 memoryrewrite; // #pragma memoryrewrite
+    UInt8 unknown46[1]; // unknown (1 bytes)
+    UInt8 mips_option47; // processor setup (0x435300)
+    UInt8 mwabi_bitfields; // #pragma mwabi_bitfields
+    UInt8 unknown4B[1]; // unknown (1 bytes)
+    Boolean test_dummy; // gap filled in 2.4.7 order
+    UInt8 direct_to_som; // #pragma direct_to_som
+    UInt8 som_env_check; // #pragma SOMCheckEnvironment
+    UInt8 som_call_optimize; // #pragma SOMCallOptimization
+    Boolean no_tfuncinline; // #pragma no_tfuncinline
+    UInt8 always_vdispatch; // gap filled in 2.4.7 order
+    char vbase_abi_v2; // #pragma vbase_abi_v2
+    UInt8 template_friends; // #pragma template_friends
+    Boolean def_inline_tfuncs; // #pragma def_inline_tfuncs
+    UInt8 unknown8D[1]; // unknown (1 bytes)
+    Boolean old_mtemplparser; // #pragma old_mtemplparser
+    UInt8 old_argmatch; // #pragma old_argmatch
+    Boolean optEH2; // #pragma optEH2
+    UInt8 old_pragma_once; // #pragma old_pragma_once
+    UInt8 ushort_wchar_t; // #pragma ushort_wchar_t
+    Boolean no_ansi_lib_builtin; // gap filled in 2.4.7 order
+    UInt8 warn_pch_portability; // #pragma warn_pch_portability
+    signed char structalignment; // re/field_map.py: 2.4.7 0xd3 -> 0xce at 3 sites
+    Boolean dddummy; // gap filled in 2.4.7 order
+    Boolean has8bytebitfields; // #pragma has8bytebitfields
+    SInt8 optimizationlevel; // initialize_compiler_options
+    UInt8 optimizewithasm; // gap filled in 2.4.7 order
+    UInt8 unknownEE[1]; // unknown (1 bytes)
+    UInt8 multiplepasses; // gap filled in 2.4.7 order
+    UInt8 opt_pointer_analysis_mode; // gap filled in 2.4.7 order
+    UInt8 opt_constnonchanging; // #pragma opt_constnonchanging
+    UInt8 unknown12E[2]; // unknown (2 bytes)
+    UInt8 unknown130[1]; // unknown (1 bytes)
+    Boolean absolutepath; // byte 5 of the PSP Linker Panel (symfullpath in 2.4.7)
+    UInt8 mips_option132; // from the PSP MIPS CodeGen panel
+    UInt8 unknown133[1]; // unknown (1 bytes)
+    struct HashNameNode* cursegmentname; // last field, placement unverified
+};
+#else
 struct CompilerLinkerOptions {
     // mwccpsp 3.0.1 layout, 0x144 bytes, from the compileroptions table in
     // mwccpsp.exe (#pragma name -> offset) and initialize_compiler_options
@@ -1098,9 +1547,11 @@ struct CompilerLinkerOptions {
     // 0x05c (PSP) on move by 8. Names without a pragma are unverified; the
     // PSP-only fields sit in unknown slots so the PSP back end compiles (a
     // wrong slot only costs matches: the compare and equivalence checks catch it).
+#if COPTS_B119_FIELDS
     UInt8 cse_hard_reg_gpr; // 0x03b #pragma cse_hard_reg_gpr
     UInt8 cse_hard_reg_fpr; // 0x03c #pragma cse_hard_reg_fpr
     UInt8 cse_hard_reg_special; // 0x03d #pragma cse_hard_reg_special
+#endif
     UInt8 dividefix; // 0x03e #pragma dividefix
     UInt8 usefloatacc; // 0x03f #pragma usefloatacc
     UInt8 padloop; // 0x040 #pragma padloop
@@ -1118,21 +1569,31 @@ struct CompilerLinkerOptions {
     UInt8 vu0_register_number; // 0x046 #pragma vu0_register_number
     UInt8 mips_option43; // 0x047 placement unverified (PSP 0x043)
     UInt8 function_align16; // 0x048 placement unverified (PSP 0x03e)
+#if COPTS_B119_FIELDS
     UInt8 cse_hard_reg_vu0; // 0x049 #pragma cse_hard_reg_vu0
+#endif
 #if COPTS_B145_FIELDS
     UInt8 cse_vector_type; // 0x04a #pragma cse_vector_type
 #endif
     UInt8 volatileasm; // 0x04b #pragma volatileasm
+#if COPTS_B95_FIELDS
     UInt8 memoryrewrite; // 0x04c #pragma memoryrewrite
+#endif
     UInt8 mips_option3B; // 0x04d placement unverified (PSP 0x03b)
+#if COPTS_B95_FIELDS
     UInt8 mips_option47; // 0x04e (PSP 0x047) unverified
-#if COPTS_B210_FIELDS
-    UInt8 mwabi_bitfields; // 0x04f #pragma mwabi_bitfields
+#endif
+#if COPTS_B151_FIELDS
+    UInt8 mwabi_bitfields; // 0x04f #pragma mwabi_bitfields (b151 0x048)
 #endif
     Boolean asmsemicolcomment; // 0x050 #pragma asmsemicolcomment
     Boolean asmpoundcomment; // 0x051 #pragma asmpoundcomment
-    UInt8 mips_option3C; // 0x052 placement unverified (PSP 0x03c)
+#if COPTS_B210_FIELDS || !COPTS_B151_FIELDS
+    UInt8 mips_option3C; // 0x052 placement unverified (PSP 0x03c); b151 has one byte fewer here
+#endif
+#if COPTS_B95_FIELDS
     UInt8 mips_option3D; // 0x053 placement unverified (PSP 0x03d)
+#endif
 #else
     UInt8 mips_option3B; // 0x03b from the PSP MIPS CodeGen panel
     UInt8 mips_option3C; // 0x03c processor setup (0x435300)
@@ -1385,6 +1846,7 @@ struct CompilerLinkerOptions {
     CWDataType texttype; // 0x13c 'TEXT'
     struct HashNameNode* cursegmentname; // 0x140 last field, placement unverified
 };
+#endif
 #else
 struct CompilerLinkerOptions {
     UInt8 littleendian;
@@ -1801,11 +2263,14 @@ extern Object* CParser_FindDeallocationObject(
     Type* type, FuncArg* args, Boolean isArray, Boolean isGlobal, Boolean* includeSize
 );
 extern short is_memberpointerequal(Type* a, Type* b);
-extern short is_typeequal(Type* a, Type* b);
-extern short iscpp_typeequal(Type* a, Type* b);
+extern short is_typeequal(const Type* a, const Type* b);
+extern short iscpp_typeequal(const Type* a, const Type* b);
 extern short CParser_CompareArgLists(FuncArg* a, FuncArg* b);
-extern Boolean is_arglistsame(FuncArg* a, FuncArg* b);
-extern short is_typesame(Type* a, Type* b);
+#if MWCCPSP
+extern Boolean oldstylecompatible(const FuncArg* arg);
+#endif
+extern Boolean is_arglistsame(const FuncArg* a, const FuncArg* b);
+extern short is_typesame(const Type* a, const Type* b);
 extern Type* CParser_GetBoolType(void);
 extern Type* CParser_GetWCharType(void);
 extern short CParser_GetOperator(ENodeType t);
@@ -1827,7 +2292,7 @@ extern UInt32 CParser_GetCVTypeQualifiers(Type* type, UInt32 qual);
 extern Boolean CParser_IsReadOnly(Type* type, UInt32 qual);
 #endif
 extern Boolean CParser_IsConst(Type* type, UInt32 qual);
-extern Boolean CParser_IsVolatile(Type* type, UInt32 qual);
+extern Boolean CParser_IsVolatile(const Type* type, UInt32 qual);
 extern Boolean is_const_object(Object* obj);
 #if MWCCPSP
 extern Boolean CParser_IsDataObject(Object* obj);
@@ -1837,7 +2302,7 @@ extern Boolean CParserIsConstExpr(ENode* expr);
 extern Boolean CParserIsVolatileExpr(ENode* expr);
 extern Boolean CParser_HasInternalLinkage(const Object* obj);
 extern Boolean CParser_HasInternalLinkage2(const Object* obj);
-extern Boolean CParser_IsVirtualFunction(Object* obj, TypeClass** tclass, SInt32* index);
+extern Boolean CParser_IsVirtualFunction(const Object* obj, TypeClass** tclass, SInt32* index);
 extern Boolean is_pascal_object(Object* obj);
 extern void CParser_ParseAttribute(Type* type, DeclInfo* declinfo);
 extern void CParser_ParseDeclSpec(DeclInfo* declinfo, Boolean unused);

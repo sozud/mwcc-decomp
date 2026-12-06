@@ -2,17 +2,20 @@
 #ifndef COMPILER_IROUTIL_H
 #define COMPILER_IROUTIL_H
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #include <stddef.h>
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 #include <stddef.h>
 #endif
 #endif
 #include "compiler/common.h"
 #include "compiler/CInt64.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_PS2
+#include "compiler/types.h"
+#endif
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(push, 2)
 #endif
 
@@ -52,9 +55,10 @@ extern Boolean DisableDueToAsm;
 extern Boolean LoopOptimizerRun;
 
 extern Object* IRO_IsVariable(IROLinear* linear);
+extern Boolean IRO_IsFunctionObject(Object* obj);
 // 2.3.3's IroUtil predicates return int (mov eax, 1 / xor eax, eax: IRO_IsIntConstant
 // 0x4B73F0, IRO_IsAssignment 0x4B7430, ...)
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 #define IRO_BOOL int
 #else
 #define IRO_BOOL Boolean
@@ -65,17 +69,22 @@ extern IRO_BOOL IRO_IsIntConstant(IROLinear* linear);
 extern IRO_BOOL IRO_IsFloatConstant(IROLinear* linear);
 extern IRO_BOOL IRO_IsAssignment(IROLinear* linear);
 extern Boolean IRO_TypesEqual(Type* a, Type* b);
+#if MWCC_PS2
+HEADER_INLINE UInt32 IRO_TypeSize(Type* type) {
+    return type->size;
+}
+
+HEADER_INLINE Boolean IRO_TypesEqual2(Type* first, Type* second) {
+    return first == second || IRO_TypesEqual(first, second);
+}
+#endif
 extern Type* IRO_UnsignedType(Type* type);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
 extern Type* IRO_SignedType(Type* type);
-#endif
-#endif
 extern Boolean IRO_is_CPtypeequal(Type* a, Type* b);
 extern Boolean IRO_ExprsSame(IROLinear* a, IROLinear* b);
 extern CLabel* IRO_NewLabel(void);
 extern Boolean IRO_ExprsSameSemantically(IROLinear* a, IROLinear* b);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (0x4F9D00): 3.0's func_00555190 and 2.4.7's IRO_ExprsSameSemantically are
 // one function, called from all 31 sites
 #define func_00555190 IRO_ExprsSameSemantically
@@ -86,10 +95,10 @@ extern Boolean IRO_IsConstantZero(IROLinear* linear);
 extern Boolean IRO_IsConstantOne(IROLinear* linear);
 extern Boolean IRO_IsConstantNegativeOne(IROLinear* linear);
 extern void IRO_NopOut(IROLinear* linear);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void IRO_NopNonSideEffects(IROLinear* linear, SInt32 level);
 typedef void (*IROWalkTreeFunc)(IROLinear* linear, Boolean isEntry);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // 3.0.1 passes an argument through to the callback; callers that have none
 // pass NULL
 extern void IRO_WalkTree(IROLinear* linear, IROWalkTreeFunc func, void* arg);
@@ -111,6 +120,9 @@ extern void IRO_WalkTree_ps2(IROLinear* linear, IROWalkTreeArgFunc_ps2 func, voi
 // pass NULL
 extern void IRO_WalkTree(IROLinear* linear, IROWalkTreeFunc func, void* arg);
 #define IRO_WalkTree(linear, func) (IRO_WalkTree)((linear), (func), NULL)
+// code shared with mwccps2 b210 names it as b210 does
+typedef void (*IROWalkTreeArgFunc_ps2)(IROLinear* linear, Boolean isEntry, void* arg);
+#define IRO_WalkTree_ps2(linear, func, arg) (IRO_WalkTree)((linear), (IROWalkTreeFunc)(func), (arg))
 #else
 extern void IRO_WalkTree(IROLinear* linear, IROWalkTreeFunc func);
 #endif
@@ -121,10 +133,10 @@ extern void IRO_PasteAfter(IROLinear* first, IROLinear* last, IROLinear* after);
 extern void IRO_ClipExpr(IROExpr* expr);
 extern void IRO_MoveExpression(IROExpr* expr, IROLinear* linear);
 extern void IRO_InitList(IROList* list);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void IRO_ResetList(IROList* list); // 3.0.1, 0x552B80
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern void IRO_ResetList(IROList* list); // 3.0.1, 0x552B80
 #endif
@@ -145,7 +157,7 @@ extern VarRecord* IRO_GetTemp(IROExpr* expr);
 extern IROLinear* IRO_AssignToTemp(IROExpr* expr);
 extern IROLinear* IRO_FindStart(IROLinear* linear);
 extern IROAddrRecord* IRO_InitAddrRecordPointer(IROLinear* linear);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // 3.0.1's address record: the caller supplies it and the allocator for its lists
 typedef struct IROAddrRecord301 {
     IROLinear* linear;
@@ -155,7 +167,7 @@ typedef struct IROAddrRecord301 {
     IROElmList* misc; // +0x10
     int numInts; // +0x14
     IROElmList* ints; // +0x18
-    int unused; // +0x1C
+    IROElmList* unused; // +0x1C
 } IROAddrRecord301;
 typedef void* (*IROAllocFunc)(size_t size);
 extern void func_005513A0(IROAddrRecord301* rec, IROLinear* linear);
@@ -167,7 +179,7 @@ extern void func_00552F00(IROLinear* nd, IROWalkTreeArgFunc func, void* arg);
 extern IROLinear* func_00554490(void);
 extern void func_00552B00(IROLinear* first, IROLinear* last, IROList* list);
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 // 3.0.1's address record: the caller supplies it and the allocator for its lists
 typedef struct IROAddrRecord301 {
@@ -178,7 +190,7 @@ typedef struct IROAddrRecord301 {
     IROElmList* misc; // +0x10
     int numInts; // +0x14
     IROElmList* ints; // +0x18
-    int unused; // +0x1C
+    IROElmList* unused; // +0x1C
 } IROAddrRecord301;
 typedef void* (*IROAllocFunc)(size_t size);
 extern void func_005513A0(IROAddrRecord301* rec, IROLinear* linear);
@@ -199,7 +211,7 @@ extern Boolean IRO_FunctionCallMightThrowException(IROLinear* linear);
 extern IROLinear* IRO_NewIntConst(CInt64 val, Type* type);
 extern IROLinear* IRO_NewFloatConst(const Float val, Type* type);
 extern Boolean IRO_IsAddressMultiply(IROLinear* linear);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 typedef struct IROAddressedLabel {
     struct IROAddressedLabel* next;
     CLabel* label;
@@ -224,7 +236,7 @@ extern void IRO_FindAddressObjRefs(
 // set by IRO_Setup from the back end's hook table (second entry)
 extern Boolean (*IRO_IsAddressMultiplyHook)(IROLinear* linear);
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 typedef struct IROAddressedLabel {
     struct IROAddressedLabel* next;
@@ -257,6 +269,10 @@ extern Boolean (*IRO_IsAddressMultiplyHook)(IROLinear* linear);
 #endif
 extern void IRO_SetupForUserBreakChecking(void);
 extern void IRO_CheckForUserBreak(void);
+#if MWCCPSP
+extern Type* func_0055A650(Type* type);
+extern void IRO_MarkUnpromotableTypesLinear(void);
+#endif
 
 HEADER_INLINE CInt64 IRO_MakeULong(UInt32 i) {
     CInt64 val;
@@ -270,9 +286,9 @@ HEADER_INLINE CInt64 IRO_MakeLong(SInt32 i) {
     val.hi = (i < 0) ? -1 : 0;
     return val;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 // b69's optimizer calls is_unsigned through an out-of-line wrapper at
 // 0x480DB0 (mov ecx,[esp+4]; push ecx; call is_unsigned): its 26 callers are
 // all IRO functions, and no IRO function calls is_unsigned (0x42FE70) itself.
@@ -280,14 +296,14 @@ extern Boolean IRO_IsUnsigned_b69_00480DB0(Type* type);
 #define is_unsigned(type) IRO_IsUnsigned_b69_00480DB0(type)
 #endif
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 
 #endif
 #ifdef __cplusplus
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

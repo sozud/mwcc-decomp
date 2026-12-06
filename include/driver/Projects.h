@@ -9,7 +9,7 @@ extern "C" {
 #endif
 
 extern int GetFileCount(void);
-extern void SetFileOutputName(SInt32 position, SInt16 which, char* outfilename);
+extern void SetFileOutputName(SInt32 position, SInt16 which, const char* outfilename);
 extern int AddFileToProject(
     OSSpec* oss, SInt16 which, char* outfilename, Boolean exists, SInt32 position
 );

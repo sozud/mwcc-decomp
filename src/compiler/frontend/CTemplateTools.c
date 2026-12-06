@@ -106,7 +106,7 @@ void CTemplTool_PushInstance(TemplStack* stack, TypeClass* tmclass, Object* func
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (51)
 #endif
@@ -118,7 +118,7 @@ void CTemplTool_PopInstance(TemplStack* stack) {
         ctempl_instdepth = 0;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -340,7 +340,7 @@ TemplArg* CTemplTool_MakeTemplArgList(DeduceInfo* info) {
         }
 
         *last = info->args[i];
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         // 3.0.1 (0x4AED30): non-type arguments get a global copy
         if (last->pid.type == TPT_NONTYPE && last->data.paramdecl.expr) {
             last->data.paramdecl.expr =
@@ -353,12 +353,16 @@ TemplArg* CTemplTool_MakeTemplArgList(DeduceInfo* info) {
     return args;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (339)
 #endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 227 // b137 asserts
+#endif
 Boolean CTemplTool_IsIdenticalTemplArgList(TemplArg* args, TemplParam* params) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TemplParam* b69_dead;
 #endif
     while (args) {
@@ -406,7 +410,7 @@ Boolean CTemplTool_IsIdenticalTemplArgList(TemplArg* args, TemplParam* params) {
         }
 
         args = args->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = params = params->next;
 #else
         params = params->next;
@@ -415,12 +419,20 @@ Boolean CTemplTool_IsIdenticalTemplArgList(TemplArg* args, TemplParam* params) {
 
     return params == NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-Type* CTemplTool_GetSelfRefTemplate(Type* type) {
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 567 // b137 asserts
+#endif
+Type* CTemplTool_GetSelfRefTemplate(const Type* type) {
     TemplClass* target;
     TemplClass* templ;
     TemplArg* args;
@@ -487,12 +499,20 @@ Type* CTemplTool_GetSelfRefTemplate(Type* type) {
 
     return NULL;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-243)
 #endif
-TemplateFunction* CTemplTool_GetFuncTempl(Object* object) {
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
+TemplateFunction* CTemplTool_GetFuncTempl(const Object* object) {
     while (object->datatype == DALIAS) {
         object = object->u.alias.object;
     }
@@ -500,7 +520,7 @@ TemplateFunction* CTemplTool_GetFuncTempl(Object* object) {
 #if MWCCPSP
     CError_ASSERT(173, IS_TEMPL_FUNC(object->type));
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(311, IS_TEMPL_FUNC(object->type));
 #else
     CError_ASSERT(416, IS_TEMPL_FUNC(object->type));
@@ -508,14 +528,24 @@ TemplateFunction* CTemplTool_GetFuncTempl(Object* object) {
 #endif
     return object->u.func.u.templ;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (333)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 333 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 561 // b137 asserts
 #endif
 void CTemplTool_MergeDefaultArgs(TemplParam* dest, TemplParam* src) {
     while (1) {
@@ -551,23 +581,33 @@ void CTemplTool_MergeDefaultArgs(TemplParam* dest, TemplParam* src) {
         src = src->next;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (333)
 #endif
+#if MWCC_ARM // b137's mangler calls it (CManglerIA64.c)
+FuncArg* CTemplTool_GetFirstRealArg(TypeFunc* tfunc) {
+#else
 static FuncArg* CTemplTool_GetFirstRealArg(TypeFunc* tfunc) {
+#endif
     FuncArg* arg = tfunc->args;
 
     if (IS_TYPEFUNC_NONSTATIC_METHOD(tfunc)) {
 #if MWCCPSP
         CError_ASSERT(835, arg);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(374, arg);
 #else
         CError_ASSERT(502, arg);
@@ -579,7 +619,7 @@ static FuncArg* CTemplTool_GetFirstRealArg(TypeFunc* tfunc) {
 #if MWCCPSP
             CError_ASSERT(840, arg);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(379, arg);
 #else
             CError_ASSERT(507, arg);
@@ -591,23 +631,23 @@ static FuncArg* CTemplTool_GetFirstRealArg(TypeFunc* tfunc) {
 
     return arg;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (333)
 #endif
 void CTemplTool_MergeArgNames(TypeFunc* src, TypeFunc* dest) {
-    FuncArg* destArg;
     FuncArg* srcArg;
+    FuncArg* destArg;
 
 #if MWCCPSP
     CError_ASSERT(857, IS_TYPE_FUNC(dest) && IS_TYPE_FUNC(src));
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(396, IS_TYPE_FUNC(dest) && IS_TYPE_FUNC(src));
 #else
     CError_ASSERT(524, IS_TYPE_FUNC(dest) && IS_TYPE_FUNC(src));
@@ -622,7 +662,7 @@ void CTemplTool_MergeArgNames(TypeFunc* src, TypeFunc* dest) {
 #if MWCCPSP
             CError_ASSERT(864, srcArg == destArg);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(403, srcArg == destArg);
 #else
             CError_ASSERT(531, srcArg == destArg);
@@ -640,7 +680,7 @@ void CTemplTool_MergeArgNames(TypeFunc* src, TypeFunc* dest) {
 #if MWCCPSP
         CError_ASSERT(871, destArg = TYPE_FUNC(dest)->args);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(410, destArg = TYPE_FUNC(dest)->args);
 #else
         CError_ASSERT(538, destArg = TYPE_FUNC(dest)->args);
@@ -651,14 +691,18 @@ void CTemplTool_MergeArgNames(TypeFunc* src, TypeFunc* dest) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (333)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 205 // b137 asserts
 #endif
 Boolean CTemplTool_EqualParams(TemplParam* a, TemplParam* b, Boolean copyNames) {
     while (1) {
@@ -700,15 +744,23 @@ Boolean CTemplTool_EqualParams(TemplParam* a, TemplParam* b, Boolean copyNames) 
         b = b->next;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 205 // b137 asserts
+#endif
 NameSpace* CTemplTool_SetupTemplateArgumentNameSpace(
     TemplParam* params, TemplArg* args, Boolean is_global
 ) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TemplArg* b69_dead;
 #endif
     NameSpace* nspace;
@@ -733,7 +785,7 @@ NameSpace* CTemplTool_SetupTemplateArgumentNameSpace(
     }
 
     while (params) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         CError_ASSERT(940, args);
 #else
         CError_ASSERT(607, args);
@@ -772,7 +824,7 @@ NameSpace* CTemplTool_SetupTemplateArgumentNameSpace(
                     object->datatype = DEXPR;
                     object->u.expr = args->data.paramdecl.expr;
                     if (IS_TYPE_REFERENCE(params->data.paramdecl.type)) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                         CError_ASSERT(984, IS_TYPE_POINTER_ONLY(object->u.expr->rtype));
 #else
                         CError_ASSERT(652, IS_TYPE_POINTER_ONLY(object->u.expr->rtype));
@@ -800,7 +852,7 @@ NameSpace* CTemplTool_SetupTemplateArgumentNameSpace(
                     CScope_AddObject(nspace, params->name, OBJ_BASE(objType));
                     break;
                 default:
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                     CError_FATAL(1013);
 #else
                     CError_FATAL(681);
@@ -809,14 +861,14 @@ NameSpace* CTemplTool_SetupTemplateArgumentNameSpace(
         }
 
         params = params->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = args = args->next;
 #else
         args = args->next;
 #endif
     }
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CError_ASSERT(1017, !args);
 #else
     CError_ASSERT(685, !args);
@@ -824,6 +876,10 @@ NameSpace* CTemplTool_SetupTemplateArgumentNameSpace(
 
     return nspace;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 void CTemplTool_SetupOuterTemplateArgumentNameSpace(NameSpace* nspace) {
     NameSpace* newns;
@@ -875,7 +931,7 @@ void CTemplTool_RemoveTemplateArgumentNameSpace(
     CScope_RestoreScope(save);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (301)
 #endif
@@ -923,13 +979,17 @@ Boolean CTemplTool_IsTemplateArgumentDependentType(Type* type) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 218 // b137 asserts
+#endif
 Boolean CTemplTool_IsTemplateArgumentDependentExpression(ENode* expr) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     CError_ASSERT(1514, expr);
     if (IS_TYPE_TEMPLDEPEXPR(expr->rtype)) {
         return TRUE;
@@ -943,10 +1003,18 @@ Boolean CTemplTool_IsTemplateArgumentDependentExpression(ENode* expr) {
 
     return IS_TYPE_TEMPLDEPEXPR(expr->rtype);
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (766)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 225 // b137 asserts
 #endif
 Boolean CTemplTool_IsSameTemplate(TemplParam* params, TemplArg* args) {
     while (1) {
@@ -1000,7 +1068,11 @@ Boolean CTemplTool_IsSameTemplate(TemplParam* params, TemplArg* args) {
         params = params->next;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1021,8 +1093,12 @@ TemplClass* CTemplTool_IsTemplate(TypeTemplDep* ttd) {
 #if MWCCPSP
 
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1 (0x4ADEB0): is the expression's type template-dependent
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 214 // b137 asserts
+#endif
 Boolean CTemplTool_IsTemplDepExpr(ENode* expr) {
     CError_ASSERT(1411, expr);
     if (IS_TYPE_TEMPLDEPEXPR(expr->rtype)) {
@@ -1030,6 +1106,10 @@ Boolean CTemplTool_IsTemplDepExpr(ENode* expr) {
     }
     return FALSE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #endif
 
 #if MWCCPS2_TEMPL_HEADERS
@@ -1100,6 +1180,10 @@ done:
     return type;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 1188 // b137 asserts
+#endif
 Boolean CTemplTool_EqualExprTypes(ENode* a, ENode* b) {
     Object* objA;
     Object* objB;
@@ -1195,6 +1279,10 @@ Boolean CTemplTool_EqualExprTypes(ENode* a, ENode* b) {
             return FALSE;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 ENode* CTempl_MakeTemplDepExpr(ENode* left, ENodeType nt, ENode* right) {
 #if MWCCPSP
@@ -1245,8 +1333,12 @@ void CTemplTool_CheckTemplArgType(Type* type) {
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 417 // b137 asserts
+#endif
 Boolean CTemplTool_EqualArgs(TemplArg* a, TemplArg* b) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TemplArg* b69_dead;
 #endif
     while (a) {
@@ -1272,7 +1364,7 @@ Boolean CTemplTool_EqualArgs(TemplArg* a, TemplArg* b) {
                 }
                 break;
             default:
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
                 CError_FATAL(2049);
 #else
                 CError_FATAL(1215);
@@ -1280,7 +1372,7 @@ Boolean CTemplTool_EqualArgs(TemplArg* a, TemplArg* b) {
         }
 
         a = a->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = b = b->next;
 #else
         b = b->next;
@@ -1293,6 +1385,10 @@ Boolean CTemplTool_EqualArgs(TemplArg* a, TemplArg* b) {
 
     return TRUE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 TemplArg* CTemplTool_MakeGlobalTemplArgCopy(TemplArg* args) {
     TemplArg* firstCopy;
@@ -1352,10 +1448,10 @@ Boolean CTemplTool_TemplDepTypeCompare(TypeTemplDep* a, TypeTemplDep* b) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (0)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1426)
 #endif
@@ -1387,23 +1483,23 @@ Type* CTemplTool_DeduceArgDepType(TemplArg* args, Type* type, UInt32 qual, UInt3
 
     return NULL;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (809)
 #endif
 static TemplClassInst* CTemplTool_FindNestedClassInstance(
     TemplClass* templ, TemplClass* outer, TemplClassInst* outerInst
 ) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
 #endif
     TemplClass* array[32];
@@ -1411,7 +1507,7 @@ static TemplClassInst* CTemplTool_FindNestedClassInstance(
     int i;
 
     array[0] = templ;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = i = 0;
 #else
     i = 0;
@@ -1452,7 +1548,7 @@ static TemplClassInst* CTemplTool_FindNestedClassInstance(
 
     return inst;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1484,7 +1580,7 @@ static Type* CTemplTool_FindTemplateInstance(TypeDeduce* deduce, TemplClass* tem
     TemplClass* dtempl;
     TemplClassInst* scaninst;
     TemplClassInst* dinst;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TemplClassInst* b69_dead;
     TemplClassInst* nested;
 #endif
@@ -1503,7 +1599,7 @@ static Type* CTemplTool_FindTemplateInstance(TypeDeduce* deduce, TemplClass* tem
     }
 
     scantempl = dtempl;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = scaninst = dinst;
 #else
     scaninst = dinst;
@@ -1544,7 +1640,7 @@ static Type* CTemplTool_FindTemplateInstance(TypeDeduce* deduce, TemplClass* tem
         }
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (!templ->templ__params && (nested = CTemplTool_FindNestedClass(dtempl, dinst, templ))) {
         return TYPE(nested);
 #else
@@ -1597,7 +1693,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
         newExpr = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         newExpr = CExpr_CopyENode(expr);
 #else
         newExpr = lalloc(sizeof(ENode));
@@ -1616,7 +1712,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
                         newExpr = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         newExpr = CExpr_CopyENode(expr);
 #else
                         newExpr = lalloc(sizeof(ENode));
@@ -1635,7 +1731,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
                             newExpr = CEXPR_COPYENODE(arg->data.paramdecl.expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                             newExpr = CExpr_CopyENode(arg->data.paramdecl.expr);
 #else
                             newExpr = lalloc(sizeof(ENode));
@@ -1656,7 +1752,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
                                 newExpr = CEXPR_COPYENODE(arg->data.paramdecl.expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                                 newExpr = CExpr_CopyENode(arg->data.paramdecl.expr);
 #else
                                 newExpr = lalloc(sizeof(ENode));
@@ -1706,7 +1802,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
                         newExpr = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         newExpr = CExpr_CopyENode(expr);
 #else
                         newExpr = lalloc(sizeof(ENode));
@@ -1730,7 +1826,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
                         newExpr = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         newExpr = CExpr_CopyENode(expr);
 #else
                         newExpr = lalloc(sizeof(ENode));
@@ -1741,7 +1837,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
                         return newExpr;
                     }
 
-                    return intconstnode(CABI_GetSizeTType(), CMach_GetTypeAlign(type));
+                    return intconstnode(CABI_GetSizeTType(), CMACH_TYPE_ALIGN(type));
 
                 case TDE_CAST:
                     qual = expr->data.templdep.u.cast.qual;
@@ -1774,7 +1870,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
                         newExpr = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         newExpr = CExpr_CopyENode(expr);
 #else
                         newExpr = lalloc(sizeof(ENode));
@@ -1869,7 +1965,7 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
 #if MWCCPSP
             newExpr = CEXPR_COPYENODE(expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             newExpr = CExpr_CopyENode(expr);
 #else
             newExpr = lalloc(sizeof(ENode));
@@ -1880,9 +1976,13 @@ ENode* CTemplTool_DeduceExpr(TypeDeduce* deduce, ENode* expr) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (1588)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 12 // b137 asserts
 #endif
 ENode* CTemplTool_DeduceDefaultArg(Object* func, ENode* expr) {
     TypeDeduce deduce;
@@ -1890,7 +1990,7 @@ ENode* CTemplTool_DeduceDefaultArg(Object* func, ENode* expr) {
     memclrw(&deduce, sizeof(deduce));
     CError_ASSERT(1747, IS_TYPE_FUNC(func->type));
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (OBJ_FUNC_INST(func)) {
         deduce.args = ((TemplFuncInstance*)OBJ_FUNC_INST(func))->args;
 #else
@@ -1907,7 +2007,11 @@ ENode* CTemplTool_DeduceDefaultArg(Object* func, ENode* expr) {
 
     return CTemplTool_DeduceExpr(&deduce, expr);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1921,7 +2025,7 @@ static TemplClass* CTemplTool_FindNestedTemplateInstance(TypeDeduce* deduce, Tem
         return templ;
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_ASSERT(1472, (dtempl = deduce->tmclass) && (dinst = deduce->inst));
 #else
     CError_ASSERT(1776, (dtempl = deduce->tmclass) && (dinst = deduce->inst));
@@ -1942,7 +2046,7 @@ static TemplClass* CTemplTool_FindNestedTemplateInstance(TypeDeduce* deduce, Tem
         }
 
         dinst = dinst->parent;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(1486, dinst);
 #else
         CError_ASSERT(1790, dinst);
@@ -2086,7 +2190,7 @@ static Type* CTemplTool_DeduceClassInstanceCopy(
 static TemplArg* CTemplTool_FindTemplArg(TemplArg* args, TemplParamID pid) {
     while (args) {
         if (args->pid.index == pid.index && args->pid.nindex == pid.nindex) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(1654, pid.type == args->pid.type);
 #else
             CError_ASSERT(1984, pid.type == args->pid.type);
@@ -2156,7 +2260,7 @@ static Type* CTemplTool_DeduceArrayCopy(
     return type;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
@@ -2219,7 +2323,7 @@ static Type* CTemplTool_DeduceBitfieldCopy(
 
     return TYPE(tbitfield);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -2379,10 +2483,15 @@ static Type* CTemplTool_DeduceTemplDepType(
 }
 
 static Type* CTemplTool_DeduceTypeQualCopy(TypeDeduce* deduce, Type* type, UInt32* resultQual) {
+#if MWCC_OLD
     Type* innerType;
+#endif
     UInt32 qual;
     UInt32 innerQual;
     TypePointer* newPtr;
+#if !MWCC_OLD
+    Type* innerType;
+#endif
 
     qual = *resultQual;
 
@@ -2466,6 +2575,10 @@ static ExceptSpecList* CTemplTool_DeduceExSpecCopy(TypeDeduce* deduce, ExceptSpe
     return copy;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 6 // b137 asserts
+#endif
 Type* CTemplTool_DeduceTypeCopy(TypeDeduce* deduce, Type* type, UInt32* resultQual) {
     TemplClassInst* inst;
     Type* deduced;
@@ -2633,6 +2746,10 @@ Type* CTemplTool_DeduceTypeCopy(TypeDeduce* deduce, Type* type, UInt32* resultQu
             return NULL;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 Type* CTemplTool_ResolveMemberSelfRefs(TemplClass* templ, Type* type, UInt32* resultQual) {
     TypeDeduce deduce;
@@ -2653,21 +2770,29 @@ Type* CTemplTool_ResolveMemberSelfRefs(TemplClass* templ, Type* type, UInt32* re
     return type;
 }
 
-Boolean CTemplTool_IsSameTemplateType(Type* a, Type* b) {
+Boolean CTemplTool_IsSameTemplateType(const Type* a, const Type* b) {
     return CTemplTool_GetSelfRefTemplate(b) == a;
 }
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 
 // 3.0.1: a class as its template, checked (0x4AF5D0)
-TemplClass* CTemplTool_GetTemplClass(TypeClass* tclass) {
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
+TemplClass* CTemplTool_GetTemplClass(const TypeClass* tclass) {
     if (!tclass) {
         return NULL;
     }
     CError_ASSERT(118, tclass->flags & CLASS_IS_TEMPL);
     return (TemplClass*)tclass;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 0x4BB2C0 (b219 0x4AF6A0, real name unknown): TemplClass and
 // TemplClassInst embed a template header at +0x30 whose byte at +0xC marks a
 // class template; this maps a header back to its class template
@@ -2693,7 +2818,7 @@ TemplClassInst* CTemplTool_TemplClassInstFromHeader(void* header) {
 // 3.0.1: the template of a class template instance, checked (0x4AF4D0; the
 // exe reaches it through a template header embedded in TemplClass)
 #if MWCCPS2_TEMPL_HEADERS
-inline static TemplClassInst* CTemplTool_GetTemplClassInst_inl(TypeClass* tclass) {
+inline static TemplClassInst* CTemplTool_GetTemplClassInst_inl(const TypeClass* tclass) {
     if (!tclass) {
         return NULL;
     }
@@ -2762,6 +2887,10 @@ TemplClass* CTemplTool_GetInstTemplate(TypeClass* tclass) {
 #endif
 
 // 3.0.1: a class as its template instance, checked (0x4AF590)
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 8 // b137 asserts
+#endif
 TemplClassInst* CTemplTool_GetTemplClassInst(TypeClass* tclass) {
     if (!tclass) {
         return NULL;
@@ -2769,17 +2898,17 @@ TemplClassInst* CTemplTool_GetTemplClassInst(TypeClass* tclass) {
     CError_ASSERT(133, tclass->flags & CLASS_IS_TEMPL_INST);
     return (TemplClassInst*)tclass;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 #endif
 #if MWCCPSP
 // 0x4AF260: the class being defined, if it is a class template
 TemplClass* func_004AF260(void) {
-    TypeClass* tclass;
-
     if (cscope_currentclass && (cscope_currentclass->flags & CLASS_IS_TEMPL)) {
-        tclass = cscope_currentclass;
-        CError_ASSERT(118, !tclass || (tclass->flags & CLASS_IS_TEMPL));
-        return TEMPL_CLASS(tclass);
+        return CTemplTool_GetTemplClass(cscope_currentclass);
     }
     return NULL;
 }

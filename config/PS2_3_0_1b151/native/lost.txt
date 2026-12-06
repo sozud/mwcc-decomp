@@ -1,0 +1,15 @@
+// names of b198's and b119's maps without a b151 address (gen_config.py)
+ValueNumbering.c/simplestore
+b119_peep_55C0B0
+data_00624DB0
+func_0047CC70
+func_00488D60
+func_004897C0
+func_00489920
+func_0048EE70
+func_0048F750
+func_004B0800
+func_004B0850
+func_00548510
+ps2_peep_55AD70
+ps2_peep_55ADA0

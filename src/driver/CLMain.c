@@ -187,6 +187,135 @@ static Boolean special_debug(Boolean pre, char* arg) {
     }
 }
 
+#if MWCC_ARM
+// mwccarm has nine special options: --ide (a build agent's host:port), --ide-dir, --ba,
+// --plugin-path and --plugin-dir besides the four of 3.0.1
+static char* ideArg;
+static char* pluginDirArg;
+static char* ideDirArg;
+static char* ideHost;
+static int idePort;
+static int ideSession;
+
+static Boolean special_plugin_debug(Boolean pre, char* arg) {
+    if (pre) {
+        clState.pluginDebug = TRUE;
+        return TRUE;
+    } else {
+        return clState.pluginDebug;
+    }
+}
+
+static Boolean special_stdout_base(Boolean pre, char* arg) {
+    if (pre) {
+        return TRUE;
+    } else {
+        return clState.stdout_base != NULL;
+    }
+}
+
+static Boolean special_plugin_path(Boolean pre, char* arg) {
+    if (pre) {
+        return TRUE;
+    } else {
+        return clState.pluginPath != NULL;
+    }
+}
+
+static Boolean special_ide_dir(Boolean pre, char* arg) {
+    Boolean result;
+
+    if (!pre) {
+        result = FALSE;
+        if (ideDirArg && *ideDirArg && !OS_Status(&clState.ideDir)) {
+            result = TRUE;
+        }
+        return result;
+    }
+    OS_MakeSpec(arg, &clState.ideDir, NULL);
+    clState.ideDirSet = TRUE;
+    return TRUE;
+}
+
+static Boolean special_plugin_dir(Boolean pre, char* arg) {
+    Boolean result;
+
+    if (!pre) {
+        result = FALSE;
+        if (pluginDirArg && *pluginDirArg && !OS_Status(&clState.pluginDir)) {
+            result = TRUE;
+        }
+        return result;
+    }
+    OS_MakeSpec(arg, &clState.pluginDir, NULL);
+    clState.pluginDirSet = TRUE;
+    return TRUE;
+}
+
+static Boolean special_license_file(Boolean pre, char* arg) {
+    if (pre) {
+        return TRUE;
+    } else {
+        return licenseFile != NULL;
+    }
+}
+
+// --ide HOST:PORT:SESSION (the build agent; BuildAgentClient.c). Not reproduced yet: the
+// original connects and hands the session to the agent's callbacks.
+static Boolean special_ide(Boolean pre, char* arg) {
+    char* colon;
+
+    if (!pre) {
+        return optsEnvir.underIDE;
+    }
+    if (!arg) {
+        return FALSE;
+    }
+    colon = strchr(arg, ':');
+    if (!colon) {
+        return FALSE;
+    }
+    *colon++ = 0;
+    if (sscanf(colon, "%d:%d", &idePort, &ideSession) != 2) {
+        return FALSE;
+    }
+    ideHost = arg;
+    optsEnvir.underIDE = TRUE;
+    if (!strcmp(ideHost, "127.0.0.1")) {
+        optsEnvir.ideLocal = TRUE;
+    }
+    return TRUE;
+}
+
+static Boolean special_ba(Boolean pre, char* arg) {
+    if (pre) {
+        clState.baMode = TRUE;
+        return TRUE;
+    } else {
+        return clState.baMode;
+    }
+}
+
+struct SpecialOption {
+    const char* optname;
+    char** argp;
+    Boolean (*func)(Boolean a, char* b);
+};
+#define NUM_SPECIAL_OPTIONS 9
+// clang-format off
+static struct SpecialOption special_options[NUM_SPECIAL_OPTIONS] = {
+    {"", NULL, special_debug},
+    {"--use-license-file", &licenseFile, special_license_file},
+    {"--ide", &ideArg, special_ide},
+    {"--ba", NULL, special_ba},
+    {"--plugin-debug", NULL, special_plugin_debug},
+    {"--stdout", &clState.stdout_base, special_stdout_base},
+    {"--plugin-path", &clState.pluginPath, special_plugin_path},
+    {"--plugin-dir", &pluginDirArg, special_plugin_dir},
+    {"--ide-dir", &ideDirArg, special_ide_dir}
+};
+// clang-format on
+#else
 static Boolean special_plugin_debug(Boolean pre, char* arg) {
     if (pre) {
         clState.pluginDebug = TRUE;
@@ -225,6 +354,8 @@ static struct SpecialOption special_options[4] = {
     {"--stdout", &clState.stdout_base, special_stdout_base}
 };
 // clang-format on
+#define NUM_SPECIAL_OPTIONS 4
+#endif
 
 void Main_PreParse(int* argc, char*** argv) {
     int idx;
@@ -259,8 +390,8 @@ void Main_PreParse(int* argc, char*** argv) {
             }
             idx++;
             so++;
-        } while (idx < 4);
-    } while (*argc > 1 && idx < 4);
+        } while (idx < NUM_SPECIAL_OPTIONS);
+    } while (*argc > 1 && idx < NUM_SPECIAL_OPTIONS);
 }
 
 void Main_PassSpecialArgs(int* argc, char*** argv) {
@@ -279,7 +410,7 @@ void Main_PassSpecialArgs(int* argc, char*** argv) {
         }
         idx++;
         so++;
-    } while (idx < 4);
+    } while (idx < NUM_SPECIAL_OPTIONS);
 }
 
 static char secret[8];

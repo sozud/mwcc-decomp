@@ -31,6 +31,11 @@
 #include "compiler/tokens.h"
 #include "compiler/types.h"
 #include "compiler/win32.h"
+#if MWCC_ARM
+#include "arm/CIRStream.h"
+#include "arm/CMiddleLayer.h"
+#include "driver/CCompiler.h"
+#endif
 #include "driver/COSToolsCLT.h"
 #include <setjmp.h>
 #include <stdarg.h>
@@ -63,7 +68,7 @@ Object* rt_ptmf_scall;
 Object* rt_ptmf_call4;
 Object* rt_ptmf_scall4;
 Object* rt_ptmf_null;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 Object* rt_builtin_next_arg; // b69 0x57ABAC
 #endif
 Object* rt_som_new;
@@ -79,14 +84,17 @@ Object* dnar_func;
 Object* dnar3_func;
 Object* Xgreg_func;
 Object* Xthrw_func;
+#if MWCC_ARM
+Object* b137_rethrow_func; // 0x63A6D4: __rethrow (CMiddleLayer's exception analysis)
+#endif
 Object* Xicth_func;
 Object* Xecth_func;
 Object* Xunex_func;
 CompilerLinkerOptions copts;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 COptsT233 copts_tail;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 COptsX coptsx; // fields b69's copts does not have (CParser.h)
 #endif
 GList name_mangle_list;
@@ -109,6 +117,7 @@ struct ClassAction {
 };
 static struct ClassAction* cparser_classactions;
 
+#if !MWCC_ARM // b137 keeps these in CMiddleLayer.c
 struct ParentCleanup {
     struct ParentCleanup* next;
     TypeClass* tclass;
@@ -122,17 +131,21 @@ struct SFuncList {
     ENode* expr;
 };
 static struct SFuncList* cparser_sfunclist;
+#endif
 
 Type sttemplexpr = {TYPETEMPLDEPEXPR, 0};
 Type stillegal = {TYPEILLEGAL, 1};
-#if !MWCCPSP_NATIVE || (MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if !MWCCPSP_NATIVE || MWCC_OLD
 Type stvoid = {TYPEVOID, 0};
 #endif // natively in src/native/exe_data.c (but b69's and b52's here), padded: 3.0.1 reads it as a TypeIntegral
 TypePointer void_ptr = {TYPEPOINTER, 0, &stvoid, 0};
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 0x5601F8: char * (__clear's first parameter, Intrinsics.c); undefined before, so the
 // native linked a stub in its place
 TypePointer char_ptr = {TYPEPOINTER, 4, TYPE(&stchar), 0};
+#elif MWCC_ARM
+// b137 0x5C43D2: char * of size 0 (__PROFILE_ENTRY's parameter, Runtime.c)
+TypePointer char_ptr = {TYPEPOINTER, 0, TYPE(&stchar), 0};
 #endif
 TypeFunc rt_func = {TYPEFUNC, 0, NULL, NULL, &stvoid, 0, 0};
 
@@ -389,6 +402,9 @@ Boolean CParser_ReInitRuntimeObjects(Boolean is_precompiler) {
     dnar3_func->name = GetHashNameNodeExport("__destroy_new_array3");
     Xgreg_func->name = GetHashNameNodeExport("__register_global_object");
     Xthrw_func->name = GetHashNameNodeExport("__throw");
+#if MWCC_ARM
+    b137_rethrow_func->name = GetHashNameNodeExport("__rethrow");
+#endif
     Xicth_func->name = GetHashNameNodeExport("__init__catch");
     Xecth_func->name = GetHashNameNodeExport("__end__catch");
     Xunex_func->name = GetHashNameNodeExport("__unexpected");
@@ -405,7 +421,9 @@ Boolean CParser_ReInitRuntimeObjects(Boolean is_precompiler) {
     self_name_node = GetHashNameNodeExport("self");
     vptr_name_node = GetHashNameNodeExport("__vptr$");
 
+#if !MWCC_ARM // b137 has no CSOM
     CSOM_Setup(is_precompiler);
+#endif
     return CodeGen_ReInitRuntimeObjects(is_precompiler);
 }
 
@@ -432,6 +450,9 @@ static void CParser_SetupRuntimeObjects(void) {
     CError_ASSERT(379, IS_TYPE_FUNC(func->type));
 #endif
     TYPE_FUNC(func->type)->exspecs = exspecs;
+#if MWCC_ARM
+    TYPE_FUNC(func->type)->flags |= FUNC_NOTHROW; // b137 0x443F4E, 0x443F9C
+#endif
     CScope_AddGlobalObject(func);
 
     func =
@@ -442,6 +463,9 @@ static void CParser_SetupRuntimeObjects(void) {
     CError_ASSERT(387, IS_TYPE_FUNC(func->type));
 #endif
     TYPE_FUNC(func->type)->exspecs = exspecs;
+#if MWCC_ARM
+    TYPE_FUNC(func->type)->flags |= FUNC_NOTHROW; // b137 0x443F4E, 0x443F9C
+#endif
     CScope_AddGlobalObject(func);
 
     newh_func = CParser_NewRTFunc(TYPE(&void_ptr), NULL, 0, 1, sizet);
@@ -468,7 +492,7 @@ static void CParser_SetupRuntimeObjects(void) {
     rt_ptmf_null = CParser_NewGlobalDataObject(NULL);
     rt_ptmf_null->type = &stvoid;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     rt_builtin_next_arg =
         CParser_NewRTFunc(TYPE(&stvoid), GetHashNameNodeExport("__builtin_next_arg"), 2, 0);
     TYPE_FUNC(rt_builtin_next_arg->type)->flags |= 0x200;
@@ -504,6 +528,9 @@ static void CParser_SetupRuntimeObjects(void) {
 
     Xgreg_func = CParser_NewRTFunc(TYPE(&void_ptr), NULL, 0, 3, &void_ptr, &void_ptr, &void_ptr);
     Xthrw_func = CParser_NewRTFunc(TYPE(&stvoid), NULL, 0, 3, &void_ptr, &void_ptr, &void_ptr);
+#if MWCC_ARM
+    b137_rethrow_func = CParser_NewRTFunc(TYPE(&stvoid), NULL, 0, 0); // b137 (0x4442AF)
+#endif
     Xicth_func = CParser_NewRTFunc(TYPE(&stvoid), NULL, 0, 1, &void_ptr);
     Xecth_func = CParser_NewRTFunc(TYPE(&stvoid), NULL, 0, 1, &void_ptr);
     Xunex_func = CParser_NewRTFunc(TYPE(&stvoid), NULL, 0, 1, &void_ptr);
@@ -511,6 +538,18 @@ static void CParser_SetupRuntimeObjects(void) {
     // 3.0.1: two more runtime functions (named in CParser_ReInitRuntimeObjects)
     data_00624790 = CParser_NewRTFunc(TYPE(&void_ptr), NULL, 0, 2, &void_ptr, &void_ptr);
     data_0062538C = CParser_NewRTFunc(TYPE(&void_ptr), NULL, 0, 1, &void_ptr);
+#endif
+
+#if MWCC_ARM
+    // b137 0x443F4E..0x444363: operator delete and delete[], __del_hdl, __clear,
+    // __register_global_object and the class object (un)registration cannot throw
+    TYPE_FUNC(delh_func->type)->flags |= FUNC_NOTHROW;
+    TYPE_FUNC(clear_func->type)->flags |= FUNC_NOTHROW;
+    TYPE_FUNC(Xgreg_func->type)->flags |= FUNC_NOTHROW;
+#if MWCCPSP
+    TYPE_FUNC(data_00624790->type)->flags |= FUNC_NOTHROW;
+    TYPE_FUNC(data_0062538C->type)->flags |= FUNC_NOTHROW;
+#endif
 #endif
 
     CodeGen_SetupRuntimeObjects();
@@ -530,8 +569,15 @@ extern SInt32 data_006247B8;
 extern UInt8 data_005E986C;
 #endif
 
+#if MWCC_ARM
+extern void CLibrary_Setup(void);
+#endif
 void CParser_Setup(void) {
     CScope_Setup();
+#if MWCC_ARM
+    CLibrary_Setup(); // 0x490C00
+    CMiddleLayer_Init();
+#endif
 
     name_mangle_list.data = NULL;
     if (InitGList(&name_mangle_list, 256)) {
@@ -544,7 +590,7 @@ void CParser_Setup(void) {
     CClass_Init();
     CIRTrans_Setup();
 #if !MWCCPSP // no Objective-C in 3.0.1
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     CObjC_Setup();
 #endif
 #endif
@@ -564,9 +610,13 @@ void CParser_Setup(void) {
     name_obj_check = NULL;
     callbackactions = NULL;
     init_expressions = NULL;
+#if !MWCC_ARM // b137 clears them in CMiddleLayer.c (0x44D650)
     cparser_sfunclist = NULL;
+#endif
     trychain = NULL;
+#if !MWCC_ARM
     cparser_parentcleanup = NULL;
+#endif
 
     memclrw(&cparser_fileoffset, sizeof(FileOffsetInfo));
 
@@ -575,12 +625,18 @@ void CParser_Setup(void) {
     catchinfostruct.size = 24;
     catchinfostruct.stype = STRUCT_TYPE_STRUCT;
     catchinfostruct.align = 4;
+#if MWCC_ARM
+    catchinfostruct.flags |= 1;
+#endif
 
     memclrw(&ptmstruct, sizeof(TypeStruct));
     ptmstruct.type = TYPESTRUCT;
     ptmstruct.size = 12;
     ptmstruct.stype = STRUCT_TYPE_STRUCT;
     ptmstruct.align = 4;
+#if MWCC_ARM
+    ptmstruct.flags |= 1;
+#endif
 
     CMach_Configure();
     CTempl_Setup();
@@ -593,13 +649,19 @@ void CParser_Setup(void) {
 #endif
 
     CParser_SetupRuntimeObjects();
+#if MWCC_ARM
+    CIRStream_Init();
+#endif
 }
 
 void CParser_Cleanup(void) {
+#if MWCC_ARM
+    CIRStream_Term();
+#endif
     CTempl_Cleanup();
     CIRTrans_Cleanup();
 #if !MWCCPSP // no Objective-C in 3.0.1
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     CObjC_Cleanup();
 #endif
 #endif
@@ -725,8 +787,55 @@ SInt32 CParser_GetUniqueID(void) {
     return uniqueid++;
 }
 
+#if MWCC_ARM
+// 0x4445B0: every type name of a namespace and of those in it
+static void CParser_ForEachTypeName(
+    NameSpace* nspace, void (*func)(NameSpace* nspace, HashNameNode* name, Type* type, UInt32 qual)
+) {
+    SInt32 i;
+    NameSpaceName* nsname;
+    NameSpaceObjectList* list;
+    ObjBase* obj;
+    Type* type;
+
+    i = 0;
+    do {
+        nsname = nspace->is_hash ? nspace->data.hash[i] : nspace->data.list;
+        for (; nsname; nsname = nsname->next) {
+            for (list = &nsname->first; list; list = list->next) {
+                obj = list->object;
+                switch (obj->otype) {
+                    case OT_TYPE:
+                        func(nspace, nsname->name, OBJ_TYPE(obj)->type, OBJ_TYPE(obj)->qual);
+                        break;
+                    case OT_TYPETAG:
+                        type = OBJ_TYPE_TAG(obj)->type;
+                        if (type->type == TYPECLASS && TYPE_CLASS(type)->nspace != nspace) {
+                            CParser_ForEachTypeName(TYPE_CLASS(type)->nspace, func);
+                        }
+                        break;
+                    case OT_NAMESPACE:
+                        CParser_ForEachTypeName(OBJ_NAMESPACE(obj)->nspace, func);
+                        break;
+                }
+            }
+        }
+        if (!nspace->is_hash) {
+            break;
+        }
+    } while (++i < 0x400);
+}
+
+// 0x444650: every type name (DWARF2.c's typedefs)
+void b137_func_00444650(
+    void (*func)(NameSpace* nspace, HashNameNode* name, Type* type, UInt32 qual)
+) {
+    CParser_ForEachTypeName(cscope_root, func);
+}
+#endif
+
 void CParser_PrintUniqueID(char* buf) {
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b210, b198): the pointer declared first (the PS2 b198 decompilation's)
     char* ptr;
     SInt32 id;
@@ -756,7 +865,11 @@ void CParser_SetUniqueID(SInt32 id) {
 }
 
 HashNameNode* CParser_GetUniqueName(void) {
+#if MWCC_ARM
+    char buf[32];
+#else
     char buf[16];
+#endif
     buf[0] = '@';
     CParser_PrintUniqueID(buf + 1);
     return GetHashNameNodeExport(buf);
@@ -790,12 +903,12 @@ HashNameNode* CParser_AppendUniqueName(char* prefix) {
     char buf[256];
     char* dst;
     int i;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
 #endif
 
     dst = buf;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (b69_dead = i = 0; *prefix && i < 240; i++) {
 #else
     for (i = 0; *prefix && i < 240; i++) {
@@ -860,13 +973,13 @@ HashNameNode* CParser_AppendUniqueNameFile(char* prefix) {
     int i;
     int j;
     int len;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
     int b69_dead2;
 #endif
 
     dst = buf;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (b69_dead2 = i = 0; *prefix && i < 200; i++) {
 #else
     for (i = 0; *prefix && i < 200; i++) {
@@ -885,7 +998,7 @@ HashNameNode* CParser_AppendUniqueNameFile(char* prefix) {
     COS_FileGetFSSpecInfo(&cparamblkptr->sourcefile, NULL, NULL, filename);
     src = (char*)&filename[1];
     len = filename[0];
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (b69_dead = j = 0; j < len && i < 255; j++, b69_dead = i++) {
 #else
     for (j = 0; j < len && i < 255; j++, i++) {
@@ -903,7 +1016,7 @@ HashNameNode* CParser_AppendUniqueNameFile(char* prefix) {
 #endif
 
 static HashNameNode* CParser_GetUnnamedNameSpaceName(void) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
 #endif
     unsigned char filename[256];
@@ -925,7 +1038,7 @@ static HashNameNode* CParser_GetUnnamedNameSpaceName(void) {
 #endif
         src = (char*)&filename[1];
         len = filename[0];
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (b69_dead = i = 0; i < len && dst < &buf[254]; i++) {
 #else
         for (i = 0; i < len && dst < &buf[254]; i++) {
@@ -954,7 +1067,7 @@ static void CParser_SetCFMFlags(Object* object, DeclInfo* declinfo) {
         object->flags |= declinfo->exportflags;
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // b210 (0x44C9B0): an alias is classified by the object it names
     {
         Object* target = object;
@@ -998,7 +1111,7 @@ static void CParser_SetCFMFlags(Object* object, DeclInfo* declinfo) {
 }
 
 void CParser_UpdateObject(Object* object, DeclInfo* declinfo) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (declinfo && ((volatile DeclInfo*)declinfo)->section) {
 #else
     if (declinfo && declinfo->section) {
@@ -1025,23 +1138,40 @@ void CParser_UpdateObject(Object* object, DeclInfo* declinfo) {
             *rvp = PS2_DECLINFO_7C(declinfo);
         }
     }
-#elif !MWCCPSP // 3.0.1 has no register or interrupt info here
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#elif MWCC_ARM
+    // b137: register info, as the GameCube compilers; the interrupt flags after the CFM flags
     if (declinfo && object->datatype == DDATA && !object->u.data.reginfo.reg) {
         object->u.data.reginfo = declinfo->reginfo;
     }
-    if (declinfo &&
-        (object->datatype == DFUNC || object->datatype == DVFUNC) &&
-        !object->u.func.interruptflags) {
+    CParser_SetCFMFlags(object, declinfo);
+#if ARM_SINCE(136) // b131 has no interrupt flags
+    if (declinfo && (object->datatype == DFUNC || object->datatype == DVFUNC)) {
         object->u.func.interruptflags = declinfo->interruptflags;
     }
 #endif
+#elif !MWCCPSP // 3.0.1 has no register or interrupt info here
+#if !MWCC_OLD
+if (declinfo && object->datatype == DDATA && !object->u.data.reginfo.reg) {
+    object->u.data.reginfo = declinfo->reginfo;
+}
+if (declinfo &&
+    (object->datatype == DFUNC || object->datatype == DVFUNC) &&
+    !object->u.func.interruptflags) {
+    object->u.func.interruptflags = declinfo->interruptflags;
+}
+#endif
 #endif
 
+#if !MWCC_ARM
     CParser_SetCFMFlags(object, declinfo);
+#endif
     CodeGen_UpdateObject(object);
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 12 // b137 asserts
+#endif
 Object* CParser_NewObject(DeclInfo* declinfo) {
     Object* object = galloc(sizeof(Object));
     memclrw(object, sizeof(Object));
@@ -1051,6 +1181,10 @@ Object* CParser_NewObject(DeclInfo* declinfo) {
     object->section = SECT_DEFAULT;
     return object;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 #if MWCCPSP
 extern Boolean func_004AF320(void); // inside a template definition
@@ -1092,7 +1226,7 @@ Object* CParser_NewLocalDataObject(DeclInfo* declinfo, Boolean add_to_locals) {
     object->access = ACCESSPUBLIC;
     object->datatype = DLOCAL;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // a number of the "@N" names that follow)
     object->u.var.uid = CParser_GetUniqueID();
 
@@ -1105,7 +1239,7 @@ Object* CParser_NewLocalDataObject(DeclInfo* declinfo, Boolean add_to_locals) {
     }
 
     if (add_to_locals) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         CFunc_AppendLocal(object);
 #else
         ObjectList* list = lalloc(sizeof(ObjectList));
@@ -1119,6 +1253,10 @@ Object* CParser_NewLocalDataObject(DeclInfo* declinfo, Boolean add_to_locals) {
 }
 #endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 12 // b137 asserts
+#endif
 Object* CParser_NewGlobalDataObject(DeclInfo* declinfo) {
     Object* object = galloc(sizeof(Object));
     memclrw(object, sizeof(Object));
@@ -1141,7 +1279,15 @@ Object* CParser_NewGlobalDataObject(DeclInfo* declinfo) {
     CParser_UpdateObject(object, declinfo);
     return object;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 12 // b137 asserts
+#endif
 Object* CParser_NewCompilerDefDataObject(void) {
     Object* object = galloc(sizeof(Object));
     memclrw(object, sizeof(Object));
@@ -1153,6 +1299,10 @@ Object* CParser_NewCompilerDefDataObject(void) {
 
     return object;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 Object* CParser_NewFunctionObject(DeclInfo* declinfo) {
     Object* object = galloc(sizeof(Object));
@@ -1193,7 +1343,7 @@ Object* CParser_NewAliasObject(Object* object, SInt32 offset) {
     *alias = *object;
     alias->datatype = DALIAS;
     alias->u.alias.object = object;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     alias->u.alias.offset = offset;
     alias->nspace = cscope_current;
 #else
@@ -1210,10 +1360,12 @@ FuncArg* CParser_NewFuncArg(void) {
     return arg;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (97)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -114 // b95 asserts
 Type* atomtype(void) {
     switch (tksize) {
         default:
@@ -1246,7 +1398,7 @@ Type* atomtype(void) {
             return TYPE(&stsignedlonglong);
         case ATOM_ULONGLONG:
             return TYPE(&stunsignedlonglong);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         case ATOM_INT128:
             return TYPE(&stint128);
 #endif
@@ -1264,14 +1416,22 @@ Type* atomtype(void) {
             return TYPE(&stlongdouble);
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (97)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 116 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 1788 // b137 asserts
 #endif
 Object* CParser_FindDeallocationObject(
     Type* type, FuncArg* args, Boolean isArray, Boolean isGlobal, Boolean* includeSize
@@ -1362,13 +1522,19 @@ Object* CParser_FindDeallocationObject(
         first_time = FALSE;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 #if MWCCPS2
-Boolean oldstylecompatible(FuncArg* arg) {
+Boolean oldstylecompatible(const FuncArg* arg) {
     if (arg != &oldstyle && !copts.ignore_oldstyle) {
         while (arg) {
             if (arg == &elipsis) {
@@ -1395,8 +1561,9 @@ Boolean oldstylecompatible(FuncArg* arg) {
     return TRUE;
 }
 #else
-#if MWCCPSP
-Boolean oldstylecompatible(FuncArg* arg) { // 3.0.1: also used by CDecl.c
+// b52 (0x42FED0) tests for oldstyle first too: its is_arglistequal/is_arglistsame pass it oldstyle
+#if MWCCPSP || MWCC_OLD_LATE
+Boolean oldstylecompatible(const FuncArg* arg) { // 3.0.1: also used by CDecl.c
     if (arg != &oldstyle && !copts.ignore_oldstyle) {
         while (arg) {
             if (arg == &elipsis) {
@@ -1422,7 +1589,7 @@ Boolean oldstylecompatible(FuncArg* arg) { // 3.0.1: also used by CDecl.c
     return TRUE;
 }
 #else
-static Boolean oldstylecompatible(FuncArg* arg) {
+static Boolean oldstylecompatible(const FuncArg* arg) {
     if (copts.ignore_oldstyle) {
         return TRUE;
     }
@@ -1454,6 +1621,14 @@ static Boolean oldstylecompatible(FuncArg* arg) {
 #endif
 
 static Boolean is_arglistequal(FuncArg* a, FuncArg* b) {
+#if MWCCPSP || MWCC_OLD_LATE
+    if (a == &oldstyle) {
+        return oldstylecompatible(b);
+    }
+    if (b == &oldstyle) {
+        return oldstylecompatible(a);
+    }
+#else
     if (a == &oldstyle) {
         if (b == &oldstyle) {
             return TRUE;
@@ -1465,18 +1640,25 @@ static Boolean is_arglistequal(FuncArg* a, FuncArg* b) {
             return oldstylecompatible(a);
         }
     }
+#endif
 
     while (1) {
         if (a == &elipsis || b == &elipsis) {
             return TRUE;
         }
 
+#if MWCCPSP || MWCC_OLD_LATE
+        if (a == NULL) {
+            return b == NULL;
+        }
+#else
         if (!a) {
             if (!b) {
                 return TRUE;
             }
             return FALSE;
         }
+#endif
         if (!b) {
             return FALSE;
         }
@@ -1500,9 +1682,15 @@ static Boolean is_arglistequal(FuncArg* a, FuncArg* b) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (100)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -114 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 1560 // b137 asserts
 #endif
 short is_memberpointerequal(Type* a, Type* b) {
     FuncArg* arg_a;
@@ -1556,16 +1744,24 @@ short is_memberpointerequal(Type* a, Type* b) {
     arg_b = arg_b->next;
     return is_arglistsame(arg_a, arg_b);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (101)
 #endif
-short is_typeequal(Type* a, Type* b) {
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -114 // b95 asserts
+short is_typeequal(const Type* a, const Type* b) {
 restart:
     if (a->type != b->type) {
         return FALSE;
@@ -1630,16 +1826,20 @@ restart:
             return FALSE;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (102)
 #endif
-short iscpp_typeequal(Type* a, Type* b) {
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -114 // b95 asserts
+short iscpp_typeequal(const Type* a, const Type* b) {
 restart:
     if (a->type != b->type) {
         return 0;
@@ -1701,13 +1901,15 @@ restart:
             return 0;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 short CParser_CompareArgLists(FuncArg* a, FuncArg* b) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     FuncArg* b69_dead;
 #endif
     Boolean old_argmatch_used;
@@ -1757,7 +1959,7 @@ short CParser_CompareArgLists(FuncArg* a, FuncArg* b) {
                         return 0;
                     }
                 } else {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     if (!COPTS_T.old_argmatch) {
 #else
                     if (!copts.old_argmatch) {
@@ -1776,7 +1978,7 @@ short CParser_CompareArgLists(FuncArg* a, FuncArg* b) {
             } else {
                 if (b->type->type == TYPEPOINTER) {
                     if (IS_TYPEPOINTER_REFERENCE(TYPE_POINTER(b->type))) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         if (!COPTS_T.old_argmatch) {
 #else
                         if (!copts.old_argmatch) {
@@ -1810,7 +2012,7 @@ short CParser_CompareArgLists(FuncArg* a, FuncArg* b) {
         } else {
             if (b->type->type == TYPEPOINTER) {
                 if (IS_TYPEPOINTER_REFERENCE(TYPE_POINTER(b->type))) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                     if (!COPTS_T.old_argmatch) {
 #else
                     if (!copts.old_argmatch) {
@@ -1832,7 +2034,7 @@ short CParser_CompareArgLists(FuncArg* a, FuncArg* b) {
         }
 
         a = a->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = b = b->next;
 #else
         b = b->next;
@@ -1845,10 +2047,18 @@ short CParser_CompareArgLists(FuncArg* a, FuncArg* b) {
     return 1;
 }
 
-Boolean is_arglistsame(FuncArg* a, FuncArg* b) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-    FuncArg* b69_dead;
+Boolean is_arglistsame(const FuncArg* a, const FuncArg* b) {
+#if MWCC_OLD
+    const FuncArg* b69_dead;
 #endif
+#if MWCCPSP || MWCC_OLD_LATE
+    if (a == &oldstyle) {
+        return oldstylecompatible(b);
+    }
+    if (b == &oldstyle) {
+        return oldstylecompatible(a);
+    }
+#else
     if (a == &oldstyle) {
         if (b == &oldstyle) {
             return TRUE;
@@ -1860,6 +2070,7 @@ Boolean is_arglistsame(FuncArg* a, FuncArg* b) {
             return oldstylecompatible(a);
         }
     }
+#endif
 
     while (1) {
         if (!a || !b || a == &elipsis || b == &elipsis) {
@@ -1881,7 +2092,7 @@ Boolean is_arglistsame(FuncArg* a, FuncArg* b) {
         }
 
         a = a->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = b = b->next;
 #else
         b = b->next;
@@ -1889,7 +2100,9 @@ Boolean is_arglistsame(FuncArg* a, FuncArg* b) {
     }
 }
 
-short is_typesame(Type* a, Type* b) {
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -114 // b95 asserts
+short is_typesame(const Type* a, const Type* b) {
 restart:
     if (a->type != b->type) {
 #if MWCCPSP
@@ -1969,6 +2182,8 @@ restart:
             return FALSE;
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
 Type* CParser_GetBoolType(void) {
     if (copts.cplusplus && copts.booltruefalse) {
@@ -1981,7 +2196,7 @@ Type* CParser_GetBoolType(void) {
 Type* CParser_GetWCharType(void) {
     if (copts.cplusplus && copts.wchar_type) {
         return TYPE(&stwchar);
-#if MWCCPSP
+#if (MWCCPSP || MWCC_OLD_LATE) && !MWCC_ARM // b137 (0x445FC0): unsigned short, as below
     } else {
         return copts.ushort_wchar_t ? TYPE(&stunsignedshort) : TYPE(&stsignedint);
     }
@@ -1992,9 +2207,15 @@ Type* CParser_GetWCharType(void) {
 #endif
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (100)
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -114 // b95 asserts
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 1590 // b137 asserts
 #endif
 short CParser_GetOperator(ENodeType t) {
     switch (t) {
@@ -2030,7 +2251,7 @@ short CParser_GetOperator(ENodeType t) {
             return TK_SHL;
         case ESHR:
             return TK_SHR;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case EMIN:
             return TK_LESS_QUESTION;
         case EMAX:
@@ -2050,7 +2271,13 @@ short CParser_GetOperator(ENodeType t) {
             return TK_LOGICAL_NE;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -2233,11 +2460,11 @@ Boolean isdeclaration(UInt8 scanDeclarator, UInt8 requireName, UInt8 isNewExpres
     if (!((int)tk >= TK_AUTO && (int)tk <= TK_BYREF) &&
         (int)tk != TK_COLON_COLON &&
         !(tk == TK_IDENTIFIER && CScope_PossibleTypeName(tkidentifier))) {
-#if MWCCPSP // no AltiVec `vector` in 3.0.1
+#if MWCCPSP || MWCC_OLD_LATE // no AltiVec `vector` in 3.0.1
         return FALSE;
 #else
         if (!(tk == TK_IDENTIFIER &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
               COPTS_X.altivec_model &&
 #else
               copts.altivec_model &&
@@ -2270,12 +2497,12 @@ Boolean islookaheaddeclaration(void) {
     if (!((int)tk >= TK_AUTO && (int)tk <= TK_BYREF) &&
         (int)tk != TK_COLON_COLON &&
         !(tk == TK_IDENTIFIER && CScope_PossibleTypeName(tkidentifier))) {
-#if MWCCPSP // no AltiVec `vector` in 3.0.1
+#if MWCCPSP || MWCC_OLD_LATE // no AltiVec `vector` in 3.0.1
         CPrep_TokenStreamSetCurState(&state);
         return FALSE;
 #else
         if (!(tk == TK_IDENTIFIER &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
               COPTS_X.altivec_model &&
 #else
               copts.altivec_model &&
@@ -2311,21 +2538,21 @@ Type* CParser_ParseTypeID(UInt32* qual, Boolean* isTemplateName) {
     CParser_InsertTryBlock(&tryblock);
 
     if (setjmp(tryblock.jmpbuf) == 0) {
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
         if (copts.cplusplus) {
             di.isTypeID = TRUE;
         }
 #endif
 
         if (isTemplateName) {
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             di.allowTemplateName = TRUE;
 #endif
             *isTemplateName = FALSE;
         }
 
         CParser_GetDeclSpecs(&di, FALSE);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (DI_ISTEMPLATENAME(&di) &&
 #else
         if (di.isTemplateName &&
@@ -2416,8 +2643,8 @@ Boolean CParser_TryParamList(Boolean stopAtComma) {
 
 Type* CParser_RemoveTopMostQualifiers(Type* type, UInt32* qual) {
     switch (type->type) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
         case TYPEARRAY:
             TYPE_POINTER(type)->target =
                 CParser_RemoveTopMostQualifiers(TYPE_POINTER(type)->target, qual);
@@ -2801,7 +3028,7 @@ Boolean CParser_IsReadOnly(Type* type, UInt32 qual) {
     if (!(qual & Q_CONST)) {
         return FALSE;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     return type->type != TYPECLASS || !CParser_ClassHasMutableMember(TYPE_CLASS(type));
 #else
     result = TRUE;
@@ -2812,6 +3039,65 @@ Boolean CParser_IsReadOnly(Type* type, UInt32 qual) {
 #endif
 }
 #endif
+#endif
+
+#if MWCC_ARM
+// 0x446BC0: a type's qualifiers (arrays: their elements'; a pointer's or a member pointer's own)
+static UInt32 CParser_TypeQualifiers(Type* type, UInt32 qual) {
+    while (IS_TYPE_ARRAY(type)) {
+        type = TYPE_POINTER(type)->target;
+    }
+    switch (type->type) {
+        case TYPEMEMBERPOINTER:
+            return TYPE_MEMBER_POINTER(type)->qual;
+        case TYPEPOINTER:
+            return TYPE_POINTER(type)->qual;
+    }
+    return qual;
+}
+
+// 0x446C20: a class with a mutable member, its own or a base's or a member class's
+static Boolean CParser_HasMutableMember(TypeClass* tclass) {
+    ClassList* base;
+    ObjMemberVar* ivar;
+    Type* type;
+
+    for (base = tclass->bases; base; base = base->next) {
+        if (CParser_HasMutableMember(base->base)) {
+            return TRUE;
+        }
+    }
+    for (ivar = tclass->ivars; ivar; ivar = ivar->next) {
+        type = ivar->type;
+        while (IS_TYPE_ARRAY(type)) {
+            type = TYPE_POINTER(type)->target;
+        }
+        if (CParser_TypeQualifiers(type, ivar->qual) & Q_MUTABLE) {
+            return TRUE;
+        }
+        if (IS_TYPE_CLASS(type) && CParser_HasMutableMember(TYPE_CLASS(type))) {
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+// 0x446CB0: an object of this type cannot change (const, and no mutable member)
+Boolean CParser_IsConstObjectType(Type* type, UInt32 qual) {
+    Boolean result;
+
+    while (IS_TYPE_ARRAY(type)) {
+        type = TYPE_POINTER(type)->target;
+    }
+    if (!(CParser_TypeQualifiers(type, qual) & Q_CONST)) {
+        return FALSE;
+    }
+    result = !IS_TYPE_CLASS(type);
+    if (!result) {
+        result = !CParser_HasMutableMember(TYPE_CLASS(type));
+    }
+    return result;
+}
 #endif
 
 Boolean CParser_IsConst(Type* type, UInt32 qual) {
@@ -2833,7 +3119,7 @@ Boolean CParser_IsConst(Type* type, UInt32 qual) {
     return (qual & Q_CONST) != 0;
 }
 
-Boolean CParser_IsVolatile(Type* type, UInt32 qual) {
+Boolean CParser_IsVolatile(const Type* type, UInt32 qual) {
     while (IS_TYPE_ARRAY(type)) {
         type = TYPE_POINTER(type)->target;
     }
@@ -2861,11 +3147,19 @@ Boolean is_volatile_object(Object* obj) {
 }
 
 Boolean CParserIsConstExpr(ENode* expr) {
+#if MWCC_ARM
+    return CParser_IsConst(expr->rtype, ENODE_QUALS(expr));
+#else
     return CParser_IsConst(expr->rtype, expr->flags & ENODE_FLAG_QUALS);
+#endif
 }
 
 Boolean CParserIsVolatileExpr(ENode* expr) {
+#if MWCC_ARM
+    return CParser_IsVolatile(expr->rtype, ENODE_QUALS(expr));
+#else
     return CParser_IsVolatile(expr->rtype, expr->flags & ENODE_FLAG_QUALS);
+#endif
 }
 
 Boolean CParser_HasInternalLinkage(const Object* obj) {
@@ -2910,7 +3204,7 @@ Boolean CParser_HasInternalLinkage2(const Object* obj) {
     return FALSE;
 }
 
-Boolean CParser_IsVirtualFunction(Object* obj, TypeClass** tclass, SInt32* index) {
+Boolean CParser_IsVirtualFunction(const Object* obj, TypeClass** tclass, SInt32* index) {
     if (obj->datatype == DVFUNC) {
         *tclass = TYPE_METHOD(obj->type)->theclass;
         *index = TYPE_METHOD(obj->type)->vtbl_index;
@@ -2922,7 +3216,7 @@ Boolean CParser_IsVirtualFunction(Object* obj, TypeClass** tclass, SInt32* index
 #if MWCCPSP
 
 #endif
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 // 3.0.1 (0x44A4A0, name not known): through aliases, a data object?
 Boolean CParser_IsDataObject(Object* obj) {
     while (obj->datatype == DALIAS) {
@@ -3016,8 +3310,12 @@ static Type* getthetype(short token, short size, short signedness) {
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 6 // b137 asserts
+#endif
 void TypedefDeclInfo(DeclInfo* declinfo, Type* type, UInt32 qual) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Type* b69_dead;
 #endif
     if (type->type == TYPEPOINTER) {
@@ -3035,7 +3333,7 @@ void TypedefDeclInfo(DeclInfo* declinfo, Type* type, UInt32 qual) {
         declinfo->qual &= ~(Q_RESTRICT | Q_REFERENCE | Q_VOLATILE | Q_CONST);
         declinfo->qual |= qual & (Q_ALIGNED_MASK | Q_REFERENCE | Q_PASCAL | Q_VOLATILE | Q_CONST);
     } else if (type->type == TYPEMEMBERPOINTER) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = type;
 #endif
         declinfo->thetype = galloc(sizeof(TypeMemberPointer));
@@ -3071,6 +3369,10 @@ void TypedefDeclInfo(DeclInfo* declinfo, Type* type, UInt32 qual) {
     }
     declinfo->isType = TRUE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static void CParser_ParseAttributeFunctionSummary(DeclInfo* declinfo) {
     Boolean entryAllowed;
@@ -3115,7 +3417,7 @@ static void CParser_ParseAttributeFunctionSummary(DeclInfo* declinfo) {
 #undef CError_LINE_SHIFT
 #define CError_LINE_SHIFT -48
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern SInt32 func_00464210(char* name); // b69 0x489510: section number by name (ObjGen.c)
 
 // b69 0x430AC0: aligned, nothrow, section (the MIPS section table, stored in
@@ -3125,7 +3427,7 @@ extern SInt32 func_00464210(char* name); // b69 0x489510: section number by name
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static void CParser_ApplyQual52(Type* t, UInt32* qual, UInt32 bits, UInt32 mask) {
     while (IS_TYPE_ARRAY(t)) {
         t = TYPE_POINTER(t)->target;
@@ -3141,7 +3443,7 @@ static void CParser_ApplyQual52(Type* t, UInt32* qual, UInt32 bits, UInt32 mask)
 
 #endif
 #endif
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
 // b119 (0x4497E0): no target hook (func_004642D0) and no packed. aligned,
 // nothrow, section, mode (the quadword modes and DI/V2SI, only with
 // copts.mips_option41), noreturn/unused (accepted, no effect) and
@@ -3400,7 +3702,341 @@ void CParser_ParseAttribute(Type* type, DeclInfo* declinfo) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #endif
-#if MWCCPSP && !(MWCCPS2 && MWCCPS2_BUILD == 119)
+#if MWCC_ARM
+extern int func_004642D0(HashNameNode* name, Type* type, DeclInfo* declinfo);
+
+// 0x4472F0: the attribute's name is `name`, bare or as __name__
+static Boolean CParser_IsAttributeName(const char* name) {
+    const char* p = tkidentifier->name;
+    Boolean underscores = FALSE;
+
+    if (p[0] == '_') {
+        if (p[1] != '_') {
+            return FALSE;
+        }
+        p += 2;
+        underscores = TRUE;
+    }
+    while (*name) {
+        if (*name++ != *p++) {
+            return FALSE;
+        }
+    }
+    if (underscores) {
+        if (p[0] != '_' || p[1] != '_') {
+            return FALSE;
+        }
+        p += 2;
+    }
+    return *p == 0;
+}
+
+// 0x447270: `value` into the alignment bits `mask` of the innermost pointer the declarator
+// makes, or of the declaration's qualifiers
+static void CParser_SetAttributeQual(Type* type, UInt32* qual, UInt32 value, UInt32 mask) {
+    if (type) {
+        while (IS_TYPE_ARRAY(type)) {
+            type = TPTR_TARGET(type);
+        }
+        if (IS_TYPE_POINTER_ONLY(type)) {
+            TPTR_QUAL(type) = (TPTR_QUAL(type) & ~mask) | value;
+            return;
+        }
+        if (IS_TYPE_MEMBERPOINTER(type)) {
+            TYPE_MEMBER_POINTER(type)->qual = (TYPE_MEMBER_POINTER(type)->qual & ~mask) | value;
+            return;
+        }
+    }
+    *qual = (*qual & ~mask) | value;
+}
+
+// 0x49B610: an alignment as b137's qualifier field: 1 << (n - 1) bytes is n << 24
+UInt32 CParser_AlignQual(SInt32 align) {
+    switch (align) {
+        case 1:
+            return 0x1000000;
+        case 2:
+            return 0x2000000;
+        case 4:
+            return 0x3000000;
+        case 8:
+            return 0x4000000;
+        case 0x10:
+            return 0x5000000;
+        case 0x20:
+            return 0x6000000;
+        case 0x40:
+            return 0x7000000;
+        case 0x80:
+            return 0x8000000;
+        case 0x100:
+            return 0x9000000;
+        case 0x200:
+            return 0xA000000;
+        case 0x400:
+            return 0xB000000;
+        case 0x800:
+            return 0xC000000;
+        case 0x1000:
+            return 0xD000000;
+        case 0x2000:
+            return 0xE000000;
+        default:
+            CError_Error(0x1B4);
+            return 0;
+    }
+}
+
+// 0x447360: weak, force_export, override and final
+static Boolean CParser_ParseDeclAttribute(DeclInfo* declinfo) {
+    if (CParser_IsAttributeName("weak")) {
+        declinfo->qual |= Q_WEAK;
+        return TRUE;
+    }
+    if (CParser_IsAttributeName("force_export")) {
+        declinfo->exportflags |= 8;
+        return TRUE;
+    }
+    if (CParser_IsAttributeName("override")) {
+        declinfo->unk7E[0] = 1;
+        return TRUE;
+    }
+    if (CParser_IsAttributeName("final")) {
+        declinfo->unk7E[1] = 1;
+        return TRUE;
+    }
+    return FALSE;
+}
+
+#define DECL_FUNCTYPE(di) ((di) && (di)->thetype && IS_TYPE_FUNC((di)->thetype))
+
+// 0x4474E0: __attribute__((...)) lists. The target's first (interrupt), then aligned/packed,
+// the function attributes, weak and the like, dllimport/dllexport, mode and format (checked,
+// no effect) and function_summary; anything else is skipped with its arguments
+void CParser_ParseAttribute(Type* type, DeclInfo* declinfo) {
+    CInt64 val64;
+    SInt32 val;
+    Boolean packed;
+    int depth;
+    char* name;
+
+    do {
+        if ((tk = lex()) != '(') {
+            CError_Error(22);
+            return;
+        }
+        if ((tk = lex()) != '(') {
+            CError_Error(22);
+            return;
+        }
+        do {
+            if ((tk = lex()) != TK_IDENTIFIER) {
+                if (tk != TK_CONST) {
+                    CError_Error(22);
+                    return;
+                }
+                tkidentifier = GetHashNameNode("const");
+                tk = TK_IDENTIFIER;
+            }
+            if (func_004642D0(tkidentifier, type, declinfo)) {
+                continue;
+            }
+            if (CParser_IsAttributeName("aligned") || CParser_IsAttributeName("packed")) {
+                packed = tkidentifier->name[0] == 'p' || tkidentifier->name[2] == 'p';
+                if (packed) {
+                    val = 1;
+                } else {
+                    if ((tk = lex()) != '(') {
+                        CError_Error(22);
+                        return;
+                    }
+                    tk = lex();
+                    val64 = CExpr_IntegralConstExpr();
+                    switch ((val = CInt64_GetULong(&val64))) {
+                        case 1:
+                        case 2:
+                        case 4:
+                        case 8:
+                        case 0x10:
+                        case 0x20:
+                        case 0x40:
+                        case 0x80:
+                        case 0x100:
+                        case 0x200:
+                        case 0x400:
+                        case 0x800:
+                        case 0x1000:
+                        case 0x2000:
+                            break;
+                        default:
+                            CError_Error(0x1B4);
+                            val = 1;
+                            break;
+                    }
+                }
+                if (type) {
+                    if (IS_TYPE_STRUCT(type)) {
+                        if (val > TYPE_STRUCT(type)->align || packed) {
+                            TYPE_STRUCT(type)->align = val;
+                            type->size += CABI_StructSizeAlignValue(type, type->size);
+                            if (packed) {
+                                TYPE_STRUCT(type)->flags |= 4;
+                            }
+                        }
+                    } else if (IS_TYPE_CLASS(type)) {
+                        if (val > TYPE_CLASS(type)->align || packed) {
+                            TYPE_CLASS(type)->align = val;
+                            type->size += CABI_StructSizeAlignValue(type, type->size);
+                            if (packed) {
+                                TYPE_CLASS(type)->flags |= 0x400000;
+                            }
+                        }
+                    } else {
+                        CError_Error(0x32);
+                    }
+                } else if (declinfo) {
+                    if (packed) {
+                        CParser_SetAttributeQual(declinfo->thetype, &declinfo->qual, 0x10000000, 0);
+                    } else {
+                        CParser_SetAttributeQual(
+                            declinfo->thetype, &declinfo->qual, CParser_AlignQual(val), 0xF000000
+                        );
+                    }
+                } else {
+                    CError_Error(0x103);
+                }
+                if (!packed && tk != ')') {
+                    CError_Error(22);
+                    return;
+                }
+            } else if (CParser_IsAttributeName("nothrow")) {
+                if (DECL_FUNCTYPE(declinfo)) {
+                    TYPE_FUNC(declinfo->thetype)->flags |= 0x400;
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (CParser_IsAttributeName("never_inline") ||
+                       CParser_IsAttributeName("noinline")) {
+                if (DECL_FUNCTYPE(declinfo)) {
+                    TYPE_FUNC(declinfo->thetype)->flags |= 0x20000;
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (CParser_IsAttributeName("noinlining")) {
+                if (DECL_FUNCTYPE(declinfo)) {
+                    TYPE_FUNC(declinfo->thetype)->flags |= 0x80000;
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (CParser_IsAttributeName("always_inline")) {
+                if (DECL_FUNCTYPE(declinfo)) {
+                    declinfo->qual |= Q_INLINE;
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (CParser_IsAttributeName("noreturn")) {
+                if (DECL_FUNCTYPE(declinfo)) {
+                    TYPE_FUNC(declinfo->thetype)->unk1C |= 0x20;
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (CParser_IsAttributeName("pure") || CParser_IsAttributeName("const")) {
+                if (DECL_FUNCTYPE(declinfo)) {
+                    if (!CMach_GetFunctionResultClass(TYPE_FUNC(declinfo->thetype))) {
+                        TYPE_FUNC(declinfo->thetype)->unk1C |=
+                            CParser_IsAttributeName("pure") ? 1 : 3;
+                    } else {
+                        CError_Warning(0x18C);
+                    }
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (CParser_IsAttributeName("unused") ||
+                       CParser_IsAttributeName("deprecated") ||
+                       CParser_IsAttributeName("unavailable")) {
+                // accepted, no effect
+            } else if (declinfo && CParser_ParseDeclAttribute(declinfo)) {
+                // weak, force_export, override, final
+            } else if (CParser_IsAttributeName("dllimport")) {
+                if (declinfo) {
+                    declinfo->exportflags |= EXPORT_FLAGS_IMPORT;
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (CParser_IsAttributeName("dllexport")) {
+                if (declinfo) {
+                    declinfo->exportflags |= EXPORT_FLAGS_EXPORT;
+                } else {
+                    CError_Error(0x103);
+                }
+            } else if (!strcmp((name = tkidentifier->name), "mode") || !strcmp(name, "__mode__")) {
+                if ((tk = lex()) != '(') {
+                    CError_Error(22);
+                    return;
+                }
+                if ((tk = lex()) != TK_IDENTIFIER) {
+                    CError_Error(8);
+                    return;
+                }
+                if (copts.warn_possunwant) {
+                    CError_Warning(0x103);
+                }
+                if ((tk = lex()) != ')') {
+                    CError_Error(22);
+                    return;
+                }
+            } else if (!strcmp(name, "format") || !strcmp(name, "__format__")) {
+                if ((tk = lex()) != '(') {
+                    CError_Error(22);
+                    return;
+                }
+                do {
+                    tk = lex();
+                } while (tk != ')');
+                if (copts.warn_possunwant) {
+                    CError_Warning(0x103);
+                }
+            } else if (!strcmp("function_summary", name)) {
+                CParser_ParseAttributeFunctionSummary(declinfo);
+            } else {
+                if (copts.warn_illpragma) {
+                    CError_Warning(0x103);
+                }
+                if (lookahead() == '(') {
+                    depth = 1;
+                    tk = lex();
+                    do {
+                        switch ((tk = lex())) {
+                            case '(':
+                                depth++;
+                                break;
+                            case ')':
+                                depth--;
+                                break;
+                            case -7:
+                            case 0:
+                                CError_Error(0x10);
+                                depth = 0;
+                                break;
+                        }
+                    } while (depth);
+                }
+            }
+        } while ((tk = lex()) == ',');
+
+        if (tk != ')') {
+            CError_Error(22);
+            return;
+        }
+        if ((tk = lex()) != ')') {
+            CError_Error(22);
+            return;
+        }
+        tk = lex();
+    } while ((int)tk == TK_UU_ATTRIBUTE_UU);
+}
+#undef DECL_FUNCTYPE
+#elif V301_SINCE(120)
 // 3.0.1: the target's attributes first (func_004642D0), then aligned/packed,
 // nothrow, noreturn and unused (accepted, no effect), function_summary;
 // anything else is skipped with its parenthesized arguments. 0x103 is 3.0.1's
@@ -3624,13 +4260,288 @@ void CParser_ParseAttribute(Type* type, DeclInfo* declinfo) {
     }
 #endif
 }
-#elif !MWCCPSP
-void CParser_ParseAttribute(Type* type, DeclInfo* declinfo) {
-    CInt64 val64;
-    SInt32 val;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-    SInt32 section;
+#elif !MWCCPSP && !OLD_IS(OLD_233)
+        void CParser_ParseAttribute(Type * type, DeclInfo * declinfo) {
+            CInt64 val64;
+            SInt32 val;
+#if MWCC_OLD
+            SInt32 section;
 #endif
+
+            do {
+                if ((tk = lex()) != '(') {
+                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                    return;
+                }
+                if ((tk = lex()) != '(') {
+                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                    return;
+                }
+                do {
+#if MWCC_OLD_LATE
+                    // b52 (0x4319E0) also takes the const keyword, as the name "const"
+                    if ((tk = lex()) == TK_CONST) {
+                        tkidentifier = GetHashNameNodeExport("const");
+                        tk = TK_IDENTIFIER;
+                    }
+                    if (tk != TK_IDENTIFIER) {
+#else
+                    if ((tk = lex()) != TK_IDENTIFIER) {
+#endif
+                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                        return;
+                    }
+
+                    if (!strcmp(tkidentifier->name, "aligned") ||
+                        !strcmp(tkidentifier->name, "__aligned__")) {
+                        if ((tk = lex()) != '(') {
+                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            return;
+                        }
+
+                        tk = lex();
+                        val64 = CExpr_IntegralConstExpr();
+                        switch ((val = CInt64_GetULong(&val64))) {
+                            case 1:
+                            case 2:
+                            case 4:
+                            case 8:
+                            case 0x10:
+                            case 0x20:
+                            case 0x40:
+                            case 0x80:
+                            case 0x100:
+                            case 0x200:
+                            case 0x400:
+                            case 0x800:
+                            case 0x1000:
+                            case 0x2000:
+                                break;
+                            default:
+                                CError_Error(ERR_ILLEGAL_CONSTANT_EXPRESSION);
+                                return;
+                        }
+                        if (type) {
+                            if (IS_TYPE_STRUCT(type)) {
+                                if (val > TYPE_STRUCT(type)->align) {
+                                    TYPE_STRUCT(type)->align = val;
+                                    type->size += CABI_StructSizeAlignValue(type, type->size);
+                                }
+                            } else if (IS_TYPE_CLASS(type)) {
+                                if (val > TYPE_CLASS(type)->align) {
+                                    TYPE_CLASS(type)->align = val;
+                                    type->size += CABI_StructSizeAlignValue(type, type->size);
+                                }
+                            } else {
+                                CError_Error(ERR_NOT_STRUCT_UNION_CLASS);
+                            }
+                        } else if (declinfo) {
+#if MWCC_OLD_LATE
+                            UInt32 savedqual = declinfo->qual;
+#endif
+                            declinfo->qual &= ~Q_ALIGNED_MASK;
+                            switch (val) {
+                                case 1:
+                                    declinfo->qual |= Q_ALIGNED_1;
+                                    break;
+                                case 2:
+                                    declinfo->qual |= Q_ALIGNED_2;
+                                    break;
+                                case 4:
+                                    declinfo->qual |= Q_ALIGNED_4;
+                                    break;
+                                case 8:
+                                    declinfo->qual |= Q_ALIGNED_8;
+                                    break;
+                                case 16:
+                                    declinfo->qual |= Q_ALIGNED_16;
+                                    break;
+                                case 32:
+                                    declinfo->qual |= Q_ALIGNED_32;
+                                    break;
+                                case 64:
+                                    declinfo->qual |= Q_ALIGNED_64;
+                                    break;
+                                case 128:
+                                    declinfo->qual |= Q_ALIGNED_128;
+                                    break;
+                                case 256:
+                                    declinfo->qual |= Q_ALIGNED_256;
+                                    break;
+                                case 512:
+                                    declinfo->qual |= Q_ALIGNED_512;
+                                    break;
+                                case 1024:
+                                    declinfo->qual |= Q_ALIGNED_1024;
+                                    break;
+                                case 2048:
+                                    declinfo->qual |= Q_ALIGNED_2048;
+                                    break;
+                                case 4096:
+                                    declinfo->qual |= Q_ALIGNED_4096;
+                                    break;
+                                case 8192:
+                                    declinfo->qual |= Q_ALIGNED_8192;
+                                    break;
+                                default:
+                                    CError_FATAL(2828);
+                                    break;
+                            }
+#if MWCC_OLD_LATE
+                            // b52 (0x431C61 -> 0x431920): the alignment goes on the
+                            // declarator's (element) pointer type when there is one
+                            {
+                                UInt32 bits = declinfo->qual & Q_ALIGNED_MASK;
+                                declinfo->qual = savedqual;
+                                CParser_ApplyQual52(
+                                    declinfo->thetype, &declinfo->qual, bits, Q_ALIGNED_MASK
+                                );
+                            }
+#endif
+                        } else {
+                            CError_Error(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
+                        }
+
+                        if (tk != ')') {
+                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            return;
+                        }
+                    } else if (!strcmp(tkidentifier->name, "nothrow") ||
+                               !strcmp(tkidentifier->name, "__nothrow__")) {
+                        if (declinfo && declinfo->thetype && IS_TYPE_FUNC(declinfo->thetype)) {
+                            TYPE_FUNC(declinfo->thetype)->flags |= FUNC_NOTHROW;
+                        } else {
+                            CError_Error(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
+                        }
+                    } else if (!strcmp(tkidentifier->name, "section") ||
+                               !strcmp(tkidentifier->name, "__section__")) {
+                        if ((tk = lex()) != '(') {
+                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            return;
+                        }
+                        if ((tk = lex()) != TK_STRING) {
+                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            return;
+                        }
+#if MWCC_OLD
+                        if ((section = func_00464210(tkstring))) {
+                            declinfo->section = section;
+#else
+                        if (declinfo) {
+                            DoParseDeclSpec(tkstring, declinfo);
+#endif
+                        } else {
+                            CError_Error(ERR_ILLEGAL_TYPE_QUALIFIERS);
+                        }
+                        if ((tk = lex()) != ')') {
+                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            return;
+                        }
+#if MWCC_OLD
+                    } else if (!strcmp(tkidentifier->name, "mode") ||
+                               !strcmp(tkidentifier->name, "__mode__")) {
+                        if ((tk = lex()) != '(') {
+                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            return;
+                        }
+                        if ((tk = lex()) != TK_IDENTIFIER) {
+                            CError_Error(ERR_IDENTIFIER_EXPECTED);
+                            return;
+                        }
+                        if (copts.mips_option41 && !strcmp(tkidentifier->name, "TI")) {
+                            declinfo->thetype = TYPE(&stint128);
+                        } else {
+                            CError_Error(ERR_ILLEGAL_TYPE_QUALIFIERS);
+                        }
+                        if ((tk = lex()) != ')') {
+                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            return;
+                        }
+                    } else if (!strcmp(tkidentifier->name, "noreturn") ||
+                               !strcmp(tkidentifier->name, "__noreturn__")) {
+#if MWCC_OLD_LATE
+                    } else if (!strcmp(tkidentifier->name, "unused") ||
+                               !strcmp(tkidentifier->name, "__unused__")) {
+#endif
+#endif
+                    } else if (!strcmp("function_summary", tkidentifier->name)) {
+                        CParser_ParseAttributeFunctionSummary(declinfo);
+                    } else {
+#if MWCC_OLD_LATE
+                        // b52 (0x431F47): any other attribute is ignored, a warning
+                        // only under warn_illpragma, its argument list skipped
+                        int depth;
+
+                        if (copts.warn_illpragma) {
+                            CError_Warning(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
+#else
+                        CError_Error(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
+#endif
+                        }
+#if MWCC_OLD_LATE
+                        if (lookahead() == '(') {
+                            depth = 1;
+                            tk = lex();
+                            do {
+                                tk = lex();
+                                switch (tk) {
+                                    case TK_EOL:
+                                    case 0:
+                                        CError_Error(ERR_RPAREN_EXPECTED);
+                                        depth = 0;
+                                        break;
+                                    case '(':
+                                        depth++;
+                                        break;
+                                    case ')':
+                                        depth--;
+                                        break;
+                                }
+                            } while (depth);
+                        }
+                    }
+#endif
+#if MWCC_OLD_011126_LINE
+                    // 011126 (0x4306A0): one attribute per __attribute__((...)), no
+                    // ',' list
+                } while (0);
+                tk = lex();
+#else
+                } while ((tk = lex()) == ',');
+#endif
+
+                if (tk != ')') {
+                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                    return;
+                }
+                if ((tk = lex()) != ')') {
+                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                    return;
+                }
+                tk = lex();
+            } while ((int)tk == TK_UU_ATTRIBUTE_UU);
+#if !MWCC_OLD
+
+            if ((int)tk == TK_ASM && declinfo) {
+                CMach_ParseGlobalRegisterVariable(declinfo);
+#endif
+            }
+#if MWCC_OLD
+#if defined(__MWERKS__)
+#pragma dont_inline reset
+#endif
+#else
+    }
+#endif
+#endif
+
+#if OLD_IS(OLD_233)
+// 2.3.3 (0x4301E0): one attribute per __attribute__((...)): aligned (an integer
+// literal up to 4096), section, mode(TI) and noreturn; anything else is an
+// error, its arguments not skipped
+void CParser_ParseAttribute(Type* type, DeclInfo* declinfo) {
+    SInt32 val;
+    SInt32 section;
 
     do {
         if ((tk = lex()) != '(') {
@@ -3641,240 +4552,149 @@ void CParser_ParseAttribute(Type* type, DeclInfo* declinfo) {
             CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
             return;
         }
-        do {
-#if MWCC_CORE == MWCC_CORE_B52
-            // b52 (0x4319E0) also takes the const keyword, as the name "const"
-            if ((tk = lex()) == TK_CONST) {
-                tkidentifier = GetHashNameNodeExport("const");
-                tk = TK_IDENTIFIER;
-            }
-            if (tk != TK_IDENTIFIER) {
-#else
-            if ((tk = lex()) != TK_IDENTIFIER) {
-#endif
+        if ((tk = lex()) != TK_IDENTIFIER) {
+            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            return;
+        }
+
+        if (!strcmp(tkidentifier->name, "aligned") || !strcmp(tkidentifier->name, "__aligned__")) {
+            if ((tk = lex()) != '(') {
                 CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
                 return;
             }
-
-            if (!strcmp(tkidentifier->name, "aligned") ||
-                !strcmp(tkidentifier->name, "__aligned__")) {
-                if ((tk = lex()) != '(') {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            if ((tk = lex()) != TK_INTCONST) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                return;
+            }
+            switch ((val = CInt64_GetULong(&tkintconst))) {
+                case 1:
+                case 2:
+                case 4:
+                case 8:
+                case 0x10:
+                case 0x20:
+                case 0x40:
+                case 0x80:
+                case 0x100:
+                case 0x200:
+                case 0x400:
+                case 0x800:
+                case 0x1000:
+                    break;
+                default:
+                    CError_Error(ERR_ILLEGAL_CONSTANT_EXPRESSION);
                     return;
+            }
+            if (type) {
+                if (IS_TYPE_STRUCT(type)) {
+                    if (val > TYPE_STRUCT(type)->align) {
+                        TYPE_STRUCT(type)->align = val;
+                        type->size += CABI_StructSizeAlignValue(type, type->size);
+                    }
+                } else if (IS_TYPE_CLASS(type)) {
+                    if (val > TYPE_CLASS(type)->align) {
+                        TYPE_CLASS(type)->align = val;
+                        type->size += CABI_StructSizeAlignValue(type, type->size);
+                    }
+                } else {
+                    CError_Error(ERR_NOT_STRUCT_UNION_CLASS);
                 }
-
-                tk = lex();
-                val64 = CExpr_IntegralConstExpr();
-                switch ((val = CInt64_GetULong(&val64))) {
+            } else if (declinfo) {
+                declinfo->qual &= ~Q_ALIGNED_MASK;
+                switch (CInt64_GetULong(&tkintconst)) {
                     case 1:
+                        declinfo->qual |= Q_ALIGNED_1;
+                        break;
                     case 2:
+                        declinfo->qual |= Q_ALIGNED_2;
+                        break;
                     case 4:
+                        declinfo->qual |= Q_ALIGNED_4;
+                        break;
                     case 8:
-                    case 0x10:
-                    case 0x20:
-                    case 0x40:
-                    case 0x80:
-                    case 0x100:
-                    case 0x200:
-                    case 0x400:
-                    case 0x800:
-                    case 0x1000:
-                    case 0x2000:
+                        declinfo->qual |= Q_ALIGNED_8;
+                        break;
+                    case 16:
+                        declinfo->qual |= Q_ALIGNED_16;
+                        break;
+                    case 32:
+                        declinfo->qual |= Q_ALIGNED_32;
+                        break;
+                    case 64:
+                        declinfo->qual |= Q_ALIGNED_64;
+                        break;
+                    case 128:
+                        declinfo->qual |= Q_ALIGNED_128;
+                        break;
+                    case 256:
+                        declinfo->qual |= Q_ALIGNED_256;
+                        break;
+                    case 512:
+                        declinfo->qual |= Q_ALIGNED_512;
+                        break;
+                    case 1024:
+                        declinfo->qual |= Q_ALIGNED_1024;
+                        break;
+                    case 2048:
+                        declinfo->qual |= Q_ALIGNED_2048;
+                        break;
+                    case 4096:
+                        declinfo->qual |= Q_ALIGNED_4096;
                         break;
                     default:
-                        CError_Error(ERR_ILLEGAL_CONSTANT_EXPRESSION);
-                        return;
+                        CError_FATAL(2430);
+                        break;
                 }
-                if (type) {
-                    if (IS_TYPE_STRUCT(type)) {
-                        if (val > TYPE_STRUCT(type)->align) {
-                            TYPE_STRUCT(type)->align = val;
-                            type->size += CABI_StructSizeAlignValue(type, type->size);
-                        }
-                    } else if (IS_TYPE_CLASS(type)) {
-                        if (val > TYPE_CLASS(type)->align) {
-                            TYPE_CLASS(type)->align = val;
-                            type->size += CABI_StructSizeAlignValue(type, type->size);
-                        }
-                    } else {
-                        CError_Error(ERR_NOT_STRUCT_UNION_CLASS);
-                    }
-                } else if (declinfo) {
-#if MWCC_CORE == MWCC_CORE_B52
-                    UInt32 savedqual = declinfo->qual;
-#endif
-                    declinfo->qual &= ~Q_ALIGNED_MASK;
-                    switch (val) {
-                        case 1:
-                            declinfo->qual |= Q_ALIGNED_1;
-                            break;
-                        case 2:
-                            declinfo->qual |= Q_ALIGNED_2;
-                            break;
-                        case 4:
-                            declinfo->qual |= Q_ALIGNED_4;
-                            break;
-                        case 8:
-                            declinfo->qual |= Q_ALIGNED_8;
-                            break;
-                        case 16:
-                            declinfo->qual |= Q_ALIGNED_16;
-                            break;
-                        case 32:
-                            declinfo->qual |= Q_ALIGNED_32;
-                            break;
-                        case 64:
-                            declinfo->qual |= Q_ALIGNED_64;
-                            break;
-                        case 128:
-                            declinfo->qual |= Q_ALIGNED_128;
-                            break;
-                        case 256:
-                            declinfo->qual |= Q_ALIGNED_256;
-                            break;
-                        case 512:
-                            declinfo->qual |= Q_ALIGNED_512;
-                            break;
-                        case 1024:
-                            declinfo->qual |= Q_ALIGNED_1024;
-                            break;
-                        case 2048:
-                            declinfo->qual |= Q_ALIGNED_2048;
-                            break;
-                        case 4096:
-                            declinfo->qual |= Q_ALIGNED_4096;
-                            break;
-                        case 8192:
-                            declinfo->qual |= Q_ALIGNED_8192;
-                            break;
-                        default:
-                            CError_FATAL(2828);
-                            break;
-                    }
-#if MWCC_CORE == MWCC_CORE_B52
-                    // b52 (0x431C61 -> 0x431920): the alignment goes on the
-                    // declarator's (element) pointer type when there is one
-                    {
-                        UInt32 bits = declinfo->qual & Q_ALIGNED_MASK;
-                        declinfo->qual = savedqual;
-                        CParser_ApplyQual52(
-                            declinfo->thetype, &declinfo->qual, bits, Q_ALIGNED_MASK
-                        );
-                    }
-#endif
-                } else {
-                    CError_Error(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
-                }
-
-                if (tk != ')') {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    return;
-                }
-            } else if (!strcmp(tkidentifier->name, "nothrow") ||
-                       !strcmp(tkidentifier->name, "__nothrow__")) {
-                if (declinfo && declinfo->thetype && IS_TYPE_FUNC(declinfo->thetype)) {
-                    TYPE_FUNC(declinfo->thetype)->flags |= FUNC_NOTHROW;
-                } else {
-                    CError_Error(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
-                }
-            } else if (!strcmp(tkidentifier->name, "section") ||
-                       !strcmp(tkidentifier->name, "__section__")) {
-                if ((tk = lex()) != '(') {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    return;
-                }
-                if ((tk = lex()) != TK_STRING) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    return;
-                }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-                if ((section = func_00464210(tkstring))) {
-                    declinfo->section = section;
-#else
-                if (declinfo) {
-                    DoParseDeclSpec(tkstring, declinfo);
-#endif
-                } else {
-                    CError_Error(ERR_ILLEGAL_TYPE_QUALIFIERS);
-                }
-                if ((tk = lex()) != ')') {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    return;
-                }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-            } else if (!strcmp(tkidentifier->name, "mode") ||
-                       !strcmp(tkidentifier->name, "__mode__")) {
-                if ((tk = lex()) != '(') {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    return;
-                }
-                if ((tk = lex()) != TK_IDENTIFIER) {
-                    CError_Error(ERR_IDENTIFIER_EXPECTED);
-                    return;
-                }
-                if (copts.mips_option41 && !strcmp(tkidentifier->name, "TI")) {
-                    declinfo->thetype = TYPE(&stint128);
-                } else {
-                    CError_Error(ERR_ILLEGAL_TYPE_QUALIFIERS);
-                }
-                if ((tk = lex()) != ')') {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    return;
-                }
-            } else if (!strcmp(tkidentifier->name, "noreturn") ||
-                       !strcmp(tkidentifier->name, "__noreturn__")) {
-#if MWCC_CORE == MWCC_CORE_B52
-            } else if (!strcmp(tkidentifier->name, "unused") ||
-                       !strcmp(tkidentifier->name, "__unused__")) {
-#endif
-#endif
-            } else if (!strcmp("function_summary", tkidentifier->name)) {
-                CParser_ParseAttributeFunctionSummary(declinfo);
             } else {
-#if MWCC_CORE == MWCC_CORE_B52
-                // b52 (0x431F47): any other attribute is ignored, a warning
-                // only under warn_illpragma, its argument list skipped
-                int depth;
-
-                if (copts.warn_illpragma) {
-                    CError_Warning(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
-#else
                 CError_Error(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
-#endif
-                }
-#if MWCC_CORE == MWCC_CORE_B52
-                if (lookahead() == '(') {
-                    depth = 1;
-                    tk = lex();
-                    do {
-                        tk = lex();
-                        switch (tk) {
-                            case TK_EOL:
-                            case 0:
-                                CError_Error(ERR_RPAREN_EXPECTED);
-                                depth = 0;
-                                break;
-                            case '(':
-                                depth++;
-                                break;
-                            case ')':
-                                depth--;
-                                break;
-                        }
-                    } while (depth);
-                }
             }
-#endif
-#if MWCC_CORE == MWCC_CORE_B011126
-            // 011126 (0x4306A0): one attribute per __attribute__((...)), no
-            // ',' list
-        } while (0);
-        tk = lex();
-#else
-        } while ((tk = lex()) == ',');
-#endif
+            if ((tk = lex()) != ')') {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                return;
+            }
+        } else if (!strcmp(tkidentifier->name, "section") ||
+                   !strcmp(tkidentifier->name, "__section__")) {
+            if ((tk = lex()) != '(') {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                return;
+            }
+            if ((tk = lex()) != TK_STRING) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                return;
+            }
+            if ((section = func_00464210(tkstring))) {
+                declinfo->section = section;
+            } else {
+                CError_Error(ERR_ILLEGAL_TYPE_QUALIFIERS);
+            }
+            if ((tk = lex()) != ')') {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                return;
+            }
+        } else if (!strcmp(tkidentifier->name, "mode") || !strcmp(tkidentifier->name, "__mode__")) {
+            if ((tk = lex()) != '(') {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                return;
+            }
+            if ((tk = lex()) != TK_IDENTIFIER) {
+                CError_Error(ERR_IDENTIFIER_EXPECTED);
+                return;
+            }
+            if (copts.mips_option41 && !strcmp(tkidentifier->name, "TI")) {
+                declinfo->thetype = TYPE(&stint128);
+            } else {
+                CError_Error(ERR_ILLEGAL_TYPE_QUALIFIERS);
+            }
+            if ((tk = lex()) != ')') {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                return;
+            }
+        } else if (strcmp(tkidentifier->name, "noreturn") &&
+                   strcmp(tkidentifier->name, "__noreturn__")) {
+            CError_Error(ERR_ILLEGAL_UNSUPPORTED_ATTRIBUTE);
+        }
 
-        if (tk != ')') {
+        if ((tk = lex()) != ')') {
             CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
             return;
         }
@@ -3884,18 +4704,9 @@ void CParser_ParseAttribute(Type* type, DeclInfo* declinfo) {
         }
         tk = lex();
     } while ((int)tk == TK_UU_ATTRIBUTE_UU);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-
-    if ((int)tk == TK_ASM && declinfo) {
-        CMach_ParseGlobalRegisterVariable(declinfo);
-#endif
-    }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+}
 #if defined(__MWERKS__)
 #pragma dont_inline reset
-#endif
-#else
-}
 #endif
 #endif
 
@@ -3909,7 +4720,7 @@ static void CParser_ParseTypeOf(DeclInfo* declinfo) {
         memclrw(&subdi, sizeof(DeclInfo));
         CParser_GetDeclSpecs(&subdi, FALSE);
         scandeclarator(&subdi);
-        if (subdi.name) {
+        if (subdi.name != NULL) {
             CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
         }
 
@@ -3930,13 +4741,94 @@ static void CParser_ParseTypeOf(DeclInfo* declinfo) {
             TypeTemplDep* ttempl = CDecl_NewTemplDepType((TypeTemplDepType)TEMPLDEP_TYPEOF);
             ttempl->u.typeofexpr = CInline_CopyExpression(expr, CopyModeGlobal);
             TypedefDeclInfo(declinfo, TYPE(ttempl), 0);
-            return;
-        }
+        } else {
+#if MWCC_ARM
+            TypedefDeclInfo(declinfo, expr->rtype, ENODE_QUALS(expr));
+#else
+            TypedefDeclInfo(declinfo, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
 #endif
+        }
+#else
+#if MWCC_ARM
+        TypedefDeclInfo(declinfo, expr->rtype, ENODE_QUALS(expr));
+#else
         TypedefDeclInfo(declinfo, expr->rtype, expr->flags & ENODE_FLAG_QUALS);
+#endif
+#endif
     }
 }
 
+#if MWCC_ARM
+// b137 0x447D90: also align(n), noreturn, noinline and noinlining (not on a class), weak,
+// force_export, override and final (0x447360), and novtable on a class
+void CParser_ParseDeclSpec(DeclInfo* declinfo, Boolean isClass) {
+    char* name;
+    CInt64 val;
+
+    if ((tk = lex()) != TK_IDENTIFIER) {
+        if (tk != TK_EXPORT) {
+            CError_Error(ERR_IDENTIFIER_EXPECTED);
+            return;
+        }
+        declinfo->exportflags |= OBJECT_EXPORT;
+        return;
+    }
+    name = tkidentifier->name;
+    if (!strcmp("align", name)) {
+        if ((tk = lex()) != '(') {
+            CError_Error(22);
+            return;
+        }
+        tk = lex();
+        val = CExpr_IntegralConstExpr();
+        CParser_SetAttributeQual(
+            declinfo->thetype, &declinfo->qual, CParser_AlignQual(CInt64_GetULong(&val)), 0xF000000
+        );
+        if (tk != ')') {
+            CError_Error(22);
+        }
+        return;
+    }
+    if (!strcmp("internal", name)) {
+        declinfo->exportflags |= OBJECT_INTERNAL;
+        return;
+    }
+    if (!strcmp("import", name) || !strcmp("dllimport", name)) {
+        declinfo->exportflags |= OBJECT_IMPORT;
+        return;
+    }
+    if (!strcmp("export", name) || !strcmp("dllexport", name)) {
+        declinfo->exportflags |= OBJECT_EXPORT;
+        return;
+    }
+    if (!strcmp("lib_export", name)) {
+        declinfo->exportflags |= OBJECT_IMPORT | OBJECT_EXPORT;
+        return;
+    }
+    if (!isClass) {
+        if (!strcmp("noreturn", name)) {
+            declinfo->unk7C |= 0x20;
+            return;
+        }
+        if (!strcmp("noinline", name)) {
+            declinfo->unk73 = 1;
+            return;
+        }
+        if (!strcmp("noinlining", name)) {
+            declinfo->unk74 = 1;
+            return;
+        }
+    }
+    if (CParser_ParseDeclAttribute(declinfo)) {
+        return;
+    }
+    if (isClass && !strcmp("novtable", tkidentifier->name)) {
+        declinfo->unk70[1] = 1;
+        return;
+    }
+    CodeGen_ParseDeclSpec(tkidentifier, declinfo);
+}
+#else
 void CParser_ParseDeclSpec(DeclInfo* declinfo, Boolean unused) {
     if ((tk = lex()) != TK_IDENTIFIER) {
         if (tk != TK_EXPORT) {
@@ -3968,6 +4860,7 @@ void CParser_ParseDeclSpec(DeclInfo* declinfo, Boolean unused) {
     }
     CodeGen_ParseDeclSpec(tkidentifier, declinfo);
 }
+#endif
 
 static int CParser_GetVectorDeclSpec(Type** type) {
     tk = lex();
@@ -4426,10 +5319,10 @@ Boolean CParser_CheckTemplateClassUsage(TypeClass* tclass, Boolean reportError) 
     if (CTemplTool_GetTemplClass(tclass)->templ__params) {
 #define tmclass tclass
 #else
-    Boolean CParser_CheckTemplateClassUsage(TemplClass * tmclass, Boolean reportError) {
-        NameSpace* nspace;
+Boolean CParser_CheckTemplateClassUsage(TemplClass* tmclass, Boolean reportError) {
+    NameSpace* nspace;
 
-        if (tmclass->templ__params) {
+    if (tmclass->templ__params) {
 #endif
         nspace = cscope_current;
         while (1) {
@@ -4485,6 +5378,8 @@ static Boolean CParser_IsAltiVecPrefix(void) {
 // name may first be looked up in DeclInfo.unk10.
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -21 // b145 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 21 // b151 asserts
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 60 // b119 asserts
 void CParser_GetDeclSpecs(DeclInfo* di, Boolean resolveMembers) {
@@ -4597,6 +5492,11 @@ add_volatile:
                 CError_Error(ERR_RPAREN_EXPECTED);
             }
             break;
+#if MWCC_ARM
+        case TK_UU_ATTRIBUTE_UU: // b137 (0x448723): a leading __attribute__((...)); it reads on
+            CParser_ParseAttribute(NULL, di);
+            goto bailOut;
+#endif
         case TK_ASM:
             if (di->qual & Q_ASM) {
                 CError_QualifierCheck(Q_ASM);
@@ -4714,7 +5614,7 @@ add_volatile:
             di->isFriendDeclaration = TRUE; // +0x59: a class/enum specifier was seen
             scanstruct(di, STRUCT_TYPE_STRUCT);
             if (tk == TK_UU_ATTRIBUTE_UU) {
-#if MWCCPS2 && MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
                 CParser_ParseAttribute(di->thetype, NULL); // b119
 #else
                 CParser_ParseAttribute(di->thetype, di);
@@ -4821,7 +5721,7 @@ some_shared_label:
                             DeclAccessCheck* check = lalloc(sizeof(DeclAccessCheck));
                             check->next = di->unk44list;
                             check->path = pr.basePath;
-                            check->unk08 = pr.unk1C;
+                            check->unk08 = pr.memberclass;
                             check->name = pr.name;
                             check->access = pr.access;
                             di->unk44list = check;
@@ -4990,561 +5890,562 @@ bailOut:
 #define CError_B119_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 #else
-    void CParser_GetDeclSpecs(DeclInfo * di, Boolean resolveMembers) {
-        short typesize;
-        short signedness;
-        short typetoken;
-        Boolean no_declspecs;
-        Boolean check_implicit_int;
-        SInt32 state;
-        NameResult pr;
+void CParser_GetDeclSpecs(DeclInfo* di, Boolean resolveMembers) {
+    short typesize;
+    short signedness;
+    short typetoken;
+    Boolean no_declspecs;
+    Boolean check_implicit_int;
+    SInt32 state;
+    NameResult pr;
 
-        di->file = CPrep_BrowserCurrentFile();
-        CPrep_BrowserFilePosition(&di->file2, &di->sourceoffset);
+    di->file = CPrep_BrowserCurrentFile();
+    CPrep_BrowserFilePosition(&di->file2, &di->sourceoffset);
 
-        no_declspecs = TRUE;
-        check_implicit_int = copts.cplusplus;
-        typesize = signedness = typetoken = 0;
+    no_declspecs = TRUE;
+    check_implicit_int = copts.cplusplus;
+    typesize = signedness = typetoken = 0;
 
 restart:
-        switch (tk) {
-            case TK_AUTO:
-            case TK_REGISTER:
-            case TK_STATIC:
-            case TK_EXTERN:
-            case TK_TYPEDEF:
-            case TK_MUTABLE:
-                if (di->storageclass) {
+    switch (tk) {
+        case TK_AUTO:
+        case TK_REGISTER:
+        case TK_STATIC:
+        case TK_EXTERN:
+        case TK_TYPEDEF:
+        case TK_MUTABLE:
+            if (di->storageclass) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            di->storageclass = tk;
+            break;
+        case TK_CONST:
+            if (di->thetype) {
+                if (di->thetype->type == TYPEPOINTER) {
+                    if (TYPE_POINTER(di->thetype)->qual & Q_CONST) {
+                        CError_QualifierCheck(Q_CONST);
+                    }
+                    TYPE_POINTER(di->thetype)->qual |= Q_CONST;
+                    break;
+                } else if (di->thetype->type == TYPEMEMBERPOINTER) {
+                    if (TYPE_MEMBER_POINTER(di->thetype)->qual & Q_CONST) {
+                        CError_QualifierCheck(Q_CONST);
+                    }
+                    TYPE_MEMBER_POINTER(di->thetype)->qual |= Q_CONST;
+                    break;
+                }
+            }
+            if (di->qual & Q_CONST) {
+                CError_QualifierCheck(Q_CONST);
+            }
+            di->qual |= Q_CONST;
+            break;
+        case TK_VOLATILE:
+            if (di->thetype) {
+                if (di->thetype->type == TYPEPOINTER) {
+                    if (TYPE_POINTER(di->thetype)->qual & Q_VOLATILE) {
+                        CError_QualifierCheck(Q_VOLATILE);
+                    }
+                    TYPE_POINTER(di->thetype)->qual |= Q_VOLATILE;
+                    break;
+                } else if (di->thetype->type == TYPEMEMBERPOINTER) {
+                    if (TYPE_MEMBER_POINTER(di->thetype)->qual & Q_VOLATILE) {
+                        CError_QualifierCheck(Q_VOLATILE);
+                    }
+                    TYPE_MEMBER_POINTER(di->thetype)->qual |= Q_VOLATILE;
+                    break;
+                }
+            }
+            if (di->qual & Q_VOLATILE) {
+                CError_QualifierCheck(Q_VOLATILE);
+            }
+            di->qual |= Q_VOLATILE;
+            break;
+        case TK_PASCAL:
+            if (di->qual & Q_PASCAL) {
+                CError_QualifierCheck(Q_PASCAL);
+            }
+            di->qual |= Q_PASCAL;
+            break;
+        case TK_EXPLICIT:
+            CError_QualifierCheck(di->qual & Q_EXPLICIT);
+            di->qual |= Q_EXPLICIT;
+            break;
+        case TK_VIRTUAL:
+            CError_QualifierCheck(di->qual & Q_VIRTUAL);
+            di->qual |= Q_VIRTUAL;
+            break;
+        case TK_IN:
+            CError_QualifierCheck(di->qual & Q_IN);
+            di->qual |= Q_IN;
+            break;
+        case TK_OUT:
+            CError_QualifierCheck(di->qual & Q_OUT);
+            di->qual |= Q_OUT;
+            break;
+        case TK_INOUT:
+            CError_QualifierCheck(di->qual & Q_INOUT);
+            di->qual |= Q_INOUT;
+            break;
+        case TK_BYCOPY:
+            CError_QualifierCheck(di->qual & Q_BYCOPY);
+            di->qual |= Q_BYCOPY;
+            break;
+        case TK_BYREF:
+            CError_QualifierCheck(di->qual & Q_BYREF);
+            di->qual |= Q_BYREF;
+            break;
+        case TK_ONEWAY:
+            CError_QualifierCheck(di->qual & Q_ONEWAY);
+            di->qual |= Q_ONEWAY;
+            break;
+        case TK_UU_DECLSPEC:
+            if ((tk = lex()) != '(') {
+                CError_Error(ERR_LPAREN_EXPECTED);
+            }
+            CParser_ParseDeclSpec(di, FALSE);
+            if ((tk = lex()) != ')') {
+                CError_Error(ERR_RPAREN_EXPECTED);
+            }
+            break;
+        case TK_ASM:
+            if (di->qual & Q_ASM) {
+                CError_QualifierCheck(Q_ASM);
+            }
+            di->qual |= Q_ASM;
+            break;
+        case TK_INLINE:
+            if (di->qual & Q_INLINE) {
+                CError_QualifierCheck(Q_INLINE);
+            }
+            di->qual |= Q_INLINE;
+            break;
+        case TK_SHORT:
+            if (typesize ||
+                (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_DOUBLE)) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typesize = 1;
+            break;
+        case TK_LONG:
+            if (copts.longlong) {
+                if (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_DOUBLE) {
                     CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
                 }
-                di->storageclass = tk;
-                break;
-            case TK_CONST:
-                if (di->thetype) {
-                    if (di->thetype->type == TYPEPOINTER) {
-                        if (TYPE_POINTER(di->thetype)->qual & Q_CONST) {
-                            CError_QualifierCheck(Q_CONST);
-                        }
-                        TYPE_POINTER(di->thetype)->qual |= Q_CONST;
-                        break;
-                    } else if (di->thetype->type == TYPEMEMBERPOINTER) {
-                        if (TYPE_MEMBER_POINTER(di->thetype)->qual & Q_CONST) {
-                            CError_QualifierCheck(Q_CONST);
-                        }
-                        TYPE_MEMBER_POINTER(di->thetype)->qual |= Q_CONST;
-                        break;
+                if (typesize) {
+                    if (typesize != 2 || typetoken == TK_DOUBLE) {
+                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
                     }
+                    typesize = 3;
+                } else {
+                    typesize = 2;
                 }
-                if (di->qual & Q_CONST) {
-                    CError_QualifierCheck(Q_CONST);
-                }
-                di->qual |= Q_CONST;
-                break;
-            case TK_VOLATILE:
-                if (di->thetype) {
-                    if (di->thetype->type == TYPEPOINTER) {
-                        if (TYPE_POINTER(di->thetype)->qual & Q_VOLATILE) {
-                            CError_QualifierCheck(Q_VOLATILE);
-                        }
-                        TYPE_POINTER(di->thetype)->qual |= Q_VOLATILE;
-                        break;
-                    } else if (di->thetype->type == TYPEMEMBERPOINTER) {
-                        if (TYPE_MEMBER_POINTER(di->thetype)->qual & Q_VOLATILE) {
-                            CError_QualifierCheck(Q_VOLATILE);
-                        }
-                        TYPE_MEMBER_POINTER(di->thetype)->qual |= Q_VOLATILE;
-                        break;
-                    }
-                }
-                if (di->qual & Q_VOLATILE) {
-                    CError_QualifierCheck(Q_VOLATILE);
-                }
-                di->qual |= Q_VOLATILE;
-                break;
-            case TK_PASCAL:
-                if (di->qual & Q_PASCAL) {
-                    CError_QualifierCheck(Q_PASCAL);
-                }
-                di->qual |= Q_PASCAL;
-                break;
-            case TK_EXPLICIT:
-                CError_QualifierCheck(di->qual & Q_EXPLICIT);
-                di->qual |= Q_EXPLICIT;
-                break;
-            case TK_VIRTUAL:
-                CError_QualifierCheck(di->qual & Q_VIRTUAL);
-                di->qual |= Q_VIRTUAL;
-                break;
-            case TK_IN:
-                CError_QualifierCheck(di->qual & Q_IN);
-                di->qual |= Q_IN;
-                break;
-            case TK_OUT:
-                CError_QualifierCheck(di->qual & Q_OUT);
-                di->qual |= Q_OUT;
-                break;
-            case TK_INOUT:
-                CError_QualifierCheck(di->qual & Q_INOUT);
-                di->qual |= Q_INOUT;
-                break;
-            case TK_BYCOPY:
-                CError_QualifierCheck(di->qual & Q_BYCOPY);
-                di->qual |= Q_BYCOPY;
-                break;
-            case TK_BYREF:
-                CError_QualifierCheck(di->qual & Q_BYREF);
-                di->qual |= Q_BYREF;
-                break;
-            case TK_ONEWAY:
-                CError_QualifierCheck(di->qual & Q_ONEWAY);
-                di->qual |= Q_ONEWAY;
-                break;
-            case TK_UU_DECLSPEC:
-                if ((tk = lex()) != '(') {
-                    CError_Error(ERR_LPAREN_EXPECTED);
-                }
-                CParser_ParseDeclSpec(di, FALSE);
-                if ((tk = lex()) != ')') {
-                    CError_Error(ERR_RPAREN_EXPECTED);
-                }
-                break;
-            case TK_ASM:
-                if (di->qual & Q_ASM) {
-                    CError_QualifierCheck(Q_ASM);
-                }
-                di->qual |= Q_ASM;
-                break;
-            case TK_INLINE:
-                if (di->qual & Q_INLINE) {
-                    CError_QualifierCheck(Q_INLINE);
-                }
-                di->qual |= Q_INLINE;
-                break;
-            case TK_SHORT:
+            } else {
                 if (typesize ||
                     (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_DOUBLE)) {
                     CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
                 }
-                typesize = 1;
-                break;
-            case TK_LONG:
-                if (copts.longlong) {
-                    if (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_DOUBLE) {
-                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    }
-                    if (typesize) {
-                        if (typesize != 2 || typetoken == TK_DOUBLE) {
-                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                        }
-                        typesize = 3;
-                    } else {
-                        typesize = 2;
-                    }
-                } else {
-                    if (typesize ||
-                        (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_DOUBLE)) {
-                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    }
-                    typesize = 2;
-                }
-                break;
-            case TK_CUSTOM_TYPE_113:
-            case TK_CUSTOM_TYPE_114:
-            case TK_UU_VEC2X32FLOAT_UU:
-            case TK_CUSTOM_TYPE_116:
-            case TK_CUSTOM_TYPE_117:
-            case TK_CUSTOM_TYPE_118:
-            case TK_CUSTOM_TYPE_119:
-            case TK_CUSTOM_TYPE_11A:
-                if (typetoken) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = tk;
-                break;
-            case TK_SIGNED:
-                if (signedness ||
-                    (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_CHAR)) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                signedness = -1;
-                break;
-            case TK_UNSIGNED:
-                if (signedness ||
-                    (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_CHAR)) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                signedness = 1;
-                break;
-            case TK_VOID:
-                if (typetoken || typesize || signedness) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = TK_VOID;
-                break;
-            case TK_FLOAT:
-                if (typetoken || typesize || signedness) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = TK_FLOAT;
-                break;
-            case TK_BOOL:
-                if (typetoken || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = TK_BOOL;
-                break;
-            case TK_CHAR:
-                if (typetoken || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = TK_CHAR;
-                break;
-            case TK_WCHAR_T:
-                if (typetoken || typesize || signedness) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = TK_WCHAR_T;
-                break;
-            case TK_INT:
-                if (typetoken) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = TK_INT;
-                break;
-            case TK_DOUBLE:
-                if (typetoken || signedness) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                typetoken = TK_DOUBLE;
-                break;
-            case TK_STRUCT:
-                if (typetoken || signedness || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                tk = lex();
-                scanstruct(di, STRUCT_TYPE_STRUCT);
-                if (tk == TK_UU_ATTRIBUTE_UU) {
-                    CParser_ParseAttribute(di->thetype, NULL);
-                }
-                if (!((int)tk != TK_CONST &&
-                      (int)tk != TK_VOLATILE &&
-                      (int)tk != TK_UU_FAR &&
-                      (int)tk != TK_UU_DECLSPEC)) {
-                    typetoken = -1;
-                    goto restart;
-                }
-                return;
-            case TK_CLASS:
-                if (typetoken || signedness || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                tk = lex();
-                CDecl_ParseClass(di, CLASS_MODE_CLASS, TRUE, 0);
-                if (tk == TK_UU_ATTRIBUTE_UU) {
-                    CParser_ParseAttribute(di->thetype, NULL);
-                }
-                if (!((int)tk != TK_CONST &&
-                      (int)tk != TK_VOLATILE &&
-                      (int)tk != TK_UU_FAR &&
-                      (int)tk != TK_UU_DECLSPEC)) {
-                    typetoken = -1;
-                    goto restart;
-                }
-                return;
-            case TK_UNION:
-                if (typetoken || signedness || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                tk = lex();
-                scanstruct(di, STRUCT_TYPE_UNION);
-                if (tk == TK_UU_ATTRIBUTE_UU) {
-                    CParser_ParseAttribute(di->thetype, NULL);
-                }
-                if (!((int)tk != TK_CONST &&
-                      (int)tk != TK_VOLATILE &&
-                      (int)tk != TK_UU_FAR &&
-                      (int)tk != TK_UU_DECLSPEC)) {
-                    typetoken = -1;
-                    goto restart;
-                }
-                return;
-            case TK_ENUM:
-                if (typetoken || signedness || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                tk = lex();
-                scanenum(di);
-                if (tk == TK_UU_ATTRIBUTE_UU) {
-                    CParser_ParseAttribute(di->thetype, NULL);
-                }
-                if (!((int)tk != TK_CONST &&
-                      (int)tk != TK_VOLATILE &&
-                      (int)tk != TK_UU_FAR &&
-                      (int)tk != TK_UU_DECLSPEC)) {
-                    typetoken = -1;
-                    goto restart;
-                }
-                return;
-            case TK_TYPENAME:
-                if (typetoken || signedness || typesize || di->hasTypename) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                di->hasTypename = TRUE;
-                tk = lex();
-                if (tk != TK_COLON_COLON && tk != TK_IDENTIFIER) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                    break;
-                }
-                goto some_shared_label;
-            case TK_COLON_COLON:
-                if (typetoken || signedness || typesize) {
-                    goto switchDefault;
-                }
-                goto some_shared_label;
-            case TK_UU_VECTOR:
-                if (typetoken || signedness || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-handle_vector:
-                if (CParser_GetVectorDeclSpec(&di->thetype)) {
-                    if (tk == TK_CONST) {
-                        if (di->qual == 0) {
-                            di->qual |= Q_CONST;
-                            tk = lex();
-                        } else {
-                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                        }
-                    }
-                    if (tk == TK_VOLATILE) {
-                        if (di->qual == 0) {
-                            di->qual |= Q_VOLATILE;
-                            tk = lex();
-                        } else {
-                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                        }
-                    }
-                    return;
-                }
-                break;
-            case TK_UU_TYPEOF_UU:
-                if (typetoken || signedness || typesize) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                }
-                CParser_ParseTypeOf(di);
+                typesize = 2;
+            }
+            break;
+        case TK_CUSTOM_TYPE_113:
+        case TK_CUSTOM_TYPE_114:
+        case TK_UU_VEC2X32FLOAT_UU:
+        case TK_CUSTOM_TYPE_116:
+        case TK_CUSTOM_TYPE_117:
+        case TK_CUSTOM_TYPE_118:
+        case TK_CUSTOM_TYPE_119:
+        case TK_CUSTOM_TYPE_11A:
+            if (typetoken) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = tk;
+            break;
+        case TK_SIGNED:
+            if (signedness ||
+                (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_CHAR)) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            signedness = -1;
+            break;
+        case TK_UNSIGNED:
+            if (signedness ||
+                (typetoken && (int)typetoken != TK_INT && (int)typetoken != TK_CHAR)) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            signedness = 1;
+            break;
+        case TK_VOID:
+            if (typetoken || typesize || signedness) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = TK_VOID;
+            break;
+        case TK_FLOAT:
+            if (typetoken || typesize || signedness) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = TK_FLOAT;
+            break;
+        case TK_BOOL:
+            if (typetoken || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = TK_BOOL;
+            break;
+        case TK_CHAR:
+            if (typetoken || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = TK_CHAR;
+            break;
+        case TK_WCHAR_T:
+            if (typetoken || typesize || signedness) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = TK_WCHAR_T;
+            break;
+        case TK_INT:
+            if (typetoken) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = TK_INT;
+            break;
+        case TK_DOUBLE:
+            if (typetoken || signedness) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            typetoken = TK_DOUBLE;
+            break;
+        case TK_STRUCT:
+            if (typetoken || signedness || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            tk = lex();
+            scanstruct(di, STRUCT_TYPE_STRUCT);
+            if (tk == TK_UU_ATTRIBUTE_UU) {
+                CParser_ParseAttribute(di->thetype, NULL);
+            }
+            if (!((int)tk != TK_CONST &&
+                  (int)tk != TK_VOLATILE &&
+                  (int)tk != TK_UU_FAR &&
+                  (int)tk != TK_UU_DECLSPEC)) {
                 typetoken = -1;
-                goto bailOut;
-            case TK_IDENTIFIER:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-                if (COPTS_X.altivec_model &&
+                goto restart;
+            }
+            return;
+        case TK_CLASS:
+            if (typetoken || signedness || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            tk = lex();
+            CDecl_ParseClass(di, CLASS_MODE_CLASS, TRUE, 0);
+            if (tk == TK_UU_ATTRIBUTE_UU) {
+                CParser_ParseAttribute(di->thetype, NULL);
+            }
+            if (!((int)tk != TK_CONST &&
+                  (int)tk != TK_VOLATILE &&
+                  (int)tk != TK_UU_FAR &&
+                  (int)tk != TK_UU_DECLSPEC)) {
+                typetoken = -1;
+                goto restart;
+            }
+            return;
+        case TK_UNION:
+            if (typetoken || signedness || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            tk = lex();
+            scanstruct(di, STRUCT_TYPE_UNION);
+            if (tk == TK_UU_ATTRIBUTE_UU) {
+                CParser_ParseAttribute(di->thetype, NULL);
+            }
+            if (!((int)tk != TK_CONST &&
+                  (int)tk != TK_VOLATILE &&
+                  (int)tk != TK_UU_FAR &&
+                  (int)tk != TK_UU_DECLSPEC)) {
+                typetoken = -1;
+                goto restart;
+            }
+            return;
+        case TK_ENUM:
+            if (typetoken || signedness || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            tk = lex();
+            scanenum(di);
+            if (tk == TK_UU_ATTRIBUTE_UU) {
+                CParser_ParseAttribute(di->thetype, NULL);
+            }
+            if (!((int)tk != TK_CONST &&
+                  (int)tk != TK_VOLATILE &&
+                  (int)tk != TK_UU_FAR &&
+                  (int)tk != TK_UU_DECLSPEC)) {
+                typetoken = -1;
+                goto restart;
+            }
+            return;
+        case TK_TYPENAME:
+            if (typetoken || signedness || typesize || di->hasTypename) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            di->hasTypename = TRUE;
+            tk = lex();
+            if (tk != TK_COLON_COLON && tk != TK_IDENTIFIER) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                break;
+            }
+            goto some_shared_label;
+        case TK_COLON_COLON:
+            if (typetoken || signedness || typesize) {
+                goto switchDefault;
+            }
+            goto some_shared_label;
+        case TK_UU_VECTOR:
+            if (typetoken || signedness || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+handle_vector:
+            if (CParser_GetVectorDeclSpec(&di->thetype)) {
+                if (tk == TK_CONST) {
+                    if (di->qual == 0) {
+                        di->qual |= Q_CONST;
+                        tk = lex();
+                    } else {
+                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                    }
+                }
+                if (tk == TK_VOLATILE) {
+                    if (di->qual == 0) {
+                        di->qual |= Q_VOLATILE;
+                        tk = lex();
+                    } else {
+                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                    }
+                }
+                return;
+            }
+            break;
+        case TK_UU_TYPEOF_UU:
+            if (typetoken || signedness || typesize) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+            CParser_ParseTypeOf(di);
+            typetoken = -1;
+            goto bailOut;
+        case TK_IDENTIFIER:
+#if MWCC_OLD
+            if (COPTS_X.altivec_model &&
 #else
             if (copts.altivec_model &&
 #endif
-                    !typetoken &&
-                    !signedness &&
-                    !typesize &&
-                    !strcmp(tkidentifier->name, "vector")) {
-                    if (CParser_IsAltiVecPrefix()) {
-                        goto handle_vector;
-                    }
+                !typetoken &&
+                !signedness &&
+                !typesize &&
+                !strcmp(tkidentifier->name, "vector")) {
+                if (CParser_IsAltiVecPrefix()) {
+                    goto handle_vector;
                 }
-                if (!typetoken && !signedness && !typesize) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-                    if (COPTS_X.objective_c && !strcmp(tkidentifier->name, "id")) {
+            }
+            if (!typetoken && !signedness && !typesize) {
+#if MWCC_OLD
+                if (COPTS_X.objective_c && !strcmp(tkidentifier->name, "id")) {
 #else
                 if (copts.objective_c && !strcmp(tkidentifier->name, "id")) {
 #endif
-                        di->thetype = CObjC_ParseID();
-                        typetoken = -1;
-                        goto bailOut;
-                    }
+                    di->thetype = CObjC_ParseID();
+                    typetoken = -1;
+                    goto bailOut;
+                }
 some_shared_label:
-                    CPrep_TokenStreamGetState(&state);
-                    if (CScope_ParseDeclName(&pr)) {
-                        if (pr.type) {
-                            if (IS_TYPE_TEMPLATE(pr.type)) {
-                                switch (TYPE_TEMPLATE(pr.type)->dtype) {
-                                    case TEMPLDEP_ARGUMENT:
-                                        switch (TYPE_TEMPLATE(pr.type)->u.pid.type) {
-                                            case TPT_TYPE:
-                                                break;
-                                            case TPT_NONTYPE:
-                                                CError_Error(
-                                                    ERR_ILLEGAL_TEMPLATE_ARGUMENT_DEPENDENT_EXPRESSION
-                                                );
-                                                pr.type = TYPE(&stsignedint);
-                                                break;
-                                            case TPT_TEMPLATE:
-                                                CError_Error(ERR_LESS_EXPECTED);
-                                                pr.type = TYPE(&stsignedint);
-                                                break;
-                                            default:
-                                                CError_FATAL(4159);
-                                        }
-                                        break;
-                                    case TEMPLDEP_QUALNAME:
-#if MWCC_CORE == MWCC_CORE_B233
-                                        if (!di->hasTypename && !pr.is_type && DI_ISTYPEID(di)) {
+                CPrep_TokenStreamGetState(&state);
+                if (CScope_ParseDeclName(&pr)) {
+                    if (pr.type) {
+                        if (IS_TYPE_TEMPLATE(pr.type)) {
+                            switch (TYPE_TEMPLATE(pr.type)->dtype) {
+                                case TEMPLDEP_ARGUMENT:
+                                    switch (TYPE_TEMPLATE(pr.type)->u.pid.type) {
+                                        case TPT_TYPE:
+                                            break;
+                                        case TPT_NONTYPE:
+                                            CError_Error(
+                                                ERR_ILLEGAL_TEMPLATE_ARGUMENT_DEPENDENT_EXPRESSION
+                                            );
+                                            pr.type = TYPE(&stsignedint);
+                                            break;
+                                        case TPT_TEMPLATE:
+                                            CError_Error(ERR_LESS_EXPECTED);
+                                            pr.type = TYPE(&stsignedint);
+                                            break;
+                                        default:
+                                            CError_FATAL(4159);
+                                    }
+                                    break;
+                                case TEMPLDEP_QUALNAME:
+#if OLD_IS(OLD_233)
+                                    if (!di->hasTypename && !pr.is_type && DI_ISTYPEID(di)) {
 #else
                                     if (!di->hasTypename && !pr.is_type && di->isTypeID) {
 #endif
-                                            CError_Error(
-                                                ERR_TYPENAME_MISSING_TEMPLATE_ARGUMENT_DEPENDENT_QUALIFIED
-                                            );
-                                        }
-                                        break;
-                                    case TEMPLDEP_TEMPLATE:
-                                    case TEMPLDEP_ARRAY:
-                                    case TEMPLDEP_QUALTEMPL:
-                                    case TEMPLDEP_BITFIELD:
-                                        break;
-                                    default:
-                                        CError_FATAL(4186);
-                                }
+                                        CError_Error(
+                                            ERR_TYPENAME_MISSING_TEMPLATE_ARGUMENT_DEPENDENT_QUALIFIED
+                                        );
+                                    }
+                                    break;
+                                case TEMPLDEP_TEMPLATE:
+                                case TEMPLDEP_ARRAY:
+                                case TEMPLDEP_QUALTEMPL:
+                                case TEMPLDEP_BITFIELD:
+                                    break;
+                                default:
+                                    CError_FATAL(4186);
                             }
+                        }
 
-                            if (IS_TYPE_CLASS(pr.type) &&
-                                (TYPE_CLASS(pr.type)->flags & CLASS_IS_TEMPL)) {
-                                if (!CParser_CheckTemplateClassUsage(TEMPL_CLASS(pr.type), FALSE)) {
-#if MWCC_CORE == MWCC_CORE_B233
-                                    if (DI_ALLOWTEMPLATENAME(di)) {
+                        if (IS_TYPE_CLASS(pr.type) &&
+                            (TYPE_CLASS(pr.type)->flags & CLASS_IS_TEMPL)) {
+                            if (!CParser_CheckTemplateClassUsage(TEMPL_CLASS(pr.type), FALSE)) {
+#if OLD_IS(OLD_233)
+                                if (DI_ALLOWTEMPLATENAME(di)) {
 #else
                                 if (di->allowTemplateName) {
 #endif
-                                        if (di->qual) {
-                                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                                        }
-                                        di->thetype = pr.type;
-#if MWCC_CORE != MWCC_CORE_B233
-                                        di->isTemplateName = TRUE;
-#endif
-                                        tk = lex();
-                                        return;
-                                    } else {
-                                        CError_Error(ERR_LESS_EXPECTED);
-                                        pr.type = TYPE(&stsignedint);
+                                    if (di->qual) {
+                                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
                                     }
+                                    di->thetype = pr.type;
+#if !OLD_IS(OLD_233)
+                                    di->isTemplateName = TRUE;
+#endif
+                                    tk = lex();
+                                    return;
+                                } else {
+                                    CError_Error(ERR_LESS_EXPECTED);
+                                    pr.type = TYPE(&stsignedint);
                                 }
                             }
+                        }
 
-                            TypedefDeclInfo(di, pr.type, pr.qual);
-                            di->isType = pr.is_type;
-                            typetoken = -1;
-                            tk = lex();
-                            if (tk == '<' &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-                                COPTS_X.objective_c &&
+                        TypedefDeclInfo(di, pr.type, pr.qual);
+                        di->isType = pr.is_type;
+                        typetoken = -1;
+                        tk = lex();
+                        if (tk == '<' &&
+#if MWCC_OLD
+                            COPTS_X.objective_c &&
 #else
                             copts.objective_c &&
 #endif
-                                IS_TYPE_CLASS(di->thetype) &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-                                B69_OBJCINFO(TYPE_CLASS(di->thetype))) {
+                            IS_TYPE_CLASS(di->thetype) &&
+#if MWCC_OLD
+                            B69_OBJCINFO(TYPE_CLASS(di->thetype))) {
 #else
                             TYPE_CLASS(di->thetype)->objcinfo) {
 #endif
-                                di->thetype = CObjC_ParseTypeProtocol(TYPE_CLASS(di->thetype));
-                            }
-                            goto bailOut;
-                        } else if (pr.objects) {
-                            if (pr.is_qualified) {
-                                if (resolveMembers &&
-                                    (OBJECT(pr.objects->object)->nspace == pr.nspace ||
-                                     di->in_friend_decl)) {
-                                    di->resolvedObjects = pr.objects;
-                                    if (IS_TYPE_FUNC(OBJECT(di->resolvedObjects->object)->type) &&
-                                        ((TYPE_FUNC(OBJECT(di->resolvedObjects->object)->type)
-                                              ->flags &
-                                          FUNC_IS_CTOR) |
-                                         FUNC_IS_DTOR)) {
-                                        check_implicit_int = FALSE;
-                                    }
-                                } else {
-                                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                            di->thetype = CObjC_ParseTypeProtocol(TYPE_CLASS(di->thetype));
+                        }
+                        goto bailOut;
+                    } else if (pr.objects) {
+                        if (pr.is_qualified) {
+                            if (resolveMembers &&
+                                (OBJECT(pr.objects->object)->nspace == pr.nspace ||
+                                 di->in_friend_decl)) {
+                                di->resolvedObjects = pr.objects;
+                                if (IS_TYPE_FUNC(OBJECT(di->resolvedObjects->object)->type) &&
+                                    ((TYPE_FUNC(OBJECT(di->resolvedObjects->object)->type)->flags &
+                                      FUNC_IS_CTOR) |
+                                     FUNC_IS_DTOR)) {
+                                    check_implicit_int = FALSE;
                                 }
-                            }
-                        } else if (pr.object) {
-                            switch (pr.object->otype) {
-                                case OT_OBJECT:
-                                    if (pr.is_qualified) {
-                                        if (resolveMembers &&
-                                            (OBJECT(pr.object)->nspace == pr.nspace ||
-                                             di->in_friend_decl)) {
-                                            di->resolvedObject = OBJECT(pr.object);
-                                            if (IS_TYPE_FUNC(OBJECT(di->resolvedObject)->type) &&
-                                                ((TYPE_FUNC(OBJECT(di->resolvedObject)->type)
-                                                      ->flags &
-                                                  FUNC_IS_CTOR) |
-                                                 FUNC_IS_DTOR)) {
-                                                check_implicit_int = FALSE;
-                                            }
-                                        } else {
-                                            CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                                        }
-                                    }
-                                    break;
-                                case OT_ENUMCONST:
-                                case OT_MEMBERVAR:
-                                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                                    break;
-                                default:
-                                    CError_FATAL(4267);
-                            }
-                        } else if (pr.name) {
-                            if (copts.cplusplus) {
+                            } else {
                                 CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
                             }
-                        } else if (pr.is_conv_operator) {
-                            CPrep_TokenStreamSetState(&state);
-                            CPrep_UnLex();
-                            tk = lex();
-                            check_implicit_int = FALSE;
-                        } else {
-                            CError_FATAL(4284);
                         }
-                    }
-                }
-            default:
-switchDefault:
-                if (!typetoken && !signedness && !typesize) {
-                    di->parserOption = TRUE;
-                    if (check_implicit_int) {
-                        if (!di->storageclass && !di->qual && !di->exportflags) {
+                    } else if (pr.object) {
+                        switch (pr.object->otype) {
+                            case OT_OBJECT:
+                                if (pr.is_qualified) {
+                                    if (resolveMembers &&
+                                        (OBJECT(pr.object)->nspace == pr.nspace ||
+                                         di->in_friend_decl)) {
+                                        di->resolvedObject = OBJECT(pr.object);
+                                        if (IS_TYPE_FUNC(OBJECT(di->resolvedObject)->type) &&
+                                            ((TYPE_FUNC(OBJECT(di->resolvedObject)->type)->flags &
+                                              FUNC_IS_CTOR) |
+                                             FUNC_IS_DTOR)) {
+                                            check_implicit_int = FALSE;
+                                        }
+                                    } else {
+                                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                                    }
+                                }
+                                break;
+                            case OT_ENUMCONST:
+                            case OT_MEMBERVAR:
+                                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                                break;
+                            default:
+                                CError_FATAL(4267);
+                        }
+                    } else if (pr.name) {
+                        if (copts.cplusplus) {
                             CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
-                        } else {
-                            CError_Warning(ERR_IMPLICIT_INT_NO_LONGER_SUPPORTED_C);
                         }
+                    } else if (pr.is_conv_operator) {
+                        CPrep_TokenStreamSetState(&state);
+                        CPrep_UnLex();
+                        tk = lex();
+                        check_implicit_int = FALSE;
+                    } else {
+                        CError_FATAL(4284);
                     }
                 }
-                if (typetoken >= 0) {
-                    di->thetype = getthetype(typetoken, typesize, signedness);
+            }
+        default:
+switchDefault:
+            if (!typetoken && !signedness && !typesize) {
+                di->parserOption = TRUE;
+                if (check_implicit_int) {
+                    if (!di->storageclass && !di->qual && !di->exportflags) {
+                        CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+                    } else {
+                        CError_Warning(ERR_IMPLICIT_INT_NO_LONGER_SUPPORTED_C);
+                    }
                 }
-                if (no_declspecs) {
-                    di->missingTypeSpecifier = TRUE;
-                }
-                if (tk == TK_UU_ATTRIBUTE_UU) {
-                    CParser_ParseAttribute(NULL, di);
-                }
-                return;
-            case ';':
-                if (!typetoken && !signedness && !typesize && copts.warn_emptydecl) {
-                    CError_Warning(ERR_ILLEGAL_EMPTY_DECLARATION);
-                }
-                if (typetoken >= 0) {
-                    di->thetype = getthetype(typetoken, typesize, signedness);
-                }
-                return;
-        }
-
-        tk = lex();
-bailOut:
-        no_declspecs = FALSE;
-        goto restart;
+            }
+            if (typetoken >= 0) {
+                di->thetype = getthetype(typetoken, typesize, signedness);
+            }
+            if (no_declspecs) {
+                di->missingTypeSpecifier = TRUE;
+            }
+            if (tk == TK_UU_ATTRIBUTE_UU) {
+                CParser_ParseAttribute(NULL, di);
+            }
+            return;
+        case ';':
+            if (!typetoken && !signedness && !typesize && copts.warn_emptydecl) {
+                CError_Warning(ERR_ILLEGAL_EMPTY_DECLARATION);
+            }
+            if (typetoken >= 0) {
+                di->thetype = getthetype(typetoken, typesize, signedness);
+            }
+            return;
     }
+
+    tk = lex();
+bailOut:
+    no_declspecs = FALSE;
+    goto restart;
+}
 #endif
 
+#if !MWCC_ARM // b137 keeps these in CMiddleLayer.c
 void CParser_RegisterNonGlobalClass(TypeClass* tclass) {
     struct ParentCleanup* p = lalloc(sizeof(struct ParentCleanup));
     p->next = cparser_parentcleanup;
@@ -5573,7 +6474,7 @@ void CParser_RegisterDummyCtorFunction(Object* func, Object* obj) {
 #if MWCCPSP
 void CParser_FreeLocalHeap(void) { // 3.0.1: CTemplateNew.c calls it too
 #else
-    static void CParser_FreeLocalHeap(void) {
+static void CParser_FreeLocalHeap(void) {
 #endif
     struct SFuncList* s;
     struct ParentCleanup* p;
@@ -5604,6 +6505,8 @@ void CParser_FreeLocalHeap(void) { // 3.0.1: CTemplateNew.c calls it too
 
     freelheap();
 }
+
+#endif
 
 static void CParser_GlobalCleanup(Boolean runClassActions) {
     Boolean working;
@@ -5670,7 +6573,7 @@ void CParser_CheckAnonymousUnion(DeclInfo* di, Boolean isLocal) {
 #if MWCCPSP
         obj->name = CPARSER_ANON_UNION_NAME(); // 3.0.1: "<anon-union>$n"
 #else
-            obj->name = CParser_GetUniqueName();
+        obj->name = CParser_GetUniqueName();
 #endif
         CFunc_SetupLocalVarInfo(obj);
         obj->u.var.info->noregister = TRUE;
@@ -5679,7 +6582,7 @@ void CParser_CheckAnonymousUnion(DeclInfo* di, Boolean isLocal) {
 #if MWCCPSP
         obj->name = CPARSER_ANON_UNION_NAME(); // 3.0.1: "<anon-union>$n"
 #else
-            obj->name = CParser_GetUniqueName();
+        obj->name = CParser_GetUniqueName();
 #endif
         obj->nspace = cscope_root;
         obj->sclass = TK_STATIC;
@@ -5718,7 +6621,7 @@ void CParser_NewClassAction(TypeClass* tclass) {
     cparser_classactions = act;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (493)
 #endif
@@ -5728,6 +6631,14 @@ void CParser_NewClassAction(TypeClass* tclass) {
 #endif
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 60 // b119 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -140 // b95 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 21 // b151 asserts
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT -24 // b103 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -1 // b87 asserts
 void CParser_CallBackAction(Object* obj) {
     CallbackAction* act;
 
@@ -5740,15 +6651,23 @@ void CParser_CallBackAction(Object* obj) {
 
 #if MWCCPSP
     CError_FATAL(5167);
-#elif MWCC_CORE == MWCC_CORE_B233
-        CError_FATAL(3912);
+#elif OLD_IS(OLD_233)
+    CError_FATAL(3912);
 #else
-    CError_FATAL(4601);
+        CError_FATAL(4601);
 #endif
 }
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -5832,7 +6751,7 @@ void CParser_ParseGlobalDeclaration(void) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-4)
 #endif
@@ -5901,7 +6820,7 @@ static void CParser_ParseLinkageSpecification(DeclInfo* di) {
         }
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -5991,7 +6910,38 @@ static void CParser_ParseNameSpace(DeclInfo* di) {
 #if MWCCPSP
 // 3.0.1 (0x447A70): no Objective-C; auto and register are both rejected at
 // file scope, and every declaration ends with the global cleanup
+#if MWCC_ARM
+// 0x444590: whether a function's code is generated (always, in b137)
+Boolean b137_func_00444590(Object* func) {
+    return TRUE;
+}
+
+// 0x444C30: the same object (no source file names it; it sits among front-end code)
+Boolean CParser_ObjectIsSame(Object* a, Object* b) {
+    return a == b;
+}
+
+// 0x449950: a source position that is set
+Boolean CParser_IsPosSet(TStreamPos* pos) {
+    return pos && pos->tokenfile;
+}
+
+// 0x449A50: the position of the declaration being parsed (no position: the current token's), in
+// CMiddleLayer's file offset and symdecltoken's position (DWARF2_DeclareData)
+void CParser_SetDeclPos(FileOffsetInfo* foi) {
+    if (foi) {
+        b137_data_0063CCD0 = *foi;
+    } else {
+        CPrep_GetSourcePos((TStreamPos*)&b137_data_0063CCD0, NULL);
+    }
+    b137_data_0063BB7C = b137_data_0063CCD0;
+}
+#endif
+
 static void CParser_ParseDeclaration(DeclInfo* di) {
+#if MWCC_ARM
+    CParser_SetDeclPos(NULL);
+#endif
     switch (tk) {
         case TK_EXTERN:
             if (copts.cplusplus) {
@@ -6062,76 +7012,80 @@ declaration:
 #endif
             break;
     }
+#if MWCC_ARM
+    CMiddleLayer_GenerateSFuncs(); // b137: the middle layer's (0x450000)
+#else
     CParser_GlobalCleanup(FALSE);
+#endif
 }
 #else
-    static void CParser_ParseDeclaration(DeclInfo * di) {
-        switch (tk) {
-            case TK_AT_INTERFACE:
-                CObjC_ParseInterface();
+static void CParser_ParseDeclaration(DeclInfo* di) {
+    switch (tk) {
+        case TK_AT_INTERFACE:
+            CObjC_ParseInterface();
+            return;
+        case TK_AT_IMPLEMENTATION:
+            CObjC_ParseImplementation();
+            return;
+        case TK_AT_PROTOCOL:
+            CObjC_ParseProtocol();
+            return;
+        case TK_AT_CLASS:
+            CObjC_ParseClassDeclaration();
+            return;
+        case TK_NAMESPACE:
+            CParser_ParseNameSpace(di);
+            return;
+        case TK_EXPORT:
+            CError_Error(ERR_UNIMPLEMENTED_C_FEATURE);
+            if ((tk = lex()) != TK_TEMPLATE) {
+                CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
                 return;
-            case TK_AT_IMPLEMENTATION:
-                CObjC_ParseImplementation();
-                return;
-            case TK_AT_PROTOCOL:
-                CObjC_ParseProtocol();
-                return;
-            case TK_AT_CLASS:
-                CObjC_ParseClassDeclaration();
-                return;
-            case TK_NAMESPACE:
-                CParser_ParseNameSpace(di);
-                return;
-            case TK_EXPORT:
-                CError_Error(ERR_UNIMPLEMENTED_C_FEATURE);
-                if ((tk = lex()) != TK_TEMPLATE) {
-                    CError_Error(ERR_DECLARATION_SYNTAX_ERROR);
+            }
+        case TK_TEMPLATE:
+            CTempl_Parse(NULL, 0);
+            return;
+        case TK_USING:
+            if ((tk = lex()) == TK_NAMESPACE) {
+                tk = lex();
+                CScope_ParseUsingDirective(cscope_current);
+            } else {
+                CScope_ParseUsingDeclaration(cscope_current, 0, FALSE);
+            }
+            return;
+        case TK_EXTERN:
+            if (copts.cplusplus) {
+                di->storageclass = TK_EXTERN;
+                if ((tk = lex()) == TK_STRING) {
+                    CParser_ParseLinkageSpecification(di);
                     return;
                 }
-            case TK_TEMPLATE:
-                CTempl_Parse(NULL, 0);
-                return;
-            case TK_USING:
-                if ((tk = lex()) == TK_NAMESPACE) {
-                    tk = lex();
-                    CScope_ParseUsingDirective(cscope_current);
-                } else {
-                    CScope_ParseUsingDeclaration(cscope_current, 0, FALSE);
-                }
-                return;
-            case TK_EXTERN:
-                if (copts.cplusplus) {
-                    di->storageclass = TK_EXTERN;
-                    if ((tk = lex()) == TK_STRING) {
-                        CParser_ParseLinkageSpecification(di);
-                        return;
-                    }
-                }
-            default:
-                CParser_GetDeclSpecs(di, TRUE);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-                if ((Boolean)(di->storageclass == TK_AUTO || di->storageclass == TK_REGISTER)) {
+            }
+        default:
+            CParser_GetDeclSpecs(di, TRUE);
+#if MWCC_OLD
+            if ((Boolean)(di->storageclass == TK_AUTO || di->storageclass == TK_REGISTER)) {
 #else
             if ((Boolean)(di->storageclass == TK_AUTO)) {
 #endif
+                CError_Error(ERR_ILLEGAL_STORAGE_CLASS);
+                di->storageclass = 0;
+            }
+            if (tk != ';') {
+                scandeclaratorlist(di);
+#if !MWCC_OLD
+                if (di->storageclass == TK_REGISTER && !di->reginfo.reg) {
                     CError_Error(ERR_ILLEGAL_STORAGE_CLASS);
                     di->storageclass = 0;
                 }
-                if (tk != ';') {
-                    scandeclaratorlist(di);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-                    if (di->storageclass == TK_REGISTER && !di->reginfo.reg) {
-                        CError_Error(ERR_ILLEGAL_STORAGE_CLASS);
-                        di->storageclass = 0;
-                    }
 #endif
-                } else {
-                    CParser_CheckAnonymousUnion(di, FALSE);
-                }
-                CParser_GlobalCleanup(FALSE);
-                return;
-        }
+            } else {
+                CParser_CheckAnonymousUnion(di, FALSE);
+            }
+            CParser_GlobalCleanup(FALSE);
+            return;
     }
+}
 #endif
 
 #if MWCCPSP
@@ -6139,10 +7093,42 @@ extern void func_00439EA0(void); // FEInterface.c
 
 // 3.0.1 (0x447930): no Objective-C module, tentative data defined once at
 // the end; a crippled compiler resets the optimizer through the front end
+#if MWCC_ARM
+extern void b137_func_0046B050(CompilerLinkerParamBlk* params);
+extern void b137_func_0046B080(CompilerLinkerParamBlk* params);
+
+// b137 (0x44A190): the middle layer finishes the file (deferred code, thunks, static initializers)
 void cparser(void) {
     DeclInfo di;
 
-#if MWCC_CORE == MWCC_CORE_B233
+    if (copts.crippled && copts.optimizationlevel > 1) {
+        CError_Warning(ERR_ILLEGAL_OPTIMIZATION_LEVEL_LIMITED);
+        copts.optimizationlevel = 1;
+        b137_func_0046B080(&cparams);
+        b137_func_0046B050(&cparams);
+    }
+
+    if ((tk = lex())) {
+        do {
+            memclrw(&di, sizeof(DeclInfo));
+            di.allowTemplateArguments = TRUE; // +0x64 (the field's name is provisional)
+            CParser_ParseDeclaration(&di);
+        } while (tk && (tk = lex()));
+    } else {
+        CParser_SetDeclPos(NULL);
+        if (!copts.cplusplus && copts.ANSIstrict) {
+            CError_Error(ERR_UNEXPECTED_END_FILE);
+        }
+    }
+
+    CMiddleLayer_FinishFile();
+    // b137 calls 0x4B4670() last (not placed yet)
+}
+#else
+void cparser(void) {
+    DeclInfo di;
+
+#if OLD_IS(OLD_233)
     if (COPTS_T.crippled && copts.optimizationlevel > 1) {
 #else
     if (copts.crippled && copts.optimizationlevel > 1) {
@@ -6154,14 +7140,20 @@ void cparser(void) {
     }
 
     if ((tk = lex())) {
-        do {
+        while (TRUE) {
             CPrep_NewFileOffsetInfo(&cparser_fileoffset, NULL);
             symdecloffset = cparser_fileoffset.tokenline;
             symdecltoken = *CPrep_CurStreamElement();
 
             memclrw(&di, sizeof(DeclInfo));
             CParser_ParseDeclaration(&di);
-        } while (tk && (tk = lex()));
+            if (!tk) {
+                break;
+            }
+            if (!(tk = lex())) {
+                break;
+            }
+        }
     } else {
         if (!copts.cplusplus && copts.ANSIstrict) {
             CError_Error(ERR_UNEXPECTED_END_FILE);
@@ -6180,51 +7172,52 @@ void cparser(void) {
     CSOM_Cleanup();
     CInit_DefineTentativeData();
 }
+#endif
 #else
-    void cparser(void) {
-        DeclInfo di;
+void cparser(void) {
+    DeclInfo di;
 
-        if (COPTS_T.crippled && copts.optimizationlevel > 1) {
-            CError_Warning(ERR_ILLEGAL_OPTIMIZATION_LEVEL_LIMITED);
-            copts.optimizationlevel = 1;
-            CodeGen_UpdateOptimizerOptions();
-            CodeGen_UpdateBackEndOptions();
+    if (COPTS_T.crippled && copts.optimizationlevel > 1) {
+        CError_Warning(ERR_ILLEGAL_OPTIMIZATION_LEVEL_LIMITED);
+        copts.optimizationlevel = 1;
+        CodeGen_UpdateOptimizerOptions();
+        CodeGen_UpdateBackEndOptions();
+    }
+
+    if ((tk = lex())) {
+        do {
+            CPrep_NewFileOffsetInfo(&cparser_fileoffset, NULL);
+            symdecloffset = cparser_fileoffset.tokenline;
+            symdecltoken = *CPrep_CurStreamElement();
+
+            memclrw(&di, sizeof(DeclInfo));
+            CParser_ParseDeclaration(&di);
+        } while (tk && (tk = lex()));
+    } else {
+        if (!copts.cplusplus && copts.ANSIstrict) {
+            CError_Error(ERR_UNEXPECTED_END_FILE);
         }
+    }
 
-        if ((tk = lex())) {
-            do {
-                CPrep_NewFileOffsetInfo(&cparser_fileoffset, NULL);
-                symdecloffset = cparser_fileoffset.tokenline;
-                symdecltoken = *CPrep_CurStreamElement();
+    CInit_DefineTentativeData();
+    copts.defer_codegen = FALSE;
+    CParser_GlobalCleanup(TRUE);
 
-                memclrw(&di, sizeof(DeclInfo));
-                CParser_ParseDeclaration(&di);
-            } while (tk && (tk = lex()));
-        } else {
-            if (!copts.cplusplus && copts.ANSIstrict) {
-                CError_Error(ERR_UNEXPECTED_END_FILE);
-            }
-        }
-
-        CInit_DefineTentativeData();
-        copts.defer_codegen = FALSE;
+    if (cparamblkptr->precompile != 1) {
+        CInline_Finish();
         CParser_GlobalCleanup(TRUE);
+    }
 
-        if (cparamblkptr->precompile != 1) {
-            CInline_Finish();
-            CParser_GlobalCleanup(TRUE);
-        }
-
-        CClass_GenThunks();
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-        if (cparamblkptr->precompile != 1) {
-            CObjC_GenerateModule();
-        }
+    CClass_GenThunks();
+#if !MWCC_OLD
+    if (cparamblkptr->precompile != 1) {
+        CObjC_GenerateModule();
+    }
 #endif
 
-        CSOM_Cleanup();
-        CInit_DefineTentativeData();
-    }
+    CSOM_Cleanup();
+    CInit_DefineTentativeData();
+}
 #endif
 #if MWCCPSP
 

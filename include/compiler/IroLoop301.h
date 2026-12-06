@@ -9,7 +9,7 @@
 #include "compiler/IroUtil.h"
 #include "compiler/IroVars.h"
 #include "compiler/IroCSE.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM // mwccarm 3.0: 2-byte packing (IRONaturalLoop 0x6E bytes)
 #pragma pack(push, 2)
 #endif
 
@@ -29,7 +29,7 @@ typedef struct IRONaturalLoop {
     IRONode* x20; // +0x20: the loop's one node among x10's successors
     IROLinear* cond; // +0x24: the loop's test
     IROElmList* x28; // +0x28: the linears of the loop test (0x587540)
-    void* induction; // +0x2C: the IROLoopInd301 that counts the loop
+    struct IROLoopInd301* induction; // +0x2C: the IROLoopInd301 that counts the loop
     IROElmList* x30; // +0x30: the linears of the induction updates (0x587540)
     Boolean hasCount; // +0x34: the trip count is known (0x584670)
     CInt64 count; // +0x38: the trip count when constant, else -1
@@ -90,11 +90,17 @@ typedef struct IROLoopInd301 {
     struct IROLoopInd301* next; // +0x40
 } IROLoopInd301;
 
+extern void ComputeLoopBody(IRONaturalLoop* loop);
+extern IRONaturalLoop* IRO_FindLoopHeaders301(void);
+extern void func_00589A80(IRONaturalLoop* loops);
+extern void func_00589B10(IRONaturalLoop** loops);
+extern Boolean func_005922C0(IRONaturalLoop* loop);
+extern IROLinear* func_00588A10(IRONaturalLoop* loop, IROLoopInd301* ind);
 extern IROLoopInd301* func_00588C90(IRONaturalLoop* loop, VarRecord* var);
 extern CInt64 func_00583FD0(IROLoopInd301* ind, Type* type);
 extern void func_00587540(IRONaturalLoop* loop);
 extern Boolean func_0058A4F0(IRONaturalLoop* loop);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern void func_0058A430(
     IRONaturalLoop* loop, IRONode* header, IRONode* pred, IROLinear** at, Boolean* made
 );
@@ -104,7 +110,7 @@ extern void func_0058A430(
 );
 #endif
 extern void func_00589F20(IRONaturalLoop* loop, IRONode** exitNode, IROLinear** at);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern Boolean func_0058A030(
     IRONaturalLoop* loop, IROLinear** pre, IRONode* exitNode, IRONode** newPre, void* unused
 );
@@ -116,6 +122,8 @@ extern Boolean func_0058A030(
 extern IRONode* func_0058A5D0(IRONaturalLoop* loop);
 extern void func_00583D30(UInt32 flags);
 extern void func_00587270(IRONaturalLoop* loop);
+extern IRONode* func_0058AB50(IRONaturalLoop* loop, IRONode* header, IRONode* pred);
+extern Boolean func_0059C350(IRONaturalLoop* loop);
 extern Boolean func_00588690(IRONaturalLoop* loop, IROLinear* nd);
 extern Boolean func_00588740(IRONaturalLoop* loop, IROLinear* nd);
 extern void func_005886C0(IRONaturalLoop* loop);
@@ -126,7 +134,7 @@ extern IROLinear* func_00588900(IRONaturalLoop* loop);
 extern void func_00588AE0(IRONaturalLoop* loop, IROLoopInd301* ind);
 extern Boolean func_00584020(IRONaturalLoop* loop, IROLoopInd301* ind, Boolean withConds);
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif

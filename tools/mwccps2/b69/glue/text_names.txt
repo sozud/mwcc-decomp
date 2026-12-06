@@ -4596,8 +4596,8 @@
 00535EE8 static CError.c/_b69at567
 00536130 static CMachine.c/_b69at697
 005364D0 static CInit.c/_b69at191
-005364D8 static CInit.c/_b69at1524
-005364F4 static CInit.c/_b69at1992
+005364D8 static CInit.c/_b69at1527
+005364F4 static CInit.c/_b69at1995
 005367B8 static CClass.c/_b69at131
 005369BC static CIRTransform.c/_b69at66
 00536A00 static CInline.c/_b69at225

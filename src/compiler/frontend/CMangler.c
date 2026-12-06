@@ -29,6 +29,14 @@ static void CMangler_MangleNameSpaceName(NameSpace* nspace, char* str);
 static void CMangler_MangleTypeAppend(Type* type, UInt32 qual);
 static void CMangler_MangleArgs(FuncArg* args);
 
+#if MWCCPSP
+void func_004A16E0(void) {}
+
+void func_004A16D0(void) {}
+
+void func_004A16C0(Statement* stmts, char* name, char* title) {}
+#endif
+
 void CMangler_Setup(void) {
     constructor_name_node = GetHashNameNodeExport("__ct");
     destructor_name_node = GetHashNameNodeExport("__dt");
@@ -288,160 +296,6 @@ HashNameNode* CMangler_OperatorName(short token) {
 #if MWCCPSP
 
 #endif
-#if MWCCPSP
-static void CMangler_MangleFunction(Object* obj, NameSpace* nspace);
-static void CMangler_CheckTemplateArguments(TemplArg* arg);
-
-// 0x49F360: the name of a string literal of an inline function with external
-// linkage: "@STRING@", the function's mangled name, and "@n" after the first
-void func_0049F360(Object* obj, Object* func, SInt32 index) {
-    char buf[64];
-    NameSpace* nspace;
-    HashNameNode* name;
-
-    CError_ASSERT(1250, CParser_IsDataObject(obj));
-    if (func->u.func.inst) {
-        CMangler_CheckTemplateArguments(func->u.func.inst->args);
-    }
-    for (nspace = func->nspace; nspace; nspace = nspace->parent) {
-        if (nspace->name) {
-            break;
-        }
-    }
-    name_mangle_list.size = 0;
-    AppendGListName(&name_mangle_list, "@STRING@");
-    CMangler_MangleFunction(func, nspace);
-    if (index > 0) {
-        AppendGListByte(&name_mangle_list, '@');
-        index += -1;
-        if (index < 0) {
-            AppendGListByte(&name_mangle_list, 'n');
-            index = -index;
-        }
-        sprintf(buf, "%ld", index);
-        AppendGListName(&name_mangle_list, buf);
-    }
-    AppendGListByte(&name_mangle_list, 0);
-    COS_LockHandle(name_mangle_list.data);
-    name = GetHashNameNodeExport(*name_mangle_list.data);
-    COS_UnlockHandle(name_mangle_list.data);
-    obj->u.data.linkname = name;
-}
-
-// 0x49F5A0: the name of a static local of an inline function with external
-// linkage: "@LOCAL@", the function's mangled name, "@" and the local's name,
-// and "@n" after the first of that name
-void func_0049F5A0(Object* obj, Object* func, SInt32 index) {
-    char buf[64];
-    NameSpace* nspace;
-    HashNameNode* name;
-
-    CError_ASSERT(1173, CParser_IsDataObject(obj));
-    if (func->u.func.inst) {
-        CMangler_CheckTemplateArguments(func->u.func.inst->args);
-    }
-    for (nspace = func->nspace; nspace; nspace = nspace->parent) {
-        if (nspace->name) {
-            break;
-        }
-    }
-    name_mangle_list.size = 0;
-    AppendGListName(&name_mangle_list, "@LOCAL@");
-    CMangler_MangleFunction(func, nspace);
-    AppendGListByte(&name_mangle_list, '@');
-    AppendGListName(&name_mangle_list, obj->name->name);
-    if (index > 0) {
-        AppendGListByte(&name_mangle_list, '@');
-        index += -1;
-        if (index < 0) {
-            AppendGListByte(&name_mangle_list, 'n');
-            index = -index;
-        }
-        sprintf(buf, "%ld", index);
-        AppendGListName(&name_mangle_list, buf);
-    }
-    AppendGListByte(&name_mangle_list, 0);
-    COS_LockHandle(name_mangle_list.data);
-    name = GetHashNameNodeExport(*name_mangle_list.data);
-    COS_UnlockHandle(name_mangle_list.data);
-    obj->u.data.linkname = name;
-}
-
-// 0x49F480: the name of a static local's guard: "@GUARD@" and the local's
-// link name, without a leading "@LOCAL@"
-#if MWCCPS2 && !MWCC_CORE
-// mwccps2 (b198 CMangler_SetupGuardVarName, b210): the scan pointer becomes the name
-// (the PS2 b198 decompilation's)
-void func_0049F480(Object* guard, Object* obj) {
-    char* orig_name;
-    char* name;
-    HashNameNode* hash;
-
-    CError_ASSERT(1209, CParser_IsDataObject(guard));
-    CError_ASSERT(1210, CParser_IsDataObject(obj) && obj->u.data.linkname != NULL);
-
-    orig_name = obj->u.data.linkname->name;
-    for (name = orig_name;; name++) {
-        if (name[0] == '\0') {
-            name = orig_name;
-            break;
-        }
-        if (name[0] == '@') {
-            if (name[1] == 'L' &&
-                name[2] == 'O' &&
-                name[3] == 'C' &&
-                name[4] == 'A' &&
-                name[5] == 'L' &&
-                name[6] == '@') {
-                name += 7;
-            } else {
-                name = orig_name;
-            }
-            break;
-        }
-    }
-
-    name_mangle_list.size = 0;
-    AppendGListName(&name_mangle_list, "@GUARD@");
-    AppendGListName(&name_mangle_list, name);
-    AppendGListByte(&name_mangle_list, 0);
-
-    COS_LockHandle(name_mangle_list.data);
-    hash = GetHashNameNodeExport(*name_mangle_list.data);
-    COS_UnlockHandle(name_mangle_list.data);
-    guard->u.data.linkname = hash;
-}
-#else
-void func_0049F480(Object* guard, Object* obj) {
-    char* name;
-    char* p;
-
-    CError_ASSERT(1209, CParser_IsDataObject(guard));
-    CError_ASSERT(1210, CParser_IsDataObject(obj) && obj->u.data.linkname);
-    name = obj->u.data.linkname->name;
-    for (p = name; *p; p++) {
-        if (*p == '@') {
-            if (p[1] == 'L' &&
-                p[2] == 'O' &&
-                p[3] == 'C' &&
-                p[4] == 'A' &&
-                p[5] == 'L' &&
-                p[6] == '@') {
-                name = p + 7;
-            }
-            break;
-        }
-    }
-    name_mangle_list.size = 0;
-    AppendGListName(&name_mangle_list, "@GUARD@");
-    AppendGListName(&name_mangle_list, name);
-    AppendGListByte(&name_mangle_list, 0);
-    COS_LockHandle(name_mangle_list.data);
-    guard->u.data.linkname = GetHashNameNodeExport(*name_mangle_list.data);
-    COS_UnlockHandle(name_mangle_list.data);
-}
-#endif
-#endif
 
 HashNameNode* CMangler_VTableName(TypeClass* theclass) {
     HashNameNode* name;
@@ -473,7 +327,7 @@ HashNameNode* CMangler_ThunkName(
     Object* vfunc, SInt32 this_delta, SInt32 return_delta, SInt32 ctoroffset
 ) {
     HashNameNode* linkname;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD_EARLY
     HashNameNode* name;
 #endif
     char buf[64];
@@ -492,13 +346,13 @@ HashNameNode* CMangler_ThunkName(
     AppendGListName(&name_mangle_list, buf);
     AppendGListID(&name_mangle_list, linkname->name);
     COS_LockHandle(name_mangle_list.data);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
     linkname = GetHashNameNodeExport(*name_mangle_list.data);
 #else
     name = GetHashNameNodeExport(*name_mangle_list.data);
 #endif
     COS_UnlockHandle(name_mangle_list.data);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_EARLY
     return linkname;
 #else
     return name;
@@ -703,7 +557,7 @@ static void CMangler_MangleTypeName(char* str) {
 }
 
 static void CMangler_MangleNameSpaceName(NameSpace* nspace, char* str) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     int b69_dead;
 #endif
     char* stack[10];
@@ -712,7 +566,7 @@ static void CMangler_MangleNameSpaceName(NameSpace* nspace, char* str) {
 
     stack[0] = str;
     scan = nspace;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = stackp = 1;
 #else
     stackp = 1;
@@ -757,7 +611,7 @@ static void CMangler_MangleQualifier(UInt32 qual) {
 static void CMangler_MangleTypeAppend(Type* type, UInt32 qual) {
     char buf[16];
 
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if !MWCC_OLD
     switch ((SInt8)type->type) {
 #else
     switch (type->type) {
@@ -901,7 +755,7 @@ static void CMangler_MangleTypeAppend(Type* type, UInt32 qual) {
             return;
         case TYPESTRUCT:
             CMangler_MangleQualifier(qual);
-#if !(MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)) // 3.0.1 has no AltiVec vector structs
+#if MWCC_OLD // 3.0.1 has no AltiVec vector structs
             switch (TYPE_STRUCT(type)->stype) {
                 case STRUCT_VECTOR_UCHAR:
                     AppendGListName(&name_mangle_list, "XUc");
@@ -942,7 +796,7 @@ static void CMangler_MangleTypeAppend(Type* type, UInt32 qual) {
             if (TYPE_STRUCT(type)->name && !IsTempName(TYPE_STRUCT(type)->name)) {
                 CMangler_MangleTypeName(TYPE_STRUCT(type)->name->name);
             } else {
-#if MWCCPSP && !(MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52)
+#if !MWCC_OLD
                 switch ((SInt8)TYPE_STRUCT(type)->stype) {
 #else
                 switch (TYPE_STRUCT(type)->stype) {
@@ -1031,7 +885,7 @@ static void CMangler_MangleFunction(Object* obj, NameSpace* nspace) {
     FuncArg* arg = tfunc->args;
 
     AppendGListName(&name_mangle_list, obj->name->name);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (OBJ_FUNC_INST(obj)) {
 #else
     if (obj->u.func.inst) {
@@ -1039,7 +893,7 @@ static void CMangler_MangleFunction(Object* obj, NameSpace* nspace) {
         if (tfunc->flags & FUNC_CONVERSION) {
             CMangler_MangleTypeAppend(tfunc->functype, tfunc->qual);
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CMangler_AppendTemplateArgumentList(OBJ_FUNC_INST(obj)->args);
 #else
         CMangler_AppendTemplateArgumentList(obj->u.func.inst->args);
@@ -1075,7 +929,7 @@ static void CMangler_MangleFunction(Object* obj, NameSpace* nspace) {
 
     AppendGListByte(&name_mangle_list, 'F');
     CMangler_MangleArgs(arg);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (OBJ_FUNC_INST(obj) && COPTS_T.new_mangler) {
 #else
     if (obj->u.func.inst && copts.new_mangler) {
@@ -1122,7 +976,7 @@ static HashNameNode* CMangler_FunctionLinkName(Object* obj) {
     HashNameNode* name;
     NameSpace* nspace;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (OBJ_FUNC_INST(obj)) {
         CMangler_CheckTemplateArguments(OBJ_FUNC_INST(obj)->args);
 #else
@@ -1214,10 +1068,12 @@ static HashNameNode* CMangler_DataLinkName(Object* obj) {
     return name;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (23)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -8 // b95 asserts
 HashNameNode* CMangler_GetLinkName(Object* obj) {
     while (obj->datatype == DALIAS) {
         obj = obj->u.alias.object;
@@ -1245,7 +1101,7 @@ HashNameNode* CMangler_GetLinkName(Object* obj) {
 #if MWCCPSP
             CError_FATAL(1141);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1012);
 #else
             CError_FATAL(1110);
@@ -1254,7 +1110,173 @@ HashNameNode* CMangler_GetLinkName(Object* obj) {
             return NULL;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
+#endif
+
+#if MWCCPSP || MWCC_OLD_LATE
+// 0x49F5A0: the name of a static local of an inline function with external
+// linkage: "@LOCAL@", the function's mangled name, "@" and the local's name,
+// and "@n" after the first of that name
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -8 // b95 asserts
+void func_0049F5A0(Object* obj, Object* func, SInt32 index) {
+    char buf[64];
+    NameSpace* nspace;
+    HashNameNode* name;
+
+    CError_ASSERT(1173, CParser_IsDataObject(obj));
+    if (func->u.func.inst) {
+        CMangler_CheckTemplateArguments(func->u.func.inst->args);
+    }
+    for (nspace = func->nspace; nspace; nspace = nspace->parent) {
+        if (nspace->name) {
+            break;
+        }
+    }
+    name_mangle_list.size = 0;
+    AppendGListName(&name_mangle_list, "@LOCAL@");
+    CMangler_MangleFunction(func, nspace);
+    AppendGListByte(&name_mangle_list, '@');
+    AppendGListName(&name_mangle_list, obj->name->name);
+    if (index > 0) {
+        AppendGListByte(&name_mangle_list, '@');
+        index += -1;
+        if (index < 0) {
+            AppendGListByte(&name_mangle_list, 'n');
+            index = -index;
+        }
+        sprintf(buf, "%ld", index);
+        AppendGListName(&name_mangle_list, buf);
+    }
+    AppendGListByte(&name_mangle_list, 0);
+    COS_LockHandle(name_mangle_list.data);
+    name = GetHashNameNodeExport(*name_mangle_list.data);
+    COS_UnlockHandle(name_mangle_list.data);
+    obj->u.data.linkname = name;
+}
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+
+// 0x49F480: the name of a static local's guard: "@GUARD@" and the local's
+// link name, without a leading "@LOCAL@"
+#if MWCC_PS2_SHARED && !MWCC_OLD
+// mwccps2 (b198 CMangler_SetupGuardVarName, b210): the scan pointer becomes the name
+// (the PS2 b198 decompilation's)
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -8 // b95 asserts
+void func_0049F480(Object* guard, Object* obj) {
+    char* orig_name;
+    char* name;
+    HashNameNode* hash;
+
+    CError_ASSERT(1209, CParser_IsDataObject(guard));
+    CError_ASSERT(1210, CParser_IsDataObject(obj) && obj->u.data.linkname != NULL);
+
+    orig_name = obj->u.data.linkname->name;
+    for (name = orig_name;; name++) {
+        if (name[0] == '\0') {
+            name = orig_name;
+            break;
+        }
+        if (name[0] == '@') {
+            if (name[1] == 'L' &&
+                name[2] == 'O' &&
+                name[3] == 'C' &&
+                name[4] == 'A' &&
+                name[5] == 'L' &&
+                name[6] == '@') {
+                name += 7;
+            } else {
+                name = orig_name;
+            }
+            break;
+        }
+    }
+
+    name_mangle_list.size = 0;
+    AppendGListName(&name_mangle_list, "@GUARD@");
+    AppendGListName(&name_mangle_list, name);
+    AppendGListByte(&name_mangle_list, 0);
+
+    COS_LockHandle(name_mangle_list.data);
+    hash = GetHashNameNodeExport(*name_mangle_list.data);
+    COS_UnlockHandle(name_mangle_list.data);
+    guard->u.data.linkname = hash;
+}
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#else
+void func_0049F480(Object* guard, Object* obj) {
+    char* name;
+    char* p;
+
+    CError_ASSERT(1209, CParser_IsDataObject(guard));
+    CError_ASSERT(1210, CParser_IsDataObject(obj) && obj->u.data.linkname);
+    name = obj->u.data.linkname->name;
+    for (p = name; *p; p++) {
+        if (*p == '@') {
+            if (p[1] == 'L' &&
+                p[2] == 'O' &&
+                p[3] == 'C' &&
+                p[4] == 'A' &&
+                p[5] == 'L' &&
+                p[6] == '@') {
+                name = p + 7;
+            }
+            break;
+        }
+    }
+    name_mangle_list.size = 0;
+    AppendGListName(&name_mangle_list, "@GUARD@");
+    AppendGListName(&name_mangle_list, name);
+    AppendGListByte(&name_mangle_list, 0);
+    COS_LockHandle(name_mangle_list.data);
+    guard->u.data.linkname = GetHashNameNodeExport(*name_mangle_list.data);
+    COS_UnlockHandle(name_mangle_list.data);
+}
+#endif
+
+// 0x49F360: the name of a string literal of an inline function with external
+// linkage: "@STRING@", the function's mangled name, and "@n" after the first
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -8 // b95 asserts
+void func_0049F360(Object* obj, Object* func, SInt32 index) {
+    char buf[64];
+    NameSpace* nspace;
+    HashNameNode* name;
+
+    CError_ASSERT(1250, CParser_IsDataObject(obj));
+    if (func->u.func.inst) {
+        CMangler_CheckTemplateArguments(func->u.func.inst->args);
+    }
+    for (nspace = func->nspace; nspace; nspace = nspace->parent) {
+        if (nspace->name) {
+            break;
+        }
+    }
+    name_mangle_list.size = 0;
+    AppendGListName(&name_mangle_list, "@STRING@");
+    CMangler_MangleFunction(func, nspace);
+    if (index > 0) {
+        AppendGListByte(&name_mangle_list, '@');
+        index += -1;
+        if (index < 0) {
+            AppendGListByte(&name_mangle_list, 'n');
+            index = -index;
+        }
+        sprintf(buf, "%ld", index);
+        AppendGListName(&name_mangle_list, buf);
+    }
+    AppendGListByte(&name_mangle_list, 0);
+    COS_LockHandle(name_mangle_list.data);
+    name = GetHashNameNodeExport(*name_mangle_list.data);
+    COS_UnlockHandle(name_mangle_list.data);
+    obj->u.data.linkname = name;
+}
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #endif

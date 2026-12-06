@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#if MWCC_ARM
+#include "driver/ArmHeap.h"
+#endif
 
 typedef struct DirNode {
     char* name;
@@ -189,7 +192,7 @@ static int FindOrAdd(const OSPathSpec* path, unsigned int* vRefNum, unsigned int
     ptr = &pb[1];
     OS_ASSERT(267, *pb == OS_PATHSEP);
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // b210 also fails when the last component cannot be added
     while (*ptr) {
         st = ptr;
@@ -361,7 +364,7 @@ int __stdcall OS_OSSpec_To_FSSpec(const OSSpec* spec, FSSpec* fss) {
         return err;
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // b210: a name that does not fit an FSSpec is an error, not shortened
     if (OS_NameSpecToString(&spec->name, stname, 64) != NULL) {
         c2pstrcpy(fss->name, stname);
@@ -455,7 +458,7 @@ int __stdcall OS_FSSpec_To_OSSpec(const FSSpec* fss, OSSpec* spec) {
     }
 
     p2cstrcpy(stname, fss->name);
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     return OS_MakeNameSpec(stname, &spec->name);
 #else
     err = OS_MakeNameSpec(stname, &spec->name);
@@ -492,7 +495,7 @@ int __stdcall OS_GetRsrcOSSpec(const OSSpec* spec, OSSpec* rspec, Boolean create
         if (err) {
             return err;
         }
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     } else {
         // mwccps2 (b198, b210): the nested test and the combined check (the PS2 b198
         // decompilation's)

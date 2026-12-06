@@ -9,19 +9,19 @@
 extern "C" {
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define OS_PATHSEP '\\'
 
 extern void __assertion_failed(char const* condition, char const* filename, int lineno);
 
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
 #define OS_ASSERT(line, cond) \
     if ((cond) == 0) { \
         __assertion_failed(#cond, __FILE__, line); \
     }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #ifndef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -43,7 +43,16 @@ extern void __assertion_failed(char const* condition, char const* filename, int 
 extern void __assertion_failed(
     char const* condition, char const* filename, char const* funcname, int lineno
 );
+#if MWCC_ARM
+// mwccarm's driver sources are longer: an assert names the PSP line plus OS_ARM_SHIFT, which a
+// file sets (#undef, #define) before the functions it applies to
+#ifndef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 0
+#endif
+#define OS_ASSERT_CALL(cond, line) __assertion_failed(cond, __FILE__, 0, (line) + OS_ARM_SHIFT)
+#else
 #define OS_ASSERT_CALL(cond, line) __assertion_failed(cond, __FILE__, 0, line)
+#endif
 #else
 extern void __assertion_failed(char const* condition, char const* filename, int lineno);
 #endif
@@ -134,7 +143,7 @@ typedef struct OSPathSpec {
 } OSPathSpec;
 
 typedef struct OSNameSpec {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3: OSSpec is 0x144 bytes (dispmap.py: 0x204 -> 0x144 in CLIO.c, FileHandles.c)
     char s[64];
 #else
@@ -152,7 +161,7 @@ typedef struct OSHandle {
     UInt32 used;
 } OSHandle;
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 // file text and object data: 3.0.1 keeps them in OS handles, 2.4.7 in Mac
 // handles (CLLoadAndCache, the include cache, VFiles, File)

@@ -75,6 +75,9 @@ static const char* Unmangle_TemplateParams(jmp_buf errorbuf, UnmangleBuffer* ub,
                 }
                 break;
 
+#if !MWCC_OLD
+            case '-':
+#endif
             case '0':
             case '1':
             case '2':
@@ -498,7 +501,7 @@ static const char* Unmangle_QClassName(
 }
 
 static const char* Unmangle_Modifiers(UnmangleBuffer* ub, const char* p) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     const char* b69_dead;
 #endif
     const char* what;
@@ -528,7 +531,7 @@ static const char* Unmangle_Modifiers(UnmangleBuffer* ub, const char* p) {
         Unmangle_BufferAppendString(ub, what);
 
         isFirst = FALSE;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = (p++);
 #else
         p++;
@@ -736,7 +739,7 @@ static const char* Unmangle_Pointer(
     }
 }
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 static const char* Unmangle_Vector(
     jmp_buf errorbuf, UnmangleBuffer* ub, const char* p, const char* modifiers
 ) {
@@ -787,17 +790,17 @@ static const char* Unmangle_Vector(
     }
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     return p2;
 }
 
 #endif
 static const char* Unmangle_Type(jmp_buf errorbuf, UnmangleBuffer* ub, const char* p) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     const char* modifiers;
 #endif
     const char* what;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     const char* modifiers;
 #endif
 
@@ -845,7 +848,7 @@ static const char* Unmangle_Type(jmp_buf errorbuf, UnmangleBuffer* ub, const cha
             what = "long double";
             break;
 #if !MWCCPSP // 3.0.1: no vector types
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case 'X':
             return Unmangle_Vector(errorbuf, ub, p, modifiers);
 #endif
@@ -1024,7 +1027,7 @@ void MWUnmangle(const char* input, char* output, size_t maxLen) {
     }
 
     if (setjmp(errorbuf) == 0) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         p = input;
 #endif
         Unmangle_BufferInit(&ub_internal, mybuf, sizeof(mybuf));

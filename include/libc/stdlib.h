@@ -20,7 +20,7 @@ div_t div(int numerator, int denominator);
 void qsort(
     void* table_base, size_t num_members, size_t member_size, _compare_function compare_members
 );
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 void* bsearch(
     const void* key,

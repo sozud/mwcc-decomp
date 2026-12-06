@@ -14,7 +14,7 @@
 // removed.
 
 extern Statement* data_00625070; // current_statement (sourceoffset at +0x18)
-extern MPCode* func_00490400(UInt16 op, va_list args); // vformatpcode
+extern MPCode* func_00490400(FormatOp op, va_list args); // vformatpcode
 extern MPBlockLink* data_005EDCE0[0x7CD]; // edges by hash
 extern SInt32 data_006246F4; // edges made
 static UInt16 pclabelcount;
@@ -101,7 +101,7 @@ typedef struct Quad {
     UInt32 w[4];
 } Quad;
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 typedef struct MPCodeHead {
     UInt32 w[offsetof(MPCode, args) / 4];
 } MPCodeHead; // a pcode without its operands
@@ -111,7 +111,7 @@ MPCode* copypcode(MPCode* pc) {
     MPCode* copy = lalloc(PCODE_SIZE(pc->argcount));
     int i;
 
-#if MWCCPS2 // b210/b198: one structure assignment (a copy loop)
+#if MWCC_PS2_SHARED // b210/b198: one structure assignment (a copy loop)
     *(MPCodeHead*)copy = *(MPCodeHead*)pc;
 #else
     for (i = 0; i < (int)offsetof(MPCode, args); i += sizeof(Quad)) {
@@ -163,7 +163,7 @@ void pclabel(MPCodeBlock* block, MPCodeLabel* label) {
     block->labels = label;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-2)
 #endif
@@ -171,7 +171,7 @@ void pcbranch(MPCodeBlock* block, MPCodeLabel* label, UInt16 flags) {
     MPPendingBranch* p;
 
     if (label->resolved) {
-#if MWCCPS2 // b210/b198: the link in a local
+#if MWCC_PS2_SHARED // b210/b198: the link in a local
         MPBlockLink* link = linkblocks(block, label->block);
         link->flags |= flags;
 #else
@@ -186,7 +186,7 @@ void pcbranch(MPCodeBlock* block, MPCodeLabel* label, UInt16 flags) {
         label->block = (MPCodeBlock*)p;
     }
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -205,8 +205,8 @@ void func_0046FA50(void) {
     func_0046FA90(makepclabel());
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 // b69 (0x498680): the first block is never deleted and the last one keeps
 // data_006246B4; not inlined into deleteunreachableblocks
 #ifdef __MWERKS__
@@ -215,30 +215,30 @@ void func_0046FA50(void) {
 #endif
 #endif
 void deleteblock(MPCodeBlock* block) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (block->prev) {
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         if (block->prev) {
 #endif
             block->prev->next = block->next;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         } else {
             data_00624FD0 = block->next;
         }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     } else {
         data_00624FD0 = block->next;
     }
 #endif
     if (block->next) {
         block->next->prev = block->prev;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     } else {
         data_006246B4 = block->prev;
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     }
     else {
         data_006246B4 = block->prev;
@@ -246,8 +246,8 @@ void deleteblock(MPCodeBlock* block) {
     }
     block->flags2E |= 0x20;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #ifdef __MWERKS__
 #pragma auto_inline reset
 #endif
@@ -259,7 +259,7 @@ void deleteunreachableblocks(void) {
 
     computedepthfirstordering();
     for (block = data_00624FD0->next; block; block = block->next) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69 (0x4986A0): a noreorder block (0x4000) is kept, unreached or not
         // (the delay slot of an asm `b` under .set noreorder)
         if (!(block->flags2E & 4) && !(block->flags2E & 0x4000)) {
@@ -337,7 +337,7 @@ typedef struct DFSEntry {
 extern SInt32 data_005EDCD8; // next free slot (counting down)
 
 // Order the blocks by reverse postorder of a depth-first walk from the entry.
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x47C460, b210): a signed index that starts at zero and a while loop (the
 // PS2 b198 decompilation's)
 void computedepthfirstordering(void) {
@@ -503,7 +503,7 @@ MPBlockLink* linkblocks(MPCodeBlock* from, MPCodeBlock* to) {
 
     for (e = data_005EDCE0[h]; e; e = e->hashnext) {
         if (e->from == from && e->block == to) {
-#if MWCC_CORE == MWCC_CORE_B233 && MWCCPSP_NATIVE
+#if OLD_IS(OLD_233) && MWCCPSP_NATIVE
             // made again: 2.3.3's pcbranch (0x4938D0) adds a successor link
             // each time (case labels sharing a block, a branch to the next
             // block); the count goes in the flags' high byte (pcbranch's
@@ -530,7 +530,7 @@ MPBlockLink* linkblocks(MPCodeBlock* from, MPCodeBlock* to) {
     return e;
 }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3 (0x493950): every successor link gets a predecessor entry pushed on
 // its block's list, whatever the lists already hold. 2.3.3 builds the
 // predecessor lists only here (pcbranch 0x4938D0 links successors alone), so

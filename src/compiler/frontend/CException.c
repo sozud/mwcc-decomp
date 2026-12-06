@@ -1,4 +1,8 @@
 #include "compiler/mwcc_core.h"
+#if MWCC_ARM
+// b137 builds these functions from CException.cpp: its asserts name that file
+#define CError_FILE "CException.cpp"
+#endif
 #include "compiler/CException.h"
 #include "compiler/CABI.h"
 #include "compiler/CClass.h"
@@ -24,7 +28,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // 2.4.5 builds offset and size constants as int where 2.4.7 uses long: b69's
 // CABI_MakeThisExpr, CClass_AccessMember, CExcept_CatchExpressionInit ... reference
 // stunsignedint (0x5360D8, integral 8) and CABI_GetPtrDiffTType stsignedint
@@ -62,7 +66,7 @@ void CExcept_Setup(void) {
 }
 
 Boolean CExcept_CanThrowException(Object* object, Boolean isVirtualCall) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (COPTS_T.optEH && IS_TYPE_FUNC(object->type)) {
 #else
     if (copts.optEH && IS_TYPE_FUNC(object->type)) {
@@ -84,7 +88,7 @@ Boolean CExcept_CanThrowException(Object* object, Boolean isVirtualCall) {
             return FALSE;
         }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         if (COPTS_T.optEH2 &&
 #else
         if (copts.optEH2 &&
@@ -167,14 +171,14 @@ void CExcept_CheckStackRefs(ExceptionAction* actions) {
 }
 
 void CExcept_CompareSpecifications(ExceptSpecList* a, ExceptSpecList* b) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ExceptSpecList* b69_dead;
 #endif
     ExceptSpecList* aa;
     ExceptSpecList* bb;
 
     aa = a;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = bb = b;
 #else
     bb = b;
@@ -194,7 +198,7 @@ void CExcept_CompareSpecifications(ExceptSpecList* a, ExceptSpecList* b) {
         }
 
         aa = aa->next;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         b69_dead = bb = bb->next;
 #else
         bb = bb->next;
@@ -300,7 +304,7 @@ Boolean CExcept_ActionCompare(ExceptionAction* a, ExceptionAction* b) {
 }
 
 int CExcept_IsSubList(ExceptionAction* a, ExceptionAction* b) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     int diff;
     int i;
     ExceptionAction* scan;
@@ -352,11 +356,15 @@ int CExcept_IsSubList(ExceptionAction* a, ExceptionAction* b) {
     return diff;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (33)
 #endif
 #if MWCCPSP
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT -10 // b137 asserts
+#endif
 Boolean CExcept_ActionNeedsDestruction(ExceptionAction* action) {
     if (!action) {
         return FALSE;
@@ -370,6 +378,9 @@ Boolean CExcept_ActionNeedsDestruction(ExceptionAction* action) {
         case EAT_DESTROYLOCALARRAY:
         case EAT_DELETELOCALPOINTER:
         case EAT_ACTIVECATCHBLOCK:
+#if MWCC_ARM
+        case EAT_ARM21:
+#endif
             return TRUE;
         case EAT_UNK19:
             return ((Boolean*)&action->data)[sizeof(void*)]; // +8 (natively the second slot)
@@ -381,6 +392,10 @@ Boolean CExcept_ActionNeedsDestruction(ExceptionAction* action) {
         case EAT_TERMINATE:
         case EAT_DESTROYBASE:
         case EAT_UNK18:
+#if MWCC_ARM
+        case EAT_ARM19:
+        case EAT_ARM20:
+#endif
             break;
         default:
             CError_FATAL(396);
@@ -388,6 +403,10 @@ Boolean CExcept_ActionNeedsDestruction(ExceptionAction* action) {
 
     return FALSE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 #else
 Boolean CExcept_ActionNeedsDestruction(ExceptionAction* action) {
     switch (action->type) {
@@ -406,7 +425,7 @@ Boolean CExcept_ActionNeedsDestruction(ExceptionAction* action) {
         case EAT_DESTROYBASE:
             break;
         default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(307);
 #else
             CError_FATAL(363);
@@ -415,7 +434,7 @@ Boolean CExcept_ActionNeedsDestruction(ExceptionAction* action) {
 
     return FALSE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -445,10 +464,10 @@ ENode* CExcept_RegisterDestructorObject(
         action->data.destroy_local_offset.local = local;
         action->data.destroy_local_offset.dtor = dtor;
         action->data.destroy_local_offset.offset = offset;
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // b137: unsigned long, as the GameCube compilers
         expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedint), offset), EADD);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedint), offset), EADD);
 #else
         expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedlong), offset), EADD);
@@ -498,7 +517,7 @@ void CExcept_RegisterDeleteObject(Statement* stmt, Object* pointerobject, Object
     cexcept_hasdobjects = TRUE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (55)
 #endif
@@ -589,7 +608,7 @@ nextStmt:
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -610,11 +629,11 @@ void CExcept_Magic(void) {
     cexcept_magic = TRUE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (57)
 #endif
-#if MWCCPSP && MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD
 // 3.0.1 (b219, b210, b198): counts a use of the local it finds; asserts at line 637
 static Object* CExcept_FindLocalObject(char* name) {
     NameResult result;
@@ -630,7 +649,11 @@ static Object* CExcept_FindLocalObject(char* name) {
         }
     }
 
+#if MWCC_ARM
+    CError_Internal(CError_FILE, 660); // b137's line
+#else
     CError_Internal(__FILE__, 637);
+#endif
     return NULL;
 }
 #else
@@ -643,7 +666,7 @@ static Object* CExcept_FindLocalObject(char* name) {
         return OBJECT(list->object);
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     CError_FATAL(507);
 #else
     CError_FATAL(580);
@@ -651,7 +674,7 @@ static Object* CExcept_FindLocalObject(char* name) {
     return NULL;
 }
 #endif
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -672,7 +695,7 @@ void CExcept_ArrayInit(void) {
     cexcept_dobjstack = action;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (57)
 #endif
@@ -698,7 +721,7 @@ void CExcept_RegisterMember(
 #if MWCCPSP
         CError_ASSERT(689, cond->type == TYPE(&stsignedshort));
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         CError_ASSERT(559, cond->type == TYPE(&stsignedshort));
 #else
         CError_ASSERT(632, cond->type == TYPE(&stsignedshort));
@@ -714,7 +737,7 @@ void CExcept_RegisterMember(
     CExcept_PatchConstructorAction(stmt, action);
     stmt->flags |= StmtFlag_EndsConstruction;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
@@ -743,9 +766,13 @@ void CExcept_RegisterMemberArray(
     stmt->flags |= StmtFlag_EndsConstruction;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (57)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 64 // b137 asserts
 #endif
 static Statement* CExcept_DestroyLocal(
     ExceptionAction* ea, Statement* stmt, Object* object, Object* dtor, SInt32 offset
@@ -757,7 +784,7 @@ static Statement* CExcept_DestroyLocal(
 #if MWCCPSP
         expr = makediadicnode(expr, intconstnode(TYPE_UNSIGNED_OFFSET, offset), EADD);
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         expr = makediadicnode(expr, intconstnode(TYPE(&ST_OFFS_U), offset), EADD);
 #else
         expr = makediadicnode(expr, intconstnode(TYPE(&stunsignedlong), offset), EADD);
@@ -767,7 +794,7 @@ static Statement* CExcept_DestroyLocal(
 
     expr = CABI_DestroyObject(dtor, expr, CABIDestroyComplete, TRUE, FALSE);
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     CError_ASSERT(744, expr->type == EFUNCCALL && expr->data.funccall.funcref->type == EOBJREF);
 #else
     CError_ASSERT(687, expr->type == EFUNCCALL && expr->data.funccall.funcref->type == EOBJREF);
@@ -781,7 +808,11 @@ static Statement* CExcept_DestroyLocal(
     stmt->dobjstack = ea->prev;
     return stmt;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -810,7 +841,7 @@ static Statement* CExcept_DestroyLocalArray(
 
     newStmt = CFunc_InsertStatement(ST_EXPRESSION, stmt);
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (dtor) {
         dtorExpr = create_objectrefnode(CABI_GetDestructorObject(dtor, CABIDestroyComplete));
     } else {
@@ -825,7 +856,7 @@ static Statement* CExcept_DestroyLocalArray(
         darr_func,
         create_objectrefnode(object),
         dtorExpr,
-#if MWCCPSP && !MWCCPS2 // PS2 passes unsigned longs
+#if PSP_BEFORE(PSP_SHARED_FIRST) // PS2 passes unsigned longs
         intconstnode(TYPE_UNSIGNED_OFFSET, element_size),
         intconstnode(TYPE_UNSIGNED_OFFSET, elements)
 #else
@@ -839,7 +870,7 @@ static Statement* CExcept_DestroyLocalArray(
 }
 
 static Statement* CExcept_EndCatch(ExceptionAction* ea, Statement* stmt) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Statement* newstmt;
 
     newstmt = CFunc_InsertStatement(ST_ENDCATCHDTOR, stmt);
@@ -851,13 +882,13 @@ static Statement* CExcept_EndCatch(ExceptionAction* ea, Statement* stmt) {
     stmt->dobjstack = ea->prev;
 #endif
     if (!ea->data.active_catch_block.call_dtor) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         newstmt->type = ST_ENDCATCH;
 #else
         stmt->type = ST_ENDCATCH;
 #endif
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     return newstmt;
 #else
     return stmt;
@@ -865,7 +896,7 @@ static Statement* CExcept_EndCatch(ExceptionAction* ea, Statement* stmt) {
 }
 
 Statement* CExcept_ActionCleanup(ExceptionAction* ea, Statement* stmt) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     Object* obj;
     ENode* expr;
 
@@ -883,7 +914,7 @@ Statement* CExcept_ActionCleanup(ExceptionAction* ea, Statement* stmt) {
         case EAT_SPECIFICATION:
         case EAT_TERMINATE:
         case EAT_DESTROYBASE:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case EAT_UNK18:
 #endif
             break;
@@ -916,7 +947,7 @@ Statement* CExcept_ActionCleanup(ExceptionAction* ea, Statement* stmt) {
                 ea->data.destroy_local_array.element_size
             );
             break;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         case EAT_UNK19:
             if (((Boolean*)&ea->data)[4]) {
                 Statement* newStmt;
@@ -935,10 +966,10 @@ Statement* CExcept_ActionCleanup(ExceptionAction* ea, Statement* stmt) {
             stmt = CExcept_EndCatch(ea, stmt);
             break;
         default:
-#if MWCCPS2
+#if MWCC_PS2_SHARED
             CError_FATAL(917);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(754);
 #else
             CError_FATAL(827);
@@ -961,7 +992,7 @@ static void CExcept_MangleNameSpaceName(NameSpace* nspace) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (103)
 #endif
@@ -989,7 +1020,7 @@ static void CExcept_MangleClassName(TypeClass* tclass) {
 #if MWCCPSP
             CError_ASSERT(971, cscope_currentfunc != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_ASSERT(795, cscope_currentfunc != NULL);
 #else
             CError_ASSERT(868, cscope_currentfunc != NULL);
@@ -1002,7 +1033,7 @@ static void CExcept_MangleClassName(TypeClass* tclass) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1149,31 +1180,51 @@ static ENode* CExcept_GetTypeID(Type* type, UInt32 qual, Boolean isThrow) {
     AppendGListByte(&name_mangle_list, 0);
 
     expr = CExpr_NewENode(ESTRINGCONST);
+#if OLD_IS(OLD_233)
+    // 2.3.3 (0x4D73B8): a void*, so that the back end (CInit_RewriteString)
+    // takes it for a wide string, never the one CExcept_TypeID declared
+    expr->rtype = TYPE(&void_ptr);
+#else
     expr->rtype = CDecl_NewPointerType(TYPE(&stchar));
+#endif
     expr->data.string.size = name_mangle_list.size;
     expr->data.string.data = galloc(name_mangle_list.size);
     memcpy(expr->data.string.data, *name_mangle_list.data, name_mangle_list.size);
     return expr;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (103)
 #endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 163 // b137 asserts
+#endif
 static Object* CExcept_TypeID(Type* type, UInt32 qual) {
     ENode* expr = CExcept_GetTypeID(type, qual, FALSE);
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCCPSP
+    CError_ASSERT(1189, expr->type == ESTRINGCONST);
+#elif OLD_IS(OLD_233)
     CError_ASSERT(1014, expr->type == ESTRINGCONST);
 #else
     CError_ASSERT(1086, expr->type == ESTRINGCONST);
 #endif
     return CInit_DeclareString(expr->data.string.data, expr->data.string.size, FALSE, FALSE);
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 33 // b137 asserts
+#endif
 void CExcept_ScanExceptionSpecification(TypeFunc* tfunc) {
     ExceptSpecList* exspecs;
     ExceptSpecList* exspec;
@@ -1263,7 +1314,13 @@ void CExcept_ScanExceptionSpecification(TypeFunc* tfunc) {
     tfunc->exspecs = exspecs;
     tk = lex();
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 169 // b95 asserts
 static ENode* CExcept_CallCopyCtor(Object* object, TypeClass* tclass, ENode* expr1, ENode* expr2) {
     ENodeList* list;
     ENode* expr;
@@ -1302,8 +1359,10 @@ static ENode* CExcept_CallCopyCtor(Object* object, TypeClass* tclass, ENode* exp
 
     return expr;
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 extern ENode* getpointertomemberfunc301(ENode* expr, Type* type, Boolean a, Boolean b, Boolean c);
 
 // b210 (0x4EEA70): the thrown value; ScanThrowExpression and the template
@@ -1490,6 +1549,10 @@ typedef struct CatchBlock {
     UInt32 qual;
 } CatchBlock;
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 314 // b137 asserts
+#endif
 static void CExcept_PatchDObjStack(
     Statement* beginCatchStmt, Statement* tryEndStmt, Statement* endStmt, CatchBlock* catchBlock
 ) {
@@ -1574,6 +1637,10 @@ static void CExcept_PatchDObjStack(
 
     cexcept_hasdobjects = TRUE;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static void CExcept_CheckTryObjects(ENode* expr) {
     if (expr->data.objref->datatype == DLOCAL && expr->data.objref->u.var.info) {
@@ -1601,7 +1668,7 @@ static ENode* CExcept_CatchExpressionInit(DeclInfo* di, CatchBlock* catchBlock) 
 #if MWCCPSP
         intconstnode(TYPE_UNSIGNED_OFFSET, 12),
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         intconstnode(TYPE(&ST_OFFS_U), 12),
 #else
         intconstnode(TYPE(&stunsignedlong), 12),
@@ -1775,8 +1842,11 @@ void CExcept_ScanTryBlock(DeclThing* dt, Boolean isCtorOrDtor) {
 static Statement* CExcept_InsertPrevStatement(StatementType sttype) {
     Statement* stmt = CFunc_InsertStatement(sttype, cexcept_prevstmt);
     stmt->sourceoffset = stmt->next->sourceoffset;
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     stmt->sourcefilepath = stmt->next->sourcefilepath;
+#endif
+#if MWCC_ARM
+    stmt->sourceline = stmt->next->sourceline; // b137 copies the 0xC-byte position
 #endif
     stmt->dobjstack = cexcept_eabefore;
     return stmt;
@@ -1803,9 +1873,13 @@ static Object* CExcept_GetETEMPObject(ENode* expr) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (480)
+#endif
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 138 // b137 asserts
 #endif
 static ENode* CExcept_TempTrans_ETEMP(ENode* expr) {
     Object* object;
@@ -1825,7 +1899,7 @@ static ENode* CExcept_TempTrans_ETEMP(ENode* expr) {
 #if MWCCPSP
             CError_FATAL(2229);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(1648);
 #else
             CError_FATAL(1749);
@@ -1850,13 +1924,17 @@ static ENode* CExcept_TempTrans_ETEMP(ENode* expr) {
     expr->data.objref = object;
     return expr;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
 static ENode* CExcept_TransNewException(ENode* expr, Boolean isCond) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ExceptionAction* ea;
 #else
     Object* tempObj;
@@ -1864,7 +1942,7 @@ static ENode* CExcept_TransNewException(ENode* expr, Boolean isCond) {
     CLabel* label;
     Boolean isArray;
     Statement* stmt;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Object* tempObj;
 #else
     ExceptionAction* ea;
@@ -1960,6 +2038,10 @@ static ENode* CExcept_TransNewException(ENode* expr, Boolean isCond) {
     return result;
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 139 // b137 asserts
+#endif
 static ENode* CExcept_TransInitTryCatch(ENode* expr, Boolean isCond) {
     CLabel* label1;
     CLabel* label2;
@@ -2067,7 +2149,15 @@ static ENode* CExcept_TransInitTryCatch(ENode* expr, Boolean isCond) {
     cexcept_prevstmt = stmt;
     return expr->data.itc.result;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 139 // b137 asserts
+#endif
 static ENode* CExcept_TempTransFuncCall(ENode* expr, Boolean isCond) {
     ENode* tempNode;
     ENodeList* tempArg;
@@ -2131,7 +2221,7 @@ static ENode* CExcept_TempTransFuncCall(ENode* expr, Boolean isCond) {
 
         if (!IS_TYPE_CLASS(tempNode->data.temp.type) ||
             !(dtorTemp->dtor = CClass_Destructor(TYPE_CLASS(tempNode->data.temp.type)))) {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             CError_FATAL(2539);
 #else
             CError_FATAL(2046);
@@ -2198,7 +2288,7 @@ static ENode* CExcept_TempTransFuncCall(ENode* expr, Boolean isCond) {
 #if MWCCPSP
             expr = CEXPR_COPYENODE(stmt->expr);
 #else
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             expr = CExpr_CopyENode(stmt->expr);
 #else
             expr = lalloc(sizeof(ENode));
@@ -2241,7 +2331,15 @@ static ENode* CExcept_TempTransFuncCall(ENode* expr, Boolean isCond) {
         return expr;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 145 // b137 asserts
+#endif
 static ENode* CExcept_TempTransExprCond(ENode* expr) {
     switch (expr->type) {
         case ETEMP:
@@ -2300,7 +2398,7 @@ static ENode* CExcept_TempTransExprCond(ENode* expr) {
         case ECOMMA:
         case EROTL:
         case EROTR:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
         case EMAX:
 #endif
@@ -2324,6 +2422,9 @@ static ENode* CExcept_TempTransExprCond(ENode* expr) {
             expr->data.monadic = CExcept_TempTransExprCond(expr->data.monadic);
             return expr;
         case EINTCONST:
+#if MWCC_ARM
+        case E80: // b137 (0x4E8741): a compound literal's image
+#endif
         case EFLOATCONST:
         case ESTRINGCONST:
         case EOBJREF:
@@ -2331,13 +2432,13 @@ static ENode* CExcept_TempTransExprCond(ENode* expr) {
         case ELABEL:
         case EINSTRUCTION:
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
 #endif
             return expr;
         default:
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             CError_FATAL(2732);
 #else
             CError_FATAL(2236);
@@ -2345,6 +2446,10 @@ static ENode* CExcept_TempTransExprCond(ENode* expr) {
             return expr;
     }
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
 static ENode* CExcept_TempTransExpr(ENode* expr) {
     switch (expr->type) {
@@ -2404,7 +2509,7 @@ static ENode* CExcept_TempTransExpr(ENode* expr) {
         case EORASS:
         case EROTL:
         case EROTR:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         case EMIN:
         case EMAX:
 #endif
@@ -2434,6 +2539,13 @@ static ENode* CExcept_TempTransExpr(ENode* expr) {
             }
             return expr;
 #endif
+#if MWCC_ARM
+        case EINFO: // b137 (0x4E8856)
+            if (expr->data.info.expr) {
+                expr->data.info.expr = CExcept_TempTransExpr(expr->data.info.expr);
+            }
+            return expr;
+#endif
         case EINTCONST:
         case EFLOATCONST:
         case ESTRINGCONST:
@@ -2452,8 +2564,11 @@ static ENode* CExcept_TempTransExpr(ENode* expr) {
         case EMEMBER:
 #endif
         case EINSTRUCTION:
+#if MWCC_ARM
+        case E80: // b137 (0x4E8851): a compound literal's image
+#endif
 #if !MWCCPSP // not a 3.0.1 node kind
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         case EVECTOR128CONST:
 #endif
 #endif
@@ -2468,8 +2583,12 @@ static ENode* CExcept_TempTransExpr(ENode* expr) {
     }
 }
 
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 158 // b137 asserts
+#endif
 static Statement* CExcept_DtorTransform(Statement* stmt) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Statement* b69_dead;
 #endif
     DtorTemp* dtorTemp;
@@ -2477,7 +2596,7 @@ static Statement* CExcept_DtorTransform(Statement* stmt) {
     CLabel* lastLabel;
 
     dtorTemp = cexcept_dtortemps;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = curStmt = stmt;
 #else
     curStmt = stmt;
@@ -2489,10 +2608,10 @@ static Statement* CExcept_DtorTransform(Statement* stmt) {
             cexcept_eaafter->data.destroy_local.local == dtorTemp->object) {
             cexcept_eaafter = cexcept_eaafter->prev;
         } else {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
             CError_FATAL(2900);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             CError_FATAL(2156);
 #else
             CError_FATAL(2374);
@@ -2524,12 +2643,16 @@ static Statement* CExcept_DtorTransform(Statement* stmt) {
 
     return curStmt;
 }
+#if MWCC_ARM
+#undef CError_ARM_SHIFT
+#define CError_ARM_SHIFT 0
+#endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (527)
 #endif
-#if MWCCPS2 // b210's asserts here are 527 lines later
+#if MWCC_PS2_SHARED // b210's asserts here are 527 lines later
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 527
 #endif
@@ -2553,7 +2676,8 @@ static void CExcept_TempTransform(Statement* stmt, Boolean discardValue, Boolean
         cexcept_expandtrycatch = TRUE;
         if (cexcept_serialize) {
             next = stmt->next;
-#if MWCCPS2 // b210 (and mwccpsp) give the statement the actions in effect before it
+// b210 (and mwccpsp) give the statement the actions in effect before it
+#if MWCC_PS2_SHARED
             stmt->dobjstack = cexcept_eabefore;
 #endif
             CInline_SerializeStatement(stmt);
@@ -2623,11 +2747,11 @@ static void CExcept_TempTransform(Statement* stmt, Boolean discardValue, Boolean
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #endif
@@ -2639,30 +2763,25 @@ static void CExcept_TempTransform(Statement* stmt, Boolean discardValue, Boolean
 // actions sharing its label get the same object. (The inner loop walks the
 // outer statement's actions for every later statement, as in the original.)
 static void CExcept_SetupCatchTypeIDs(Statement* stmt) {
-    ExceptionAction* ea;
-    ExceptionAction* ea2;
     Statement* s;
-    ENode* expr;
+    ExceptionAction* ea2;
+    Statement* iter;
+    ExceptionAction* ea;
     Object* tid;
     CLabel* label;
 
-    cexcept_prevstmt = stmt;
-    for (; stmt; stmt = stmt->next) {
-        for (ea = stmt->dobjstack; ea; ea = ea->prev) {
+    for (iter = cexcept_prevstmt = stmt; iter; iter = iter->next) {
+        for (ea = iter->dobjstack; ea; ea = ea->prev) {
             if (ea->type == EAT_CATCHBLOCK &&
                 ea->data.catch_block.catch_type &&
                 !ea->data.catch_block.catch_typeid) {
-                expr = CExcept_GetTypeID(
-                    ea->data.catch_block.catch_type, ea->data.catch_block.catch_qual, FALSE
-                );
-                CError_ASSERT(1189, expr->type == ESTRINGCONST);
-                tid = CInit_DeclareString(
-                    expr->data.string.data, expr->data.string.size, FALSE, FALSE
+                tid = CExcept_TypeID(
+                    ea->data.catch_block.catch_type, ea->data.catch_block.catch_qual
                 );
                 ea->data.catch_block.catch_typeid = tid;
                 label = ea->data.catch_block.catch_label;
-                for (s = stmt->next; s; s = s->next) {
-                    for (ea2 = stmt->dobjstack; ea2; ea2 = ea2->prev) {
+                for (s = iter->next; s; s = s->next) {
+                    for (ea2 = iter->dobjstack; ea2; ea2 = ea2->prev) {
                         if (ea2->type == EAT_CATCHBLOCK &&
                             ea2->data.catch_block.catch_label == label) {
                             ea2->data.catch_block.catch_typeid = tid;
@@ -2675,7 +2794,7 @@ static void CExcept_SetupCatchTypeIDs(Statement* stmt) {
 }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (3073)
 #endif
@@ -2812,14 +2931,14 @@ static void CExcept_CleanupExceptionActions(Statement* stmt) {
         cexcept_prevstmt = iter;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 #endif
 
 static void CExcept_InsertSpecificationActions(Statement* stmt, ExceptSpecList* exspecs) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     ExceptSpecList* b69_dead;
 #endif
     Statement* iter;
@@ -2828,8 +2947,13 @@ static void CExcept_InsertSpecificationActions(Statement* stmt, ExceptSpecList* 
     ExceptSpecList* spec_iter;
     SInt32 i;
     Object* catch_info_object;
+#if MWCCPSP
+    ExceptionAction* ea_catch;
+    CLabel* label;
+#else
     CLabel* label;
     ExceptionAction* ea_catch;
+#endif
 
     ea_spec = lalloc(sizeof(ExceptionAction));
     memclrw(ea_spec, sizeof(ExceptionAction));
@@ -2875,12 +2999,16 @@ static void CExcept_InsertSpecificationActions(Statement* stmt, ExceptSpecList* 
 
     catch_info_object = create_temp_object(TYPE(&catchinfostruct));
 
+#if MWCCPSP
+    if (exspecs->type == NULL) {
+#else
     if (!exspecs->type) {
+#endif
         exspecs = NULL;
     }
 
     i = 0;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     b69_dead = spec_iter = exspecs;
 #else
     spec_iter = exspecs;
@@ -2896,7 +3024,7 @@ static void CExcept_InsertSpecificationActions(Statement* stmt, ExceptSpecList* 
     ea_spec->data.specification.unexp_info_object = catch_info_object;
 
     i = 0;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (b69_dead = spec_iter = exspecs; spec_iter; spec_iter = spec_iter->next) {
 #else
     for (spec_iter = exspecs; spec_iter; spec_iter = spec_iter->next) {
@@ -2947,10 +3075,10 @@ static void CExcept_HasFuncCallCallBack(ENode* expr) {
     }
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (617)
 #endif
@@ -2977,7 +3105,7 @@ static Boolean CExcept_CanThrowCheck(Object* func, Statement* stmt) {
             case ST_ENDCATCH:
             case ST_ENDCATCHDTOR:
 #if !MWCCPSP // 3.0.1: a computed goto is an internal error here
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case ST_GOTOEXPR:
 #endif
 #endif
@@ -3008,19 +3136,19 @@ static Boolean CExcept_CanThrowCheck(Object* func, Statement* stmt) {
         return TRUE;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-11)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (617)
 #endif
@@ -3040,11 +3168,11 @@ void CExcept_ExceptionTansform(Statement* stmt) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif

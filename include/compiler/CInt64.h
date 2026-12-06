@@ -1,7 +1,7 @@
 #include "compiler/mwcc_core.h"
 #ifndef COMPILER_CINT64_H
 #define COMPILER_CINT64_H
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 
 #include "compiler/common.h"
 
@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 extern const CInt64 cint64_negone;
 extern const CInt64 cint64_zero;
 extern const CInt64 cint64_one;
@@ -34,7 +34,7 @@ HEADER_INLINE UInt32 CInt64_GetULong(const CInt64* n) {
 HEADER_INLINE UInt32 CInt64_GetHi_b69_00478BE0(const CInt64* n) {
     return n->hi;
 }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // b69 (as 3.0.1): real functions over four words (CInt64.c); 2.3.3 calls them
 // too (CInt64_SetLong 0x444BD0, CInt64_IsZero 0x444BF0: canadd2 calls it)
 #else
@@ -45,7 +45,7 @@ extern void CInt64_SetULong(CInt64* pN, UInt32 n);
 extern Boolean CInt64_IsZero(CInt64* n);
 extern Boolean CInt64_IsOne(CInt64* n);
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 64-bit constants need no widening (the copied back end calls these)
 #define CInt64_ConvertUInt64(i) ((void)0)
 #define CInt64_ConvertInt64(i) ((void)0)
@@ -81,8 +81,14 @@ HEADER_INLINE Boolean CInt64_IsNegative(const CInt64* n) {
 HEADER_INLINE UInt32 CInt64_GetULong(const CInt64* n) {
     return n->lo;
 }
-#if MWCCPSP
-// 3.0.1: real functions (CInt64.c, src/psp/CInt64.c)
+#if MWCC_ARM
+// b137 (0x442AC0, emitted out of line): the high word (our name)
+HEADER_INLINE UInt32 CInt64_GetHi(const CInt64* n) {
+    return n->hi;
+}
+#endif
+#if MWCCPSP && !MWCC_ARM
+// 3.0.1: real functions (CInt64.c, src/psp/CInt64.c); b137 has the header's inline ones
 extern void CInt64_SetLong(CInt64* pN, SInt32 n);
 extern void CInt64_SetULong(CInt64* pN, UInt32 n);
 extern Boolean CInt64_IsZero(CInt64* n);
@@ -138,7 +144,7 @@ extern CInt64 CInt64_Xor(CInt64 lhs, CInt64 rhs);
 extern CInt64 CInt64_Or(CInt64 lhs, CInt64 rhs);
 extern void CInt64_ConvertInt32(CInt64* i);
 extern void CInt64_ConvertUInt32(CInt64* i);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern void CInt64_ConvertUInt64(CInt64* i);
 extern void CInt64_ConvertInt64(CInt64* i);

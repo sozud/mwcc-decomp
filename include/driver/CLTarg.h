@@ -22,7 +22,7 @@ enum {
     LinkModel_Overlay1 = 2
 };
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 // 3.0.1: the shell keeps its own target info (0x820 bytes, Target_New)
 typedef struct ShellTargetInfo {
@@ -46,7 +46,7 @@ struct Target {
         UInt32 linesCompiled;
         UInt32 codeSize;
         UInt32 iDataSize;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         UInt32 uDataSize;
     } info;
     CWTargetInfo* targetinfo;
@@ -72,7 +72,11 @@ struct Target {
     OSType lang;
     OSType cpu;
     OSType os;
+#if MWCC_ARM
+    char targetName[256]; // +0x80
+#else
     char targetName[64];
+#endif
     struct Plugin* preLinker;
     struct Plugin* linker;
     struct Plugin* postLinker;
@@ -80,9 +84,25 @@ struct Target {
     UInt32 linkerDropinFlags;
     UInt32 postLinkerDropinFlags;
     OSPathSpec outputDirectory;
+#if MWCC_ARM
+    OSPathSpec outputDirectory2; // +0x29C: Target_New copies outputDirectory here
+    OSPathSpec unkPath; // +0x3A0 (not used in the driver)
+    VFile* virtualFiles; // +0x4A4
+    // +0x4A8: a hash table of include file lookups (CLTarg.c, after Target_Free)
+    struct TargetPathCacheEntry* pathCache[997];
+#else
     VFile* virtualFiles;
+#endif
     struct Target* next;
 };
+#if MWCC_ARM
+typedef struct TargetPathCacheEntry {
+    struct TargetPathCacheEntry* next;
+    char* name;
+    UInt32 hash;
+    void* found;
+} TargetPathCacheEntry;
+#endif
 extern Target* Target_New(const char* name, OSType cpu, OSType os, OSType lang);
 extern void Targets_Term(Target* list);
 extern void Target_Add(Target** list, Target* targ);

@@ -3,11 +3,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "psp/BE.h"
+#include "psp/DeadCodeElimination.h"
+#include "psp/PCodeUtilities.h"
+#include "compiler/Alias.h"
 #include "compiler/CError.h"
+#if MWCC_PS2 && V301_IS(205)
+// b205's asserts here are 7 lines before b198's
+#undef CError_B205_SHIFT
+#define CError_B205_SHIFT -7
+#endif
 #include "compiler/CParser.h"
 #include "compiler/CompilerTools.h"
 #include "compiler/CDecl.h"
 #include "driver/COSToolsCLT.h"
+#include "driver/CWPluginsPrivate.h"
 #include "compiler/objects.h"
 #include "compiler/types.h"
 #include <string.h>
@@ -15,15 +24,17 @@
 #include "compiler/enode.h"
 #include "compiler/CInt64.h"
 #include "compiler/CFunc.h"
+#include "compiler/CMachine.h"
+#include "compiler/COptimizer.h"
 #include "compiler/CMangler.h"
 #include "compiler/CodeGen.h"
 #include "compiler/RegisterInfo.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 extern short plex(void); // the back end's pragma parsers compare its token (no implicit int)
 #endif
 
 // mwccpsp 3.0.1 CodeGen.c: the per-function backend driver (0x435BF0). It
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define Registers_GetVarInfo(obj) ((obj)->u.var.info)
 #endif
 // runs after the function's statements have been turned into pcode: it adds
@@ -42,10 +53,8 @@ typedef struct UsedRegs {
     UInt32 fpregs; // +0x08: floating-point registers written
 } UsedRegs;
 
-extern HashNameNode* func_0049F6E0(Object* obj); // CMangler_GetLinkName
 extern void func_00436860(Object* func); // set up for a function
 extern void func_0046FA50(void); // start a labelled block
-extern MPCode* func_00480420(int op, SInt16 nargs);
 extern void BE_DumpPCode(char* name, char* label);
 extern void func_004AF700(Object* func);
 extern void func_0048AEF0(Object* func); // macro expansion B
@@ -53,9 +62,9 @@ extern void BE_PeepholeMerge(Object* func, int flag);
 extern void BE_PeepholeOptimizePCode(Object* func);
 extern void BE_EarlyConditionalMoves(void);
 extern void BE_RemoveCommonSubexpressions(int postcoloring);
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+#if PS2_BEFORE(198) || MWCC_OLD
 // b145's removecommonsubexpressions takes no argument
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define BE_CSE(arg) ((void (*)(void))BE_RemoveCommonSubexpressions)()
 #else
 #define BE_CSE(arg) ((void (*)(void))BE_RemoveCommonSubexpressions)()
@@ -64,7 +73,6 @@ extern void BE_RemoveCommonSubexpressions(int postcoloring);
 #define BE_CSE(arg) BE_RemoveCommonSubexpressions(arg)
 #endif
 extern void BE_LoopInvariants(Object* func);
-extern void func_004B35D0(Object* func);
 extern void func_004B3650(void);
 extern void func_004B5250(void* model); // scheduler setup
 extern void func_004B5210(void); // schedule
@@ -85,7 +93,6 @@ extern void ObjGen_GenerateMWCats(Object* func, SInt32 size);
 extern void* data_00625070; // current_statement
 extern SInt32 data_00624DEC;
 extern MPCodeBlock* data_00624C18; // the function's first labelled block
-extern SInt32 data_00625548;
 extern SInt32 data_0062525C;
 extern SInt32 data_006250A8;
 extern SInt32 data_006245C0;
@@ -98,7 +105,6 @@ extern char data_005D084C[]; // scheduler models
 extern char data_005D082C[];
 extern ObjCodeReloc* data_005E8B8C; // the function's relocations
 extern ObjCodeReloc* data_005E8B88; // ... and the last one
-extern struct Alias* data_00625358;
 extern SInt16 data_00625E3E;
 
 #define IS_SINGLE(t) \
@@ -115,7 +121,7 @@ extern SInt16 data_00625E3E;
 #define LAST_FPR 19
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #define DUMP(label) \
     do { \
         if (copts.debuglisting) { \
@@ -124,7 +130,7 @@ extern SInt16 data_00625E3E;
     } while (0)
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // (compare b52 with b52-work/tools/be52dump.py)
 static int be_dumpenv(void) {
     static int on = -1;
@@ -165,7 +171,7 @@ extern SInt32 ps2_padloop_636D5C; // cleared before the padloop loop search
 extern struct Loop301* func_0054AB90(Boolean blocks); // findloopsinflowgraph
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void pipeline1(Object* func); // b69 0x4A6CE0
 extern void BE_Peephole69(Object* func); // b69 0x4A8250 (Peephole.c)
 extern int removedcommonsubexpressions; // b69 0x57B6C8 (LocalCSE.c)
@@ -181,6 +187,10 @@ extern int removedcommonsubexpressions; // b69 0x57B6C8 (LocalCSE.c)
 #endif
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -10 // b145 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -9 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
 void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize, Boolean special) {
     Type* rettype;
     char* name;
@@ -195,7 +205,7 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
     Boolean opt;
 
     opt = FALSE;
-#if MWCC_CORE == MWCC_CORE_B233 && MWCCPSP_NATIVE
+#if OLD_IS(OLD_233) && MWCCPSP_NATIVE
     {
         // the padloop pass walks the loops the loop-invariant pass found
         // (2.3.3 searches none for it); none from an earlier function
@@ -204,7 +214,7 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
     }
 #endif
     rettype = TYPE_FUNC(func->type)->functype;
-    name = func_0049F6E0(func)->name;
+    name = CMangler_GetLinkName(func)->name;
     op = special ? MACRO_OP(0xA5) : MACRO_OP(0xA4);
     func_00436860(func);
     data_00625070 = NULL;
@@ -234,7 +244,7 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
             pc->args[1].flags = 1;
 #endif
         } else if (rettype->type == TYPEFLOAT &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                    ((IS_SINGLE(rettype) && (copts.fp_library & 1)) ||
                     (IS_DOUBLE(rettype) && (copts.fp_library & 2)))) {
 #else
@@ -260,26 +270,26 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
 
     func_0046FA50();
     data_00624C18 = data_006246B4;
-    data_006246B4->unk20 = data_00625548;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+    data_006246B4->unk20 = symdeclend;
+#if MWCC_OLD
     if (BE_LISTING) {
-        BE_DumpPCode(func_0049F6E0(func)->name, "After code selection"); // b69 0x532814
+        BE_DumpPCode(CMangler_GetLinkName(func)->name, "After code selection"); // b69 0x532814
 #else
     if (copts.debuglisting) {
-        BE_DumpPCode(func_0049F6E0(func)->name, "AFTER CodeGen");
+        BE_DumpPCode(CMangler_GetLinkName(func)->name, "AFTER CodeGen");
 #endif
     }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     TRACE_PCODE("After code selection");
 #endif
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145 always deletes unreachable blocks
+#if !(PS2_SINCE(198) || PSP_SINCE(210)) // b145 (and PSP b205) always deletes unreachable blocks
     deleteunreachableblocks();
 #else
     if (!data_0062525C) {
         deleteunreachableblocks();
     }
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     {
         // 2.3.3 (0x435895): the predecessor lists are made here, from the
         // successors of the blocks left (its pcbranch links successors
@@ -311,21 +321,21 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
         }
     }
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (copts.peephole && optimize) {
         func_004B3650();
         DUMP("After coalesceregisters");
         pipeline1(func);
         DUMP("After pipeline1");
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x4358CC..0x4358EF) goes from pipeline1 to the peephole: no first CSE
         {
-#elif MWCC_CORE == MWCC_CORE_B52
+#elif MWCC_OLD_LATE
         if (optimize && copts.commonsubs && !special) {
 #else
         if (optimize && copts.commonsubs) {
 #endif
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
             BE_CSE(0);
             DUMP_CSE("After  first time CSE");
 #endif
@@ -334,20 +344,20 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
         func_004AF700(func);
 #endif
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         BE_Peephole69(func);
         DUMP("After peephole");
     }
 #endif
     func_0048AEF0(func);
     DUMP("Macro Expansion B");
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD
+#if MWCC_OLD_LATE
     if (optimize && copts.commonsubs && !special) {
 #else
     if (optimize && copts.commonsubs) {
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         deleteunreachableblocks(); // 2.3.3 (0x435945)
 #endif
 #else
@@ -365,11 +375,11 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
             DUMP("After early conditional move optimization");
         }
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         if (opt && copts.commonsubs) {
 #endif
             BE_CSE(0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             DUMP_CSE("After CSE");
             if (copts.loopinvariants && !special) {
 #else
@@ -379,7 +389,7 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
                 BE_LoopInvariants(func);
                 if (data_006250A8) {
                     BE_CSE(0);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     DUMP("After Loop Invariant");
 #else
             DUMP("After Loop Invariant [Post BEMacroExpandB]");
@@ -390,7 +400,7 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
             func_004B3650();
         }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x4359C1..0x4359D5): an asm function is colored too unless
         // macros are off, which also ends the register-pressure mode
         // (data_0062482C) the scheduler of its blocks would otherwise use
@@ -402,12 +412,12 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
 
         if (!special) {
             if (copts.schedule && optimize) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 DUMP("After coalesce registers");
 #endif
                 func_004B5250(data_005D084C);
                 func_004B5210();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 DUMP("After schedule before");
 #else
         DUMP("After schedule");
@@ -415,7 +425,7 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
                 for (block = data_00624FD0; block; block = block->next) {
                     block->flags2E &= ~8;
                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                 if (opt && copts.peephole) {
                     BE_PeepholeMerge(func, 0);
                     DUMP("Peephole Merge [POST SCHEDULE]");
@@ -423,10 +433,10 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
                     DUMP("After peepholeoptimizepcode [POST SCHEDULE]");
 #endif
                 }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x435A6C) goes from the scheduler to coloring
                 {
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
     if (copts.peephole && optimize && copts.enable_vu0_registers) {
         BE_Peephole69(func);
         DUMP("Second time peephole");
@@ -437,12 +447,12 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
             DUMP("After removecommonsubexpressions [POST SCHEDULE]");
 #endif
                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             }
         }
 #endif
         BE_ColorRegisters(func);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         DUMP("After register");
         if (optimize && copts.commonsubs && !special) {
 #else
@@ -450,18 +460,18 @@ void CodeGen_GenerateFunction(Object* func, Boolean emitreturn, Boolean optimize
     if (opt && copts.commonsubs) {
 #endif
             BE_CSE(1);
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             if (data_006245C0) {
                 DUMP("After removecommonsubexpressions [POST COLORING]");
 #endif
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (copts.peephole && optimize) {
                 BE_Peephole69(func);
                 DUMP("After Peephole (after)");
 #endif
             }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             if (opt && copts.peephole) {
                 BE_PeepholeMerge(func, 0);
                 DUMP("Peephole Merge [POST COLORING]");
@@ -498,14 +508,14 @@ regs_done:
         data_00625EA4 = 0;
         if (copts.tailcall && (!copts.cplusplus || !copts.exceptions) && !data_00625EA9) {
             BE_TailCalls();
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             DUMP("After tail call");
 #endif
         }
         func_0048F260(func);
         DUMP("After macro expansion");
-#if MWCCPS2 && MWCCPS2_BUILD < 198 // b145: conditional_move, any ISA
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if PS2_BEFORE(198) || MWCC_OLD // b145: conditional_move, any ISA
+#if MWCC_OLD
         if (copts.peephole && copts.conditional_move) {
 #else
         if (opt && copts.peephole && copts.conditional_move) {
@@ -514,7 +524,7 @@ regs_done:
 if (opt && copts.peephole && COPTS_FIELD(late_conditional_move, 0) && copts.mips_isa >= 4) {
 #endif
             BE_LateConditionalMoves();
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             DUMP("After conditional move optimization");
 #else
     DUMP("After late conditional move optimization");
@@ -525,13 +535,13 @@ if (opt && copts.peephole && COPTS_FIELD(late_conditional_move, 0) && copts.mips
             ps2_dividefix_4C4910(func);
             DUMP("After dividefix operation");
         }
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3 (0x435D28..0x435D45) searches no loops for padloop
+#if !OLD_IS(OLD_233) // 2.3.3 (0x435D28..0x435D45) searches no loops for padloop
         if (copts.padloop) {
             ps2_padloop_636D5C = 0;
             func_0054AB90(0);
         }
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x435D28): at level 3 and up only, and no loop search reset
         if (copts.padloop && copts.optimizationlevel >= 3 && !special) {
 #else
@@ -584,6 +594,10 @@ if (opt && copts.peephole && COPTS_FIELD(late_conditional_move, 0) && copts.mips
         }
         data_00625E3E = 0;
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
@@ -593,11 +607,11 @@ if (opt && copts.peephole && COPTS_FIELD(late_conditional_move, 0) && copts.mips
     extern void func_004621F0(void);
 
 // Called by initialize_compiler_options; empty in 3.0.1.
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     void func_00435A80(void) {}
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 // (empty: func_00435A80), reqCompile 0x436DD0 (the PS2 panels: func_00434F30) and
 // 0x436FF0 (copts from the optimization level: 3.0.1's CodeGen_UpdateOptimizerOptions)
 #define func_00435A80 CodeGen_TermCompiler
@@ -614,7 +628,7 @@ if (opt && copts.peephole && COPTS_FIELD(late_conditional_move, 0) && copts.mips
     }
 
 // The optimization level turns passes on and off (#pragma optimization_level).
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // CodeGen_UpdateOptimizerOptions is IrOptimizer.c's (b69 0x43ACF0, matches)
     void CodeGen_UpdateBackEndOptions(void) {
 #else
@@ -646,7 +660,7 @@ void CodeGen_UpdateOptimizerOptions(void) {
             tk = plex();
             if (tk == TK_INTCONST) {
                 data_00624FD4 = tkintconst.lo;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (data_00624FD4 == 0 ||
                     data_00624FD4 == 1 ||
                     data_00624FD4 == 2 ||
@@ -671,7 +685,7 @@ void CodeGen_UpdateOptimizerOptions(void) {
         data_00624FD4 = 0;
         return 0;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #include "compiler/CPrepTokenizer.h"
 
     // b52's own handlers (CodeGen_ParsePragma is b52 0x4391C0); they skip the
@@ -892,7 +906,7 @@ void CodeGen_UpdateOptimizerOptions(void) {
         } while (tk != TK_EOL && tk != TK_EOF);
         return 0;
     }
-#elif !MWCC_CORE
+#elif !MWCC_OLD
     // b210/b198's own pragma handlers (the PS2 b198 decompilation's fn_004336B0 ..
     // fn_00433DC0, taken as hints; the addresses are b210's)
     extern SInt32 ps2_pragma_alignment; // #pragma align: the alignment, 0 if none
@@ -902,19 +916,6 @@ void CodeGen_UpdateOptimizerOptions(void) {
         char* name, char* elfname, char* bssname, char* addressing, char* access
     );
     void func_00435300(void);
-
-    // 0x4336B0, 0x4336C0: a bad register number, a bad token
-    __declspec(noinline) static int ps2_pragma_badregister(void) {
-        CPrep_Error(55);
-        skipendofline();
-        return 0;
-    }
-
-    __declspec(noinline) static int ps2_pragma_badtoken(void) {
-        CPrep_Error(6);
-        skipendofline();
-        return 0;
-    }
 
     // 0x433660: #pragma vu0_max_used_nvreg n (0..25)
     int ps2_pragma_vu0maxusednvreg(void) {
@@ -932,13 +933,17 @@ void CodeGen_UpdateOptimizerOptions(void) {
         if (token == TK_INTCONST) {
             reg = tkintconst.lo;
             if (reg < 0 || reg > 25) {
-                return ps2_pragma_badregister();
+                CPrep_Error(55);
+                skipendofline();
+                return 0;
             }
             copts.function_align16 = reg;
             func_004621F0();
             return 1;
         }
-        return ps2_pragma_badtoken();
+        CPrep_Error(6);
+        skipendofline();
+        return 0;
     }
 
     // 0x4336D0: #pragma vu0_register_number n (0..32) | reset
@@ -953,29 +958,23 @@ void CodeGen_UpdateOptimizerOptions(void) {
             skipendofline();
             return 0;
         }
-        token = plex();
-        if (token == TK_INTCONST) {
+        if ((token = plex()) == TK_INTCONST) {
             reg = tkintconst.lo;
             if (reg < 0 || reg > 32) {
-                goto badregister;
+                CPrep_Error(55);
+                skipendofline();
+                return 0;
             }
             copts.vu0_register_number = reg;
             copts.enable_vu0_registers = TRUE;
             func_004621F0();
             return 1;
-        } else if (token == TK_IDENTIFIER) {
-            if (!strcmp(tkidentifier->name, "reset")) {
-                copts.vu0_register_number = 32;
-                copts.enable_vu0_registers = TRUE;
-                return 1;
-            }
         }
-        goto badtoken;
-badregister:
-        CPrep_Error(55);
-        skipendofline();
-        return 0;
-badtoken:
+        if (token == TK_IDENTIFIER && !strcmp(tkidentifier->name, "reset")) {
+            copts.vu0_register_number = 32;
+            copts.enable_vu0_registers = TRUE;
+            return 1;
+        }
         CPrep_Error(6);
         skipendofline();
         return 0;
@@ -1172,7 +1171,7 @@ badtoken:
 extern int ps2_pragma_align(void); // 0x4337A0
 extern int ps2_pragma_processor(void); // 0x433A30
 extern int ps2_pragma_maxtempforblkmv(void); // 0x433D30
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 extern void PPCError_Warning(int code, ...);
 extern SInt16 notendofline(void);
 extern void skipendofline(void);
@@ -1231,7 +1230,7 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 
     void CodeGen_ParsePragma(HashNameNode * name) {
         int ok;
-        int i;
+        unsigned int i;
         short t;
 
         if (!strcmp(name->name, "pack")) {
@@ -1273,29 +1272,29 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
             if (ps2_pragma_vu0regnumber()) {
                 return;
             }
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         } else if (!strcmp(name->name, "vu0_mmi_reg_binding")) {
             if (notendofline() && (t = plex()) == TK_IDENTIFIER) {
                 if (!strcmp(tkidentifier->name, "on")) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
                     COPTS_X.mips_option43 = 1;
 #endif
 #else
             copts.mips_option43 = 1;
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 } else if (!strcmp(tkidentifier->name, "off")) {
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
                     COPTS_X.mips_option43 = 0;
 #endif
 #else
             copts.mips_option43 = 0;
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                 }
             }
             return;
@@ -1314,9 +1313,9 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
             }
         }
         if (copts.warn_illpragma) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             CError_Warning(0x57);
-#elif MWCC_CORE == MWCC_CORE_B011126
+#elif MWCC_OLD_011126_LINE
             CError_Warning(0xBA); // 011126 (0x43805B): "illegal #pragma" in its numbering
 #else
         CPrep_Warning(0x57);
@@ -1338,24 +1337,48 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
     extern PS2RegVarNode* ps2_objgen_636288; // data objects declared in a register
     extern Boolean func_004B8980(Object * obj);
 #endif
-#if !MWCC_CORE
+#if !MWCC_OLD
 // 3.0.1 (b219 0x432420, b198 0x432430): the attribute hook the front end
 // installs (FEInterface.c), never reached
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT -17
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT -9
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT -36 // b119 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 149 // b95 asserts
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT -28 // b151 asserts
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT -13 // b103 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -154 // b87 asserts
     Boolean func_00432420(void) {
         CError_FATAL(5045);
         return FALSE;
     }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT 0
+#undef CError_B151_SHIFT
+#define CError_B151_SHIFT 0
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 0
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT 0
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT 0
 #endif
 
-#if !MWCC_CORE
+#if !MWCC_OLD
     // 3.0.1 (b198 0x433EC0): __declspec(section "name")
     extern SInt32 func_00464210(char* name);
 
@@ -1370,7 +1393,7 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 #endif
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT -28 // b145 asserts
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-247)
 #endif
@@ -1378,13 +1401,21 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 #define CError_B198_SHIFT -9
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -8 // b119 asserts
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -17 // b210 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -16 // b205 asserts
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 160 // b95 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
     void CodeGen_UpdateObject(Object * obj) {
 #if MWCCPS2
         // b210 (0x433EF0): a data object in a register takes over the entry
         // reserved for its register class and number
         PS2RegVarNode* node;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (COPTS_X.mips_option43 && func_004B8980(obj)) {
 #else
         if (copts.mips_option43 && func_004B8980(obj)) {
@@ -1393,14 +1424,14 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
             VarInfo* other;
 
             node = ps2_objgen_636288;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
             vi = OBJ_DATA_INFO(obj);
 #else
             vi = obj->u.data.info;
 #endif
             for (; node; node = node->next) {
                 other = node->info;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (VI_B210_CLASS(vi) == VI_B210_CLASS(other)) {
 #else
                 if (vi->unk24[2] == other->unk24[2]) {
@@ -1475,7 +1506,15 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
             }
         }
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -1496,36 +1535,36 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
     static Macro mgp_relativeM;
     static Macro mfpuM;
     static Macro mptr64M;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     static Macro mMIPS_PSPM;
 #endif
     static Macro mfpu32M;
     static Macro mfpu64M;
     static Macro mcpu32M;
     static Macro mcpu64M;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     static Macro mcpu128M;
 #endif
     static Macro mn64abiM;
     static Macro mMIPS_16M;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     static Macro mcpu128M;
 #endif
     static Macro mMIPS_processorM;
     static Macro mMIPS_single_fpuM;
     static Macro mMIPS_double_fpuM;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     static Macro mMIPS_PSPM;
 #endif
     static Macro mmips_eabiM;
     static Macro mmips_single_floatM;
     static Macro mmipsM;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     static Macro mMIPSELM;
 #endif
 #if MWCCPS2
     static Macro mmips64M;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     static Macro mMIPSELM;
 #endif
 #endif
@@ -1575,20 +1614,27 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 7 // b119 asserts
+#undef CError_B198_SHIFT
+#define CError_B198_SHIFT 1
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -6 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
     static void func_00436DA0(
         Object * func, MPCode * pc, ObjCodeReloc * *head, ObjCodeReloc * *tail
     ) {
         ObjCodeReloc* r;
         ObjCodeReloc* scan;
 
-        if (!pc->relobj) {
-#if MWCCPS2 && MWCCPS2_BUILD < 198
+        if (pc->relobj == NULL) {
             if (pc->unk38 == 4) {
-#else
-        if (pc->unk38 == 4 || pc->unk38 == 2) {
-#endif
                 pc->relobj = func;
-                pc->alias = data_00625358;
+                pc->alias = worst_case_ptr;
+#if V301_SINCE(210)
+            } else if (pc->unk38 == 2) {
+                pc->relobj = func;
+                pc->alias = worst_case_ptr;
+#endif
             } else {
                 CError_Internal("CodeGen.c", CError_B145_LINE(2053));
             }
@@ -1633,8 +1679,14 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
             pc->pair->unk38 = 0;
         }
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
+#undef CError_B198_SHIFT
+#define CError_B198_SHIFT 0
 
     // Collect the function's relocations: the %lo ones last, each after its %hi.
     void func_00436D00(Object * func) {
@@ -1660,6 +1712,12 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 
     // True when the constant needs more than one instruction to load: it fits
     // neither a signed 16-bit immediate nor a lui (low half zero).
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -17 // b210 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -16 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
     Boolean func_004323D0(CInt64 value) {
         SInt32 v;
         if (CInt64_IsInRange(value, 4)) {
@@ -1676,6 +1734,12 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
         CError_FATAL(5045);
         return 0;
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 
     // Switch between the 32-bit and 64-bit long long macro variants.
     extern SInt16 data_00625AD0;
@@ -1698,21 +1762,21 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
 
     // 128-bit integers can only appear as constants.
     ENode* CodeGen_CheckExpr(ENode * expr) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 has no such check: CExpr_New_ENOTEQU_Node (0x4749A0) goes from
         // the comparison straight to logicalexpression, and nothing in 2.3.3
         // raises error 0x39 (dotr's __int128 comparisons compile)
         return expr;
 #endif
         if (expr) {
-#if MWCCPS2
+#if MWCCPS2 || PSP_BEFORE(219) // b210 (PS2 and PSP)
             if (expr->type == EASS || expr->type == ETYPCON || expr->type == EINTCONST) {
 #else
         if (expr->type == EINTCONST) {
 #endif
                 return expr;
             }
-#if MWCCPS2 && !MWCC_CORE
+#if V301_BEFORE(219)
             {
                 // the type in a local (the PS2 b198 decompilation's fn_00435040)
                 Type* type = expr->rtype;
@@ -1767,35 +1831,11 @@ extern int ps2_pragma_definesection(void); // 0x4338D0
     extern SInt16 data_00625E4A;
     extern SInt16 data_00625E4E;
     extern SInt16 data_00625E72;
-    extern SInt16 data_00625E42;
-    extern SInt16 data_00625E54;
+    extern UInt16 data_00625E42;
+    extern UInt16 data_00625E54;
     extern SInt16 data_00625B6E;
     extern SInt16 data_00625E46;
     extern CompilerLinkerParamBlk cparams;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-    extern int __stdcall func_00415F00(
-        CWPluginContext context, const char* name, CWMemHandle* handle
-    ); // CWGetNamedPreferences
-    extern int __stdcall func_00416250(
-        CWPluginContext context, CWMemHandle handle, Boolean moveHi, void** ptr
-    ); // CWLockMemHandle
-    extern int __stdcall func_004162B0(
-        CWPluginContext context, CWMemHandle handle
-    ); // CWUnlockMemHandle
-#else
-extern int __stdcall func_00415F00(
-    CWPluginContext context, const char* name, CWMemHandle* handle
-); // CWGetNamedPreferences
-extern int __stdcall func_00416250(
-    CWPluginContext context, CWMemHandle handle, Boolean moveHi, void** ptr
-); // CWLockMemHandle
-extern int __stdcall func_004162B0(
-    CWPluginContext context, CWMemHandle handle
-); // CWUnlockMemHandle
-#endif
-    extern int __stdcall func_004161D0(
-        CWPluginContext context, CWMemHandle handle
-    ); // CWFreeMemHandle
 
 #if MWCCPS2
     // b210 (0x435110): the PS2 panels ("PS2 MIPS CodeGen", "MIPS Bare Linker
@@ -1810,12 +1850,12 @@ extern int __stdcall func_004162B0(
             data_0060B920[i] = 0;
         }
 
-        if (func_00415F00(cparams.context, "PS2 MIPS CodeGen", &handle) == 0) {
-            if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+        if (CWGetNamedPreferences(cparams.context, "PS2 MIPS CodeGen", &handle) == 0) {
+            if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
                 data_005B0A78 = *(PSPCodeGenPrefs*)ptr;
-                func_004162B0(cparams.context, handle);
+                CWUnlockMemHandle(cparams.context, handle);
             }
-            func_004161D0(cparams.context, handle);
+            CWFreeMemHandle(cparams.context, handle);
         }
 
         copts.stdc_fenv_access = 1;
@@ -1837,15 +1877,17 @@ extern int __stdcall func_004162B0(
         copts.mips_option33 = 4;
         copts.mips_option39 = 2;
         copts.warn_inlineasm = 0;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         COPTS_X.cse_hard_reg_gpr = 1;
         COPTS_X.cse_hard_reg_fpr = 1;
         COPTS_X.cse_hard_reg_special = 0;
         COPTS_X.mips_option132 = 1;
 #else
+#if COPTS_B119_FIELDS // b95 (0x433340) has no cse_hard_reg_* options
         copts.cse_hard_reg_gpr = 1;
         copts.cse_hard_reg_fpr = 1;
         copts.cse_hard_reg_special = 0;
+#endif
         copts.mips_option132 = 1;
 #endif
         copts.mips_flags02 = 0x1D;
@@ -1856,13 +1898,13 @@ extern int __stdcall func_004162B0(
         copts.mips_option10 = 0;
         copts.mips_option0F = 1;
         copts.gcc_extensions = 1;
-#if MWCC_CORE == MWCC_CORE_B233 || MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE || OLD_IS(OLD_233)
         // 2.3.3 (0x436745), 011126 (0x436C09): only when not optimizing for size (-O2 is -O2,s)
         if (!copts.optimizesize) {
             copts.padloop = 1;
             copts.dividefix = 1;
         }
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 has no fastmath/fast_fptosi: sqrtf is a call, float to int calls fptosi/fptoui
         COPTS_T.fastmath = 0;
         COPTS_T.enable_vu0_registers = 0;
@@ -1876,14 +1918,14 @@ extern int __stdcall func_004162B0(
         copts.padloop = 1;
         copts.dividefix = 1;
         copts.fastmath = 1;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         copts.enable_vu0_registers = 0; // b69 (0x436EEE); its inline assembler sets it
 #else
         copts.enable_vu0_registers = 1;
 #endif
         copts.vu0_register_number = 0x20;
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         COPTS_X.function_align16 = 0x19; // copts+0x48
         COPTS_X.mips_option43 = 0; // copts+0x47
         COPTS_X.cse_hard_reg_vu0 = 0;
@@ -1892,35 +1934,37 @@ extern int __stdcall func_004162B0(
 #else
         copts.function_align16 = 0x19; // copts+0x48
         copts.mips_option43 = 0; // copts+0x47
+#if COPTS_B119_FIELDS
         copts.cse_hard_reg_vu0 = 0;
+#endif
 #if COPTS_B145_FIELDS
         copts.cse_vector_type = 0;
 #endif
         copts.volatileasm = 0;
 #endif
 
-        if (func_00415F00(cparams.context, "MIPS Bare Linker Panel", &handle) == 0) {
-            if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+        if (CWGetNamedPreferences(cparams.context, "MIPS Bare Linker Panel", &handle) == 0) {
+            if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
                 data_005B0A8C = *(PSPLinkerPrefs*)ptr;
-                func_004162B0(cparams.context, handle);
+                CWUnlockMemHandle(cparams.context, handle);
             }
-            func_004161D0(cparams.context, handle);
+            CWFreeMemHandle(cparams.context, handle);
         }
         copts.absolutepath = data_005B0A8C.symfullpath;
 
-        if (func_00415F00(cparams.context, "MIPS Bare Project", &handle) == 0) {
-            if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+        if (CWGetNamedPreferences(cparams.context, "MIPS Bare Project", &handle) == 0) {
+            if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
                 project = *(PSPProjectPrefs*)ptr;
-                func_004162B0(cparams.context, handle);
+                CWUnlockMemHandle(cparams.context, handle);
             }
-            func_004161D0(cparams.context, handle);
+            CWFreeMemHandle(cparams.context, handle);
         }
         copts.mips_option04 = project.option04;
         if (copts.mips_option04 != 0) {
             copts.mips_option17 = 1;
         }
         copts.cats = 1;
-#if MWCCPS2_BUILD == 119
+#if PS2_BEFORE(120)
         {
             extern SInt32 data_0062421C;
             data_0062421C = 8; // b119 only
@@ -1950,12 +1994,12 @@ void func_00434F30(void) {
         data_0060B920[i] = 0;
     }
 
-    if (func_00415F00(cparams.context, "PSP MIPS CodeGen", &handle) == 0) {
-        if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+    if (CWGetNamedPreferences(cparams.context, "PSP MIPS CodeGen", &handle) == 0) {
+        if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
             data_005B0A78 = *(PSPCodeGenPrefs*)ptr;
-            func_004162B0(cparams.context, handle);
+            CWUnlockMemHandle(cparams.context, handle);
         }
-        func_004161D0(cparams.context, handle);
+        CWFreeMemHandle(cparams.context, handle);
     }
 
     copts.stdc_fenv_access = 1;
@@ -1988,8 +2032,8 @@ void func_00434F30(void) {
     copts.gcc_extensions = 1;
     copts.mips_option3D = 1;
     copts.mips_option3B = 1;
-#if MWCC_CORE == \
-    MWCC_CORE_B233 // 2.3.3 has no fastmath/fast_fptosi: sqrtf is a call, float to int calls fptosi/fptoui
+// 2.3.3 has no fastmath/fast_fptosi: sqrtf is a call, float to int calls fptosi/fptoui
+#if OLD_IS(OLD_233)
     COPTS_T.fastmath = 0;
 #else
     copts.fastmath = 1;
@@ -1998,21 +2042,21 @@ void func_00434F30(void) {
     copts.mips_option43 = 0x20;
     copts.volatileasm = 1;
 
-    if (func_00415F00(cparams.context, "PSP Linker Panel", &handle) == 0) {
-        if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+    if (CWGetNamedPreferences(cparams.context, "PSP Linker Panel", &handle) == 0) {
+        if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
             data_005B0A8C = *(PSPLinkerPrefs*)ptr;
-            func_004162B0(cparams.context, handle);
+            CWUnlockMemHandle(cparams.context, handle);
         }
-        func_004161D0(cparams.context, handle);
+        CWFreeMemHandle(cparams.context, handle);
     }
     copts.absolutepath = data_005B0A8C.symfullpath;
 
-    if (func_00415F00(cparams.context, "PSP Project", &handle) == 0) {
-        if (func_00416250(cparams.context, handle, 0, &ptr) == 0) {
+    if (CWGetNamedPreferences(cparams.context, "PSP Project", &handle) == 0) {
+        if (CWLockMemHandle(cparams.context, handle, 0, &ptr) == 0) {
             project = *(PSPProjectPrefs*)ptr;
-            func_004162B0(cparams.context, handle);
+            CWUnlockMemHandle(cparams.context, handle);
         }
-        func_004161D0(cparams.context, handle);
+        CWFreeMemHandle(cparams.context, handle);
     }
     copts.mips_option04 = project.option04;
     if (copts.mips_option04 != 0) {
@@ -2052,6 +2096,12 @@ void func_00434F30(void) {
 #define CError_B198_SHIFT -2
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 4 // b119 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -9 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 143 // b87 asserts
     inline char panel_fp_library(void) {
         switch (data_005B0A78.fpu) {
             case 0:
@@ -2067,6 +2117,12 @@ void func_00434F30(void) {
                 return 0;
         }
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT 0
 #undef CError_B145_SHIFT
@@ -2081,6 +2137,12 @@ void func_00434F30(void) {
 #define CError_B198_SHIFT -2
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 2 // b119 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -9 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 86 // b87 asserts
     void func_00435300(void) {
         SInt16 processor;
 
@@ -2281,7 +2343,9 @@ void func_00434F30(void) {
 #else
             copts.function_align16 = 1;
 #endif
+#if !PS2_BEFORE(95) // b87 (0x433A4F) sets only conditional_move (its late one)
                 copts.conditional_move = 0;
+#endif
                 copts.COPTS_LATE_CONDITIONAL_MOVE = 1;
                 copts.prefetch = 1;
                 copts.sqrt = 1;
@@ -2296,7 +2360,7 @@ void func_00434F30(void) {
                 data_00625CE0 = PS2_OP(0x1DB);
                 data_00625E4A = PS2_OP(0x1DC);
                 data_00625E74 = PS2_OP(0x1CC);
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x4363A0): the default move is qmove (paddub d,s,zero),
                 // [0x557C9C] = 2.3.3's qmove
                 data_00625E48 = PS2_OP(0x1CC);
@@ -2378,6 +2442,12 @@ void func_00434F30(void) {
         func_0046FFB0();
         CMach_Configure();
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT 0
 #undef CError_B119_SHIFT
@@ -2648,7 +2718,6 @@ void func_00434F30(void) {
     extern RegTableEntry data_00610438[128];
     extern RegTableEntry data_0060A020[128];
     extern RegTableEntry data_00609820[128];
-    extern SInt32 data_006258B8; // the function's first source offset
     extern UInt8 data_00625EA7;
     extern Type* data_005E8B98; // the type being returned
     extern ObjectList_* data_005E8B94; // locals whose frame offset a label invalidates
@@ -2672,18 +2741,14 @@ void func_00434F30(void) {
     extern void* data_00624C3C;
     extern UInt8 data_00625E7E;
     extern UInt8 data_00625FCF;
-    extern Object* data_006258DC;
     extern void (*data_005D0140[])(ENode* expr, void* target, VOperand* op);
 
     Object* func_004366D0(void); // createstaticinitobject
     extern void func_0049E310(void); // initializeexceptiontables
-    extern void func_004A16C0(Statement * stmts, char* name, char* title); // DumpIR
-    extern Statement* func_004A16F0(Object * func, Statement * stmts); // COpt_Optimizer
     extern void func_004A25E0(Statement * stmts); // expandIR32
-    extern void func_0046FEC0(void); // initpcode
     extern void func_004A46A0(void);
     extern void func_004621F0(void);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     void func_004388C0(
         void (*fn)(Object*, SInt16, Boolean), int varargs
     ); // process_arguments (64-bit long)
@@ -2709,7 +2774,7 @@ void func_004388C0(
     void func_00436F90(ENode * expr, Boolean islast); // returnstatement
     extern void func_004A4A40(ENode * expr, void* info); // switchstatement
     extern SInt16 func_004A5360(Object * obj); // a local's base register
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     extern void func_004808E0(
         SInt16 op, SInt16 reg, SInt16 base, Object * obj, SInt32 offset
     ); // store a register to a local
@@ -2744,12 +2809,16 @@ extern void func_00480B40(
 #define CError_B145_SHIFT 0
 
     // Consecutive labels share one pcode label.
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -1 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
     void assign_labels(Statement * stmt) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         Statement* b69_dead;
 #endif
         Statement* prev = NULL;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (; stmt; b69_dead = stmt = stmt->next) {
 #else
     for (; stmt; stmt = stmt->next) {
@@ -2764,10 +2833,14 @@ extern void func_00480B40(
             prev = stmt;
         }
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
 
     // Start the function's code: its used-register record and, when asked, the
     // entry pseudo-instruction.
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
     // mwccps2 (b198 0x436FA0, b210): the function in a register variable (the PS2 b198
     // decompilation's)
     void func_00436F00(register Object * func, int entry) {
@@ -2780,12 +2853,18 @@ void func_00436F00(Object* func, int entry) {
         data_006242D4 = 0;
         if (entry) {
             emitpcode(MACRO_OP(0xA3));
-            data_006246B4->last->unk20 = data_006258B8;
+            data_006246B4->last->unk20 = functionbodyoffset;
         }
-        newstatement(data_006258B8, 0);
+        newstatement(functionbodyoffset, 0);
     }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -17 // b210 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -16 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
+#if MWCC_OLD
     void CodeGen_Generator(
         Statement * statements, Object * func, UInt8 oldStyleParameters, Boolean callOnModuleBind
     ) {
@@ -2817,7 +2896,7 @@ void CodeGen_Generator(
         for (i = 0; i < BE_MAX_CLASS_REGS; i++) {
             data_00609820[i].used = 0;
         }
-        data_00624D84 = data_006258B8;
+        data_00624D84 = functionbodyoffset;
 
         if (!func) {
             func = func_004366D0();
@@ -2846,7 +2925,7 @@ void CodeGen_Generator(
         data_00624BA0 = 0;
         data_006246CC = 0;
         data_00624810 = 0;
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198
+#if PS2_SINCE(198) || PSP_SINCE(210) // b145 and PSP b205: no data_0062525C
         data_0062525C = 0;
 #endif
         if (copts.cplusplus && copts.exceptions) {
@@ -2865,7 +2944,7 @@ void CodeGen_Generator(
         if (copts.dumpir) {
             func_004A16C0(statements, name, "Original IR");
         }
-        statements = func_004A16F0(func, statements);
+        statements = COpt_Optimizer(func, statements);
         if (copts.dumpir) {
             func_004A16C0(statements, name, "After IR Optimization");
         }
@@ -2877,7 +2956,7 @@ void CodeGen_Generator(
             func_004A16C0(statements, name, "After expandIR32");
         }
 
-        func_0046FEC0();
+        initpcode();
 #if MWCCPSP_NATIVE // 3.0.1 evaluates arguments right to left
         {
             MPCodeLabel* l = makepclabel();
@@ -2895,14 +2974,14 @@ void CodeGen_Generator(
         if (data_006246CC && data_00624810) {
             data_00625350 = 1;
         }
-#if !MWCCPS2 || MWCCPS2_BUILD >= 198
+#if PS2_SINCE(198) || PSP_SINCE(210)
         if (data_0062525C) {
             data_00625350 = 0;
             data_00624DEC |= 1;
         }
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         for (arg = TYPE_FUNC(func->type)->args; arg && arg != &elipsis; arg = arg->next) {}
 #else
     for (arg = TYPE_FUNC(func->type)->args; arg && arg != &elipsis; arg = arg->next) {}
@@ -2986,16 +3065,22 @@ void CodeGen_Generator(
                     if (!stmt->next || (stmt->next && stmt->next->type != 16)) {
                         data_00625FCF = 0;
                     }
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
                     // 011126 (0x43716C): a following expression statement starts a new block
                     if (stmt->next && stmt->next->type == ST_EXPRESSION) {
                         func_0046FA50();
-#elif MWCC_CORE == MWCC_CORE_B52
+#elif MWCC_OLD_LATE
                 // b52 (0x4382DE): a following non-asm statement starts a new
                 // block when the asm left this one noreorder-like (0x4000); the
                 // asm block keeps its flags
                 if (stmt->next && stmt->next->type != 16 && (data_006246B4->flags2E & 0x4000)) {
                     func_0046FA50();
+#elif PS2_BEFORE(103)
+            // b95 (0x432DDD): a label after the asm ends its block's flags too, so a GCC asm
+            // string's numeric label ("1:") ends its .set noreorder
+            if (stmt->next && stmt->next->type != 16) {
+                data_006246B4->flags2E = 0;
+                data_00625E56 = 0;
 #else
             if (stmt->next && stmt->next->type != 16 && stmt->next->type != ST_LABEL) {
                 data_006246B4->flags2E = 0;
@@ -3013,7 +3098,7 @@ void CodeGen_Generator(
                         label->pclabel = (struct PCodeLabel*)makepclabel();
                     }
                     if (!((MPCodeLabel*)label->pclabel)->resolved) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                         // 2.3.3 (0x434CF0): the alignment goes in the block before the label
                         func_00490370();
                         func_0046FA90((MPCodeLabel*)label->pclabel);
@@ -3026,8 +3111,8 @@ void CodeGen_Generator(
                     for (list = data_005E8B94; list; list = list->next) {
                         OBJECT_FRAMEOFFSET(list->object) = 0;
                     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
                     if (data_00625E56 &&
                         stmt->next &&
                         stmt->next->type != 16 &&
@@ -3039,7 +3124,7 @@ void CodeGen_Generator(
                     stmt->next->type != 16 &&
                     stmt->next->type != ST_LABEL) {
 #endif
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
                         data_00625E56 = 0;
                     }
 #endif
@@ -3095,7 +3180,7 @@ gotlast:
                 case 12: // ST_BEGINCATCH
                 {
                     Object* obj = stmt->expr->data.objref;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     func_004808E0(
                         MACRO_OP(0x77), 29, func_004A5360(obj), obj, OBJECT_FRAMEOFFSET(obj) + 0x14
                     );
@@ -3116,12 +3201,12 @@ gotlast:
                     func_00494960(stmt->expr, NULL, &op2);
                     func_0047F2D0(&op2, &op2);
                     emitpcode(data_00625E48, 4, op2.reg);
-                    func_004A8310(data_006258DC, 0, masks);
+                    func_004A8310(Xecth_func, 0, masks);
                 }
                 case 13: // ST_ENDCATCH
                 {
                     Object* obj = stmt->expr->data.objref;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     func_00480B40(
                         MACRO_OP(0x55), 29, func_004A5360(obj), obj, OBJECT_FRAMEOFFSET(obj) + 0x14
                     );
@@ -3154,7 +3239,7 @@ gotlast:
                 label->pclabel = (struct PCodeLabel*)makepclabel();
             }
             if (!((MPCodeLabel*)label->pclabel)->resolved) {
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 // 2.3.3 (0x434CF0): the alignment goes in the block before the label
                 func_00490370();
                 func_0046FA90((MPCodeLabel*)label->pclabel);
@@ -3168,12 +3253,18 @@ gotlast:
                 OBJECT_FRAMEOFFSET(list->object) = 0;
             }
         }
-        newstatement(data_00625548, 0);
+        newstatement(symdeclend, 0);
         CodeGen_GenerateFunction(func, 1, 1, 0);
 #if MWCCPS2
 skipped:;
 #endif
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
@@ -3184,7 +3275,6 @@ skipped:;
 #define IS_HARDFLOAT(t) \
     ((IS_SINGLE(t) && (copts.fp_library & 1)) || (IS_DOUBLE(t) && (copts.fp_library & 2)))
 
-    extern Boolean func_00464EE0(Type * type);
     extern Type* func_00464B40(Type * type); // the struct's single floating-point member
     extern Type* func_00464BE0(Type * type); // the type of the struct's only member
 
@@ -3202,6 +3292,8 @@ skipped:;
     extern RegList data_005E8740; // registers live at the function's exit
     extern void func_004C3B00(RegList * list);
 
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
     inline void addexitreg(UInt8 rclass, SInt16 reg) {
         SInt32 n = data_005E8740.count;
         if (n > 0x80) {
@@ -3211,6 +3303,8 @@ skipped:;
         data_005E8740.regs[n].reg = reg;
         data_005E8740.count = n + 1;
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
 
     extern SInt32 data_00624B4C; // init section
     extern SInt32 data_00624BE8; // pinit section
@@ -3227,13 +3321,34 @@ skipped:;
         ObjDataReloc* reloc;
         SInt32 data;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD_LATE
+        // b52 (0x4369F0): the name comes as a C string (0x42D4C0), so the width and
+        // precision are its first character; the two names are adjacent 100-byte
+        // stack buffers, so a long one runs into the pointer's name
+        char names[100 + 100 + 264];
+        SInt32 i;
+        SInt32 len;
+
+        COS_FileGetFSSpecInfo(&cparamblkptr->sourcefile, NULL, NULL, fname);
+        len = fname[0];
+        memmove(fname, fname + 1, len);
+        fname[len] = 0;
+        buf = names;
+        sprintf(buf, "__sinit_%*.*s", -fname[0], fname[0], fname);
+#else
+#if MWCC_OLD
         COS_FileGetFSSpecInfo(&cparamblkptr->sourcefile, NULL, NULL, fname);
 #else
         COS_FileGetFSSpecInfo(&cparamblkptr->sourcefile, NULL, 0x104, (char*)fname, sizeof(fname));
 #endif
         buf = lalloc(fname[0] + 10);
+#if MWCC_OLD_EARLY
+        // b69 (0x435D58), 011126, 2.3.3: the name is a Pascal string
+        sprintf(buf, "__sinit_%*.*s", -fname[0], fname[0], &fname[1]);
+#else
         sprintf(buf, "__sinit_%*.*s", -fname[0], fname[0], fname);
+#endif
+#endif
 
         tfunc = galloc(sizeof(TypeFunc));
         memclrw(tfunc, sizeof(TypeFunc));
@@ -3252,8 +3367,21 @@ skipped:;
 
         ptr = galloc(sizeof(Object));
         memclrw(ptr, sizeof(Object));
+#if MWCC_OLD_LATE
+        // ".p%s" into the second buffer: MSL takes the length first and copies
+        // forward, so what the first name ran into is copied over itself
+        pname = names + 100;
+        len = strlen(buf);
+        pname[0] = '.';
+        pname[1] = 'p';
+        for (i = 0; i < len; i++) {
+            pname[2 + i] = buf[i];
+        }
+        pname[2 + len] = 0;
+#else
         pname = lalloc(strlen(buf) + 4);
         sprintf(pname, ".p%s", buf);
+#endif
         ptr->type = CDecl_NewPointerType((Type*)tfunc);
         ptr->name = GetHashNameNodeExport(pname);
         ptr->sclass = TK_STATIC;
@@ -3271,25 +3399,31 @@ skipped:;
     extern struct Alias* worst_case_func;
 
     // 0x4342E0: load a nonzero constant into a register
-#if MWCCPS2 && MWCCPS2_BUILD >= 198 && MWCCPS2_BUILD < 210
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -17 // b210 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -16 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
+#if PS2_SINCE(198) && PS2_BEFORE(210)
     // b198 (0x434490, the PS2 b198 decompilation's): the register is an int, the
     // zero case asserts and returns first, and the low half is kept
     static void func_004342E0(SInt32 value, SInt32 reg) {
         UInt32 low;
 
         if (!value) {
-            CError_Internal("CodeGen.c", 3964);
+            CError_Internal("CodeGen.c", 3964 + CError_B205_SHIFT);
             return;
         }
         if (value >= -0x8000 && value < 0x8000) {
             emitpcode(3, reg, 0, value); // addiu
         } else if (value >= 0 && value < 0x10000) {
-            emitpcode(0xBF, reg, 0, value); // ori
+            emitpcode(OPC(0xBF), reg, 0, value); // ori
         } else {
             low = value & 0xFFFF;
             if (low) {
                 emitpcode(0x90, reg, (UInt16)(value >> 16)); // lui
-                emitpcode(0xBF, reg, reg, low);
+                emitpcode(OPC(0xBF), reg, reg, low);
             } else {
                 emitpcode(0x90, reg, (UInt16)(value >> 16));
             }
@@ -3301,13 +3435,13 @@ skipped:;
             if (value >= -0x8000 && value < 0x8000) {
                 emitpcode(3, reg, 0, value); // addiu
             } else if (value >= 0 && value < 0x10000) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0xBF), reg, 0, value); // ori
 #else
                 emitpcode(PS2_OP(0xBF), reg, 0, value); // ori
 #endif
             } else if (value & 0xFFFF) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x90), reg, (UInt16)(value >> 16)); // lui
                 emitpcode(OPC(0xBF), reg, reg, value & 0xFFFF);
 #else
@@ -3315,7 +3449,7 @@ skipped:;
                 emitpcode(PS2_OP(0xBF), reg, reg, value & 0xFFFF);
 #endif
             } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(OPC(0x90), reg, (UInt16)(value >> 16));
 #else
                 emitpcode(0x90, reg, (UInt16)(value >> 16));
@@ -3326,12 +3460,26 @@ skipped:;
         }
     }
 #endif
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -9 // b119 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -152 // b87 asserts
 // 0x433FB0: a thunk that adjusts this (through the vtable when ctoroffset
 // is not negative) and jumps to func; the adjustment goes in the delay slot
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT -17 // b210 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -16 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
+#if MWCC_OLD
     void CodeGen_GenVDispatchThunk(
         Object * thunkobj, Object * func, SInt32 this_delta, SInt32 return_delta, SInt32 ctoroffset
     ) {
@@ -3353,8 +3501,10 @@ skipped:;
         data_00624778 = 0;
         CError_ASSERT(4042, !return_delta);
         data_00625EA7 = 0;
+#if !PS2_BEFORE(95) // b87 (0x4324D0) leaves it
         data_00625008 = 0;
-        func_0046FEC0();
+#endif
+        initpcode();
 #if MWCCPSP_NATIVE // 3.0.1 evaluates arguments right to left
         {
             MPCodeLabel* l = makepclabel();
@@ -3369,7 +3519,7 @@ skipped:;
         // this is in $a0, or $a1 when the result goes through a hidden pointer
         memret = FALSE;
         rettype = TYPE_FUNC(func->type)->functype;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (rettype &&
             (IS_TYPE_STRUCT(rettype) ||
              IS_TYPE_CLASS(rettype) ||
@@ -3386,7 +3536,7 @@ skipped:;
         reg = memret ? 5 : 4;
 
         if (ctoroffset >= 0) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             emitpcode(OPC(0x9D), 25, 0, ctoroffset, reg); // lw $t9, ctoroffset(this)
 #else
             emitpcode(0x9D, 25, 0, ctoroffset, reg); // lw $t9, ctoroffset(this)
@@ -3429,7 +3579,7 @@ skipped:;
         jump->args[1].flags |= 1;
 
         if (!slot) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             slot = makepcode(OPC(0xBA)); // nop
 #else
             slot = makepcode(0xBA); // nop
@@ -3440,11 +3590,17 @@ skipped:;
         appendpcode(data_006246B4, jump);
         CodeGen_GenerateFunction(thunkobj, 0, 0, 1);
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_P210_SHIFT
+#define CError_P210_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 
 // Note the registers that carry the function's result, and $sp.
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     // bytes each): the result registers only, without $sp or register variables.
     typedef struct ExitRegs69 {
         SInt32 count;
@@ -3462,26 +3618,30 @@ skipped:;
     static ExitRegs69 exitregs69_f0f2 = {2, {{1, 0, 0}, {1, 0, 2}}};
 
 #endif
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -6 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
     void func_00436860(Object * func) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         data_005E8740.count = 0;
 #endif
         switch (func_00436B30(TYPE_FUNC(func->type)->functype)) {
             case 0:
             case 1:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004C3B00((RegList*)&exitregs69_none);
 #endif
                 break;
             case 2:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004C3B00((RegList*)&exitregs69_v0);
 #else
                 addexitreg(0, 2);
 #endif
                 break;
             case 3:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004C3B00((RegList*)&exitregs69_v0v1);
 #else
                 addexitreg(0, 2);
@@ -3489,14 +3649,14 @@ skipped:;
 #endif
                 break;
             case 4:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004C3B00((RegList*)&exitregs69_f0);
 #else
                 addexitreg(1, 0);
 #endif
                 break;
             case 5:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004C3B00((RegList*)&exitregs69_f0f1);
 #else
                 addexitreg(1, 0);
@@ -3504,7 +3664,7 @@ skipped:;
 #endif
                 break;
             case 6:
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_004C3B00((RegList*)&exitregs69_f0f2);
 #else
                 addexitreg(1, 0);
@@ -3512,19 +3672,19 @@ skipped:;
 #endif
                 break;
             default:
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
                 CError_FATAL(2389);
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
                 CError_FATAL(2390);
 #else
             CError_FATAL(2364);
 #endif
         }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         addexitreg(0, 29);
 #endif
 #if MWCCPS2
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         {
             // b210: data objects living in a register stay live at the exit
             PS2RegVarNode* node;
@@ -3534,19 +3694,23 @@ skipped:;
                     addexitreg(node->info->unk24[2], node->info->reg);
 #endif
                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             }
         }
 #endif
 #endif
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
         func_004C3B00(&data_005E8740);
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
 #endif
 
     // How a value of this type is returned: 0 nothing, 1 in memory, 2 in $v0,
     // 3 in $v0/$v1, 4 in $f0.
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     // 011126 0x499140: a class without a vtable whose only member is a 128-bit
     // integer (no counterpart in b69)
     static Boolean b011126_IsQuadwordClass(Type * type) {
@@ -3564,7 +3728,7 @@ skipped:;
     }
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     // 011126 0x57AB9C (psp/BE.h)
     B011126QuadLocal* b011126_quadlocals;
 
@@ -3599,14 +3763,14 @@ skipped:;
             return 4;
         }
         if (type->type == TYPEMEMBERPOINTER && type->size == 4) {
-#if MWCC_CORE != MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
-            if (func_00464EE0(type)) {
+#if !MWCC_OLD_LATE && !MWCC_OLD_011126_LINE
+            if (Type_RequiresMemoryReturn(type)) {
                 return 1;
             }
 #endif
             return 2;
         }
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
         // 011126 (0x435936): a quadword class is returned in a register when optimizing with VU0
         // registers; no func_00464EE0 tests
         if (b011126_IsQuadwordClass(type) && data_00625350 && copts.enable_vu0_registers) {
@@ -3614,8 +3778,8 @@ skipped:;
         }
 #endif
         if (copts.mips_long64 && (type->type == TYPESTRUCT || type->type == TYPECLASS)) {
-#if MWCC_CORE != MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
-            if (func_00464EE0(type)) {
+#if !MWCC_OLD_LATE && !MWCC_OLD_011126_LINE
+            if (Type_RequiresMemoryReturn(type)) {
                 return 1;
             }
 #endif
@@ -3629,7 +3793,7 @@ skipped:;
         if (type->type == TYPECLASS) {
             return 1;
         }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (type &&
             (type->type == TYPEARRAY ||
              type->type == TYPESTRUCT ||
@@ -3648,7 +3812,7 @@ skipped:;
 
     extern void func_004A4A20(Object * rtfunc);
     extern void func_004A64C0(VOperand * op, Type * type, int flags); // make the operand a value
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     extern void func_0047FC80(
         VOperand op, UInt16 opcode, int unk, Boolean pair
     ); // move to the result register
@@ -3664,6 +3828,10 @@ skipped:;
 #define CError_B198_SHIFT 6
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -6 // b119 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -1 // b205 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
     void func_00436F90(ENode * expr, Boolean islast) {
         Type* type;
         UInt16 opcode;
@@ -3682,7 +3850,7 @@ skipped:;
             }
             if (kind == 4) {
                 if (op.kind) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     func_004A64C0(
                         &op,
                         (type->type == TYPESTRUCT || type->type == TYPECLASS) ? func_00464BE0(type)
@@ -3711,7 +3879,7 @@ skipped:;
                 if (op.kind) {
                     func_004A64C0(&op, type, 0);
                 }
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
                 // 011126 (0x4353CB): a VU0 register (kind 5) or a listed quadword object
                 // (kind 6) is returned with qmfc2 (011126/b69 0x23B, the tree's 0x264)
                 if (op.kind == 0) {
@@ -3741,7 +3909,7 @@ skipped:;
                     pair = ((type->type == TYPEINT || type->type == TYPEENUM) && type->size == 8) ||
                         (type->type == TYPEFLOAT && IS_DOUBLE(type));
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 opcode = ((type->type == TYPEINT || type->type == TYPEENUM) && type->size == 16)
                     ? data_00625E74
                     : data_00625E48;
@@ -3754,7 +3922,7 @@ skipped:;
             } else if (kind != 1) {
                 CError_FATAL(1960);
             }
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 returned:;
 #endif
         } else if (copts.mips_option01) {
@@ -3772,6 +3940,10 @@ returned:;
             }
         }
     }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT 0
 #undef CError_B119_SHIFT
@@ -3811,7 +3983,7 @@ returned:;
                     type = obj->type;
                     if (!vi->reg && vi->used && !vi->noregister && !is_volatile_object(obj)) {
                         usage = vi->usage;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         if (usage >= bestusage &&
                             usage >= 1 &&
                             (type->type == TYPEINT ||
@@ -3875,7 +4047,7 @@ returned:;
 // allocate_locals: registers first, then frame slots by alignment (big
 // objects first when the frame would not fit a 16-bit offset).
 #if MWCCPS2
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     extern void ps2_argcb_437DA0(
         Object * obj, SInt16 reg, Boolean b
     ); // b210-only process_arguments callback
@@ -3922,7 +4094,7 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
         }
 
         data_00624650 = 0;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         if (getenv("MWCCPSP_TRACE")) {
             for (list = locals; list; list = list->next) {
                 obj = list->object;
@@ -3942,7 +4114,7 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
             for (align = 1; align <= 0x2000; align += align) {
                 for (list = locals; list; list = list->next) {
                     obj = list->object;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     if (!LOCAL_REG(obj) &&
                         Registers_GetVarInfo(obj)->used &&
                         func_00464E20(obj) == align) {
@@ -3961,7 +4133,7 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
             data_00624650 = 0;
             for (list = locals; list; list = list->next) {
                 obj = list->object;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if (!LOCAL_REG(obj) &&
                     Registers_GetVarInfo(obj)->used &&
                     list->object->type->size > 8) {
@@ -3976,7 +4148,7 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
             for (align = 1; align <= 0x2000; align += align) {
                 for (list = locals; list; list = list->next) {
                     obj = list->object;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     if (!LOCAL_REG(obj) &&
                         Registers_GetVarInfo(obj)->used &&
                         obj->type->size <= 8 &&
@@ -4019,25 +4191,49 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
         for (list = arguments; list; list = list->next) {
             obj = list->object;
             type = obj->type;
-            if ((type->type == TYPEFLOAT && IS_HARDFLOAT(type)) || func_00464B40(type)) {
-                fn(obj, fpr > 19 ? 0 : fpr, 0);
-                fpr++;
-            } else if (type->type == TYPEFLOAT && IS_SOFTFLOAT(type)) {
-                if (type->type == TYPEFLOAT && IS_DOUBLE(type)) {
-                    if (gpr & 1) {
+#if PSP_BEFORE(201)
+            // b192: only a float can take a floating-point register (a struct of one float
+            // is passed as integers), and a float that is neither hard nor soft asserts
+            if (type->type == TYPEFLOAT) {
+                if ((type->type == TYPEFLOAT && IS_HARDFLOAT(type)) || func_00464B40(type)) {
+                    fn(obj, fpr > 19 ? 0 : fpr, 0);
+                    fpr++;
+                } else if (type->type == TYPEFLOAT && IS_SOFTFLOAT(type)) {
+                    if (type->type == TYPEFLOAT && IS_DOUBLE(type)) {
+                        if (gpr & 1) {
+                            gpr++;
+                        }
+                        fn(obj, gpr + 1 > 11 ? 0 : gpr, 1);
+                        gpr += 2;
+                    } else {
+                        fn(obj, gpr > 11 ? 0 : gpr, 1);
                         gpr++;
                     }
-                    fn(obj, gpr + 1 > 11 ? 0 : gpr, 1);
-                    gpr += 2;
                 } else {
-                    fn(obj, gpr > 11 ? 0 : gpr, 1);
-                    gpr++;
+                    CError_FATAL(591);
                 }
             } else {
+#else
+                if ((type->type == TYPEFLOAT && IS_HARDFLOAT(type)) || func_00464B40(type)) {
+                    fn(obj, fpr > 19 ? 0 : fpr, 0);
+                    fpr++;
+                } else if (type->type == TYPEFLOAT && IS_SOFTFLOAT(type)) {
+                    if (type->type == TYPEFLOAT && IS_DOUBLE(type)) {
+                        if (gpr & 1) {
+                            gpr++;
+                        }
+                        fn(obj, gpr + 1 > 11 ? 0 : gpr, 1);
+                        gpr += 2;
+                    } else {
+                        fn(obj, gpr > 11 ? 0 : gpr, 1);
+                        gpr++;
+                    }
+                } else {
+#endif
                 if (CMach_GetTypeAlign(type) == 8 && (gpr & 1)) {
                     gpr++;
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 if ((type->type == TYPEINT ||
                      type->type == TYPEENUM ||
                      type->type == TYPEPOINTER ||
@@ -4047,7 +4243,7 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
                          type->type == TYPEPOINTER ||
 #endif
                      (type->type == TYPEMEMBERPOINTER && type->size == 4)) &&
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     (type->type == TYPEINT || type->type == TYPEENUM) &&
                     type->size == 8) {
 #else
@@ -4093,14 +4289,14 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
 
     extern Boolean func_004AF320(void); // VarInfos must outlive the function
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-4)
 #endif
     VarInfo* CodeGen_GetNewVarInfo(void) {
         VarInfo* vi;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         // b69 0x4337F0: GC's, always function-lifetime memory
 #else
             if (func_004AF320()) {
@@ -4108,7 +4304,7 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
             } else {
 #endif
         vi = lalloc(sizeof(VarInfo));
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     }
 #endif
     memclrw(vi, sizeof(VarInfo));
@@ -4116,7 +4312,7 @@ void ps2_argcb_437DA0(Object* obj, SInt16 reg, Boolean b) {
     vi->varnumber = localcount++;
     return vi;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -4143,7 +4339,7 @@ void BE_TailCalls(void) {
     Boolean hassp;
 
     regs = data_006241D8;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if ((regs->intregs & 0x40FF0000) ||
         (regs->fpregs & 0xFFF00000) ||
         data_00625EA7 ||
@@ -4156,7 +4352,7 @@ void BE_TailCalls(void) {
 #endif
         return;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     for (block = data_00624FD0; block->next; block = block->next) {}
 #else
                 for (block = data_00624FD0; block->next; block = block->next) {}
@@ -4193,7 +4389,7 @@ void BE_TailCalls(void) {
         call = call->prev;
     }
     origop = call->op;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (origop != OPC(0x3C) && origop != OPC(0x3D) && origop != OPC(0x38)) {
 #else
                 if (origop != 0x3C && origop != 0x3D && origop != 0x38) {
@@ -4229,20 +4425,20 @@ void BE_TailCalls(void) {
             break;
         }
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (origop == OPC(0x3C)) {
 #else
                 if (origop == 0x3C) {
 #endif
         call->op = 0x3A;
     }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     if (call->op == OPC(0x38)) {
 #else
                 if (call->op == 0x38) {
 #endif
         call->op = 0x39;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else if (call->op == OPC(0x3D)) {
 #else
                 } else if (call->op == 0x3D) {
@@ -4261,7 +4457,7 @@ void BE_TailCalls(void) {
 
 // 0x435AA0: a register-allocated local "name'reg" standing for obj in a
 // register (the store-load optimization).
-#if MWCCPS2 && !MWCC_CORE
+#if MWCC_PS2_SHARED && !MWCC_OLD
 // mwccps2 (b198 0x435C10, b210 0x435C40): the fields set through the object, the type
 // read first (the PS2 b198 decompilation's makeregaliasformem)
 void func_00435AA0(Object* obj, char rclass, int reg) {
@@ -4376,29 +4572,30 @@ void func_00437C90(Object* obj, SInt16 reg, Boolean isint) {
     if (!reg) {
         return;
     }
-    if (!data_00625EB6 && data_00625350) {
-        vi = Registers_GetVarInfo(obj);
-        if (is_volatile_object(obj) || IS_AGGREGATE(obj->type) || vi->noregister) {
-            list = lalloc(sizeof(ObjectList_));
-            memclrw(list, sizeof(ObjectList_));
-            list->object = obj;
-            list->next = data_005E8B90;
-            data_005E8B90 = list;
-        }
-    } else {
+    if (data_00625EB6 || !data_00625350) {
         align = CMach_GetTypeAlign(obj->type);
         data_00624FCC = ALIGN_UP(data_00624FCC, align);
         offset = data_00624FCC;
         obj->datatype = DLOCAL;
         Registers_GetVarInfo(obj)->flags |= 1;
         OBJECT_FRAMEOFFSET(obj) = offset;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         data_00624FCC +=
             ALIGN_UP(obj->type->size, data_00624788); // 2.3.3 (0x4342AA): word-size slots
 #else
                     data_00624FCC += ALIGN_UP(obj->type->size, 16);
 #endif
+        return;
     }
+    vi = Registers_GetVarInfo(obj);
+    if (!is_volatile_object(obj) && !IS_AGGREGATE(obj->type) && !vi->noregister) {
+        return;
+    }
+    list = lalloc(sizeof(ObjectList_));
+    memclrw(list, sizeof(ObjectList_));
+    list->object = obj;
+    list->next = data_005E8B90;
+    data_005E8B90 = list;
 }
 
 // --- move_assigned_argument ---------------------------------------------
@@ -4411,7 +4608,7 @@ extern SInt16 data_00625E40; // load word (soft-float halves)
 extern SInt16 data_00625E4C; // store word (soft-float halves)
 extern SInt32 data_00625010; // word size - 1
 extern SInt32 data_0062504C; // log2 of the word size
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 extern void func_00480A00(
     SInt16 op, SInt16 reg, SInt16 base, Object* obj, SInt32 offset
 ); // load into an FPR
@@ -4428,12 +4625,13 @@ extern void func_004807C0(
 #endif
 extern SInt16 func_0047FFD0(Type* type); // store opcode for the type
 extern SInt16 func_0047FD20(Type* type, SInt32* unk); // load opcode for the type
-extern struct Alias* make_distinct_virtual_alias(Object* obj); // 0x481DA0
 
 // Move an argument from where it arrives (register reg, or the stack when
 // reg is 0) to where the function keeps it (its register, or its slot).
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 5 // b145 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
 void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
     SInt32 home;
     SInt32 unk;
@@ -4475,7 +4673,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
                 }
 #endif
             } else {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 emitpcode(
                     ((type->type == TYPEINT || type->type == TYPEENUM) && type->size == 16)
                         ? data_00625E74
@@ -4494,7 +4692,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
                             );
 #endif
             }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             if (type->type == TYPEPOINTER) {
                 data_006246B4->last->alias = make_distinct_virtual_alias(obj);
             }
@@ -4502,7 +4700,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
         } else {
             data_00625EA7 = 1;
             home = type->type;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
             if (home == TYPEINT ||
                 home == TYPEENUM ||
                 home == TYPEPOINTER ||
@@ -4523,7 +4721,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
                         vi->noregister = 1;
                     }
                     func_004808E0(data_00625E4C, reg, base, obj, OBJECT_FRAMEOFFSET(obj));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     func_004808E0(
                         data_00625E4C, reg + 1, base, obj, OBJECT_FRAMEOFFSET(obj) + data_00624788
                     );
@@ -4537,7 +4735,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
                                 );
 #endif
                 } else if (home == TYPEFLOAT) {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                     func_004808E0(
                         IS_SINGLE(type) ? MACRO_OP(0x77) : MACRO_OP(0x6F),
                         reg,
@@ -4571,7 +4769,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
                             vi->noregister = 1;
                         }
                         func_004808E0(data_00625E4C, reg, base, obj, OBJECT_FRAMEOFFSET(obj));
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                         func_004808E0(
                             data_00625E4C,
                             reg + 1,
@@ -4633,6 +4831,12 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
         }
         data_00625EA7 = 1;
         Registers_GetVarInfo(obj)->reg = 0;
+#if PS2_BEFORE(119)
+        // b95 (0x435841) has no copy of the register: the load and the restore read vi->reg
+        // after it was cleared, so a stack argument is loaded into register 0 and stays in
+        // memory (its uses load it again)
+        home = 0;
+#endif
         if (type->type == TYPEPOINTER || (type->type == TYPEMEMBERPOINTER && type->size == 4)) {
             func_00480B40(0x9D, home, base, obj, OBJECT_FRAMEOFFSET(obj));
             data_006246B4->last->flags |= 0x8000;
@@ -4649,7 +4853,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
             if (copts.littleendian) {
                 func_00480B40(data_00625E40, home, base, obj, OBJECT_FRAMEOFFSET(obj));
                 data_006246B4->last->flags |= 0x8000;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_00480B40(
                     data_00625E40, vi->regHi, base, obj, OBJECT_FRAMEOFFSET(obj) + data_00624788
                 );
@@ -4666,7 +4870,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
             } else {
                 func_00480B40(data_00625E40, vi->regHi, base, obj, OBJECT_FRAMEOFFSET(obj));
                 data_006246B4->last->flags |= 0x8000;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 func_00480B40(
                     data_00625E40, home, base, obj, OBJECT_FRAMEOFFSET(obj) + data_00624788
                 );
@@ -4681,7 +4885,7 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
 #endif
                 data_006246B4->last->flags |= 0x8000;
             }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
         } else if (type->type == TYPEINT ||
                    type->type == TYPEENUM ||
                    type->type == TYPEPOINTER ||
@@ -4713,6 +4917,8 @@ void func_00437330(Object* obj, SInt16 reg, Boolean isint) {
         Registers_GetVarInfo(obj)->reg = home;
     }
 }
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 0
 
@@ -4758,6 +4964,7 @@ void func_004383C0(Object* obj, SInt16 reg, Boolean isint) {
             vi->regHi = data_00625A98[0]++;
         }
 #endif
+        return;
     } else if (type->type == TYPEFLOAT) {
         if (type->type == TYPEFLOAT && IS_SOFTFLOAT(type)) {
             vi->rclass = 0;
@@ -4771,13 +4978,17 @@ void func_004383C0(Object* obj, SInt16 reg, Boolean isint) {
             vi->rclass = 1;
             vi->reg = data_00625A98[1]++;
         }
-    } else if (func_00464B40(type)) {
+    } else {
+        if (!func_00464B40(type)) {
+            return;
+        }
         vi->rclass = 1;
         vi->reg = data_00625A98[1]++;
+        return;
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
 // 011126 0x4991E0: a pointer to a quadword class
 static Boolean b011126_IsQuadwordClassPointer(Type* type) {
     if (!type || type->type != TYPEPOINTER) {
@@ -4808,7 +5019,7 @@ void func_00438160(void) {
     VarInfo* vi;
     Type* type;
 
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     b011126_quadlocals = NULL; // 011126 (0x433FE7)
 #endif
     if (copts.mips_long64) {
@@ -4827,7 +5038,7 @@ void func_00438160(void) {
             data_00625EA7 = 1;
             continue;
         }
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
         // 011126 (0x434053): with VU0 registers, a flagged 128-bit integer goes to a
         // VU0 register; a quadword class or a pointer to one also gets one (listed),
         // and a compiler temporary of a quadword class a GPR
@@ -4976,16 +5187,26 @@ extern VOperand func_0047F660(SInt32 value); // a constant in a new register
 // argument registers used, 3 the floating-point ones.
 #undef CError_B145_SHIFT
 #define CError_B145_SHIFT 5 // b145 asserts
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (14)
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (16)
 #endif
 #endif
 #undef CError_B198_SHIFT
 #define CError_B198_SHIFT 6
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 43 // b95 asserts
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT -1 // b205 asserts
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 1 // b103 asserts
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 7 // b192 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -12 // b87 asserts
 VOperand func_00438680(VOperand* which) {
     if (which->kind != 3) {
         CError_FATAL(891);
@@ -4995,20 +5216,30 @@ VOperand func_00438680(VOperand* which) {
     } else if (which->imm.lo == 3) {
         return func_0047F660(data_00624DC8 - 12);
     } else {
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         VOperand op = {0};
 #endif
         CError_FATAL(902);
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
         return op;
 #endif
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#undef CError_P192_SHIFT
+#define CError_P192_SHIFT 0
+#undef CError_P205_SHIFT
+#define CError_P205_SHIFT 0
+#undef CError_B103_SHIFT
+#define CError_B103_SHIFT 0
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT 0
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -5339,10 +5570,7 @@ void CodeGen_ParsePragma(HashNameNode* name) {
 }
 #endif
 
+#if MWCC_OLD
 // 0x4A16C0: the IR listing (empty in the release compiler)
 void func_004A16C0(Statement* stmts, char* name, char* title) {}
-
-// 0x4AFFF0: the pcode listing (empty in the release compiler)
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-void BE_DumpPCode(char* name, char* title) {}
 #endif

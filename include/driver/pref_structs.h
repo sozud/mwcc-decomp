@@ -28,6 +28,9 @@ typedef struct PCmdLine {
     Boolean noWrapOutput;
     Boolean stderr2stdout;
     Boolean noCmdLineWarnings;
+#if MWCC_ARM
+    Boolean fullLicenseSearch; // +0x1B: -fullLicenseSearch
+#endif
 } PCmdLine;
 
 enum {
@@ -91,8 +94,8 @@ typedef struct PCmdLineCompiler {
     char sbmPath[256];
     Boolean canonicalIncludes;
     Boolean keepObjects;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
-#if MWCCPSP && !(MWCCPS2 && MWCCPS2_BUILD == 119) // b119 has no -gccdep
+#if !MWCC_OLD
+#if V301_SINCE(120) // b119 has no -gccdep
     Boolean gccDepends; // +0x2D2: -gccdep: the dependency file goes with the object (GetOutputFile)
 #endif
 #endif
@@ -118,6 +121,9 @@ typedef struct PCmdLineEnvir {
     SInt16 cols;
     SInt16 rows;
     Boolean underIDE;
+#if MWCC_ARM
+    Boolean ideLocal; // +7: --ide names 127.0.0.1
+#endif
 } PCmdLineEnvir;
 
 typedef struct PFrontEndC {
@@ -150,7 +156,7 @@ typedef struct PFrontEndC {
     Boolean objective_c;
     Boolean defer_codegen;
     Boolean templateparser;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
     // 3.0.1: C99, bottom-up inlining and a prefix file name (0x140 bytes)
     Boolean c99;
@@ -158,7 +164,34 @@ typedef struct PFrontEndC {
     char prefixname[256];
 #endif
 #endif
+#if MWCC_ARM
+    // b137's "C/C++ Compiler" panel is 0x14C bytes (its defaults, 0x431D80)
+    UInt8 version2; // +0x140: 0x12; below 0x11 the prefix file and old options come from here
+    UInt8 unk141;
+    UInt8 gccextensions; // +0x142: copts.gcc_extensions
+    UInt8 unk143; // copts +0x1BE
+    UInt8 unk144; // b137_func_0044D6C0's level
+    UInt8 reservedARM[7];
+#endif
 } PFrontEndC;
+#if MWCC_ARM
+// b137's "C/C++ Preprocessor" panel (0x8016 bytes; its defaults, 0x431EE0)
+typedef struct PPreprocessorC {
+    SInt16 version; // 3
+    Boolean emitLine; // copts.line_prepdump
+    Boolean emitFullPath; // copts.fullpath_prepdump
+    Boolean keepComments; // copts.keepcomments
+    Boolean unk5;
+    Boolean pchUsesPrefixText;
+    Boolean emitPragmas; // copts.pragma_prepdump
+    Boolean keepWhiteSpace; // copts.space_prepdump
+    Boolean emitFile; // !copts.simple_prepdump
+    UInt8 encoding; // +0xA: 0 none, 1 multibyte, 2 system, 3 UTF-8, 4 Shift-JIS, 5 EUC-JP,
+    // 6 ISO-2022-JP
+    UInt8 reserved[11];
+    char prefixText[0x8000]; // +0x16
+} PPreprocessorC;
+#endif
 
 typedef struct PWarningC {
     SInt16 version;
@@ -174,6 +207,22 @@ typedef struct PWarningC {
     Boolean warn_implicitconv;
     Boolean warn_notinlined;
     Boolean warn_structclass;
+#if MWCC_ARM
+    // b137's "C/C++ Warnings" panel is 0x20 bytes (TargetSetWarningFlags 0x434500)
+    Boolean warn_missingreturn; // +0xE 'Mr'
+    Boolean warn_no_side_effect; // 'Se'
+    Boolean warn_resultnotused; // 'Nu'
+    Boolean warn_padding; // 'Pa'
+    Boolean warn_impl_i2f_conv; // +0x12 'If'
+    Boolean warn_impl_f2i_conv; // 'Ii'
+    Boolean warn_impl_s2u_conv; // 'Is'
+    Boolean warn_illtokenpasting; // +0x15 'Tp'
+    Boolean warn_filenamecaps; // 'Fc'
+    Boolean warn_filenamecapssystem; // 'Fs'
+    Boolean warn_undefmacro; // +0x18 'Um'
+    Boolean warn_ptr_int_conv; // +0x19 'PI'
+    UInt8 reservedARM[6];
+#endif
 } PWarningC;
 
 typedef struct PGlobalOptimizer {

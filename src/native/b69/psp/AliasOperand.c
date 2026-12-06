@@ -18,7 +18,7 @@ struct Alias* func_0053BD10(VOperand* mem, MPCode* pc) {
 
     alias = NULL;
     obj = (Object*)mem->object;
-#if MWCC_CORE == MWCC_CORE_B011126
+#if MWCC_OLD_011126_LINE
     // 011126 (0x439A80, called by every load and store helper: 0x48E1D4,
     // 0x48E346, 0x4979EC, 0x497AF0, 0x497C4B, 0x497D0B, 0x499D68): the
     // offset as it is, the object's part only when the access is based on
@@ -34,7 +34,7 @@ struct Alias* func_0053BD10(VOperand* mem, MPCode* pc) {
     if (!obj) {
         CError_Internal("AliasPropagation.c", CError_B145_LINE(37));
     }
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     // (2.3.3 keeps the object whatever the base: 0x494A90 stores the
     // operand's object in the instruction, which is a pointer access only
     // without one)

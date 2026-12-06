@@ -584,6 +584,11 @@ Boolean func_005809C0(IROLinear* indirect) {
 
 // 0x580E00 (inside 0x580B20's extent): an object destroyed at the throw may be addressed
 #line 567 "IroScalarization.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroScalarization.c"
+#endif
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (398)
 static void MarkAddressedAtThrow301(Object* obj, void* arg) {
@@ -598,6 +603,11 @@ static void MarkAddressedAtThrow301(Object* obj, void* arg) {
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #line 577 "IroScalarization301.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroScalarization301.c"
+#endif
 
 // the call kills or uses an addressed variable among the list's objects
 static inline Boolean AnyAddressedVar301(ObjectList* list, int line) {

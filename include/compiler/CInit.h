@@ -18,14 +18,14 @@ struct OLinkList {
     struct Object* obj;
     SInt32 offset;
     SInt32 addend;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 };
 
 #pragma pack(push, 2)
 #else
 };
 
-#if !MWCCPSP // 3.0.1: natural alignment (PooledString is 0x18 bytes)
+#if !MWCCPSP || MWCC_ARM // 3.0.1: natural alignment (PooledString is 0x18 bytes)
 #pragma pack(push, 2)
 #endif
 #endif
@@ -36,14 +36,14 @@ typedef struct PooledString {
     char* data;
     SInt32 size;
     Boolean ispascal;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     Boolean iswide;
 } PooledString;
 #pragma pack(pop)
 #else
     Boolean iswide;
 } PooledString;
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif
@@ -72,7 +72,7 @@ extern void CInit_DeclareData(Object* obj, void* data, OLinkList* list, SInt32 s
 extern void CInit_DeclareReadOnlyData(Object* obj, void* data, OLinkList* list, SInt32 size);
 extern void CInit_DefineTentativeData(void);
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 // 3.0.1: initializers are parsed into a record, then consumed
 struct CInitRecord;
@@ -85,6 +85,15 @@ extern void CInit_LocalObject(Object* obj, struct CInitRecord* rec, Statement* s
 #if MWCCPSP
 
 #endif
+#endif
+#if MWCC_OLD_LATE
+// b52's CInit is 3.0.1's: initializers are parsed into a record, then consumed
+struct CInitRecord;
+extern struct CInitRecord* CInit_ParseInitRecord(Type* type, Boolean parseList);
+extern void CInit_StaticObject(
+    Object* obj, struct CInitRecord* rec, Statement* stmt, Boolean isLocal
+);
+extern void CInit_LocalObject(Object* obj, struct CInitRecord* rec, Statement* stmt, Boolean flag);
 #endif
 #ifdef __cplusplus
 }

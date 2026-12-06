@@ -14,6 +14,9 @@
 #include "compiler/objects.h"
 #include "compiler/Switch.h"
 #include "compiler/types.h"
+#if MWCC_ARM
+#include "arm/CIRStream.h"
+#endif
 
 typedef struct COptBlock COptBlock;
 typedef struct COptCSE COptCSE;
@@ -24,7 +27,7 @@ static Boolean stmtchanged;
 static short setbytes;
 static COptBlock* currentblock;
 static ENode* mexpr;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 static COptCSE* csenodes[IRO_MAXEXPR]; // 124 entries: stmtchanged is 0xA4 bytes further up in b52
 #else
 static COptCSE* csenodes[MAXEXPR];
@@ -172,7 +175,7 @@ static void optimizeif(Statement* stmt) {
     stmt->label = finallabel(stmt->label, stmt);
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (24)
 #endif
@@ -194,7 +197,7 @@ static void optimizeswitch(Statement* stmt) {
 
     if (ENODE_IS(stmt->expr, EINTCONST)) {
         for (swcase = info->cases; swcase; swcase = swcase->next) {
-#if MWCCPSP
+#if MWCCPSP && !MWCC_ARM // ARM (b137 0x4E9AB0) compares the case's one value
             if (CInt64_LessEqual(swcase->min, stmt->expr->data.intval) &&
                 CInt64_GreaterEqual(swcase->max, stmt->expr->data.intval)) {
                 break;
@@ -210,18 +213,18 @@ static void optimizeswitch(Statement* stmt) {
         stmt->label = swcase ? swcase->label : info->defaultlabel;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
 static void removeunusedlabels(Statement* stmt) {
     Statement* scan;
     CLabel* label;
     SwitchCase* swcase;
     ExceptionAction* action;
-    Statement* target;
+    LoopInfo* loop;
 
     for (scan = stmt; scan; scan = scan->next) {
         scan->marked = FALSE;
@@ -249,19 +252,18 @@ static void removeunusedlabels(Statement* stmt) {
                 }
                 break;
             case ST_BEGINLOOP:
-                ((LoopInfo*)scan->expr)->stmt->marked = TRUE;
-                if (((LoopInfo*)scan->expr)->stmt &&
-                    (label = ((LoopInfo*)scan->expr)->stmt->label) &&
-                    label->stmt) {
-                    label->stmt->marked = TRUE;
+                loop = (LoopInfo*)scan->expr;
+                loop->stmt->marked = TRUE;
+                if (loop->stmt && loop->stmt->label && loop->stmt->label->stmt) {
+                    loop->stmt->label->stmt->marked = TRUE;
                 }
                 break;
             case ST_ENDLOOP:
                 // 3.0.1 checks the statement after the goto for NULL
                 if (scan->next->type == ST_GOTO &&
-                    (target = scan->next->next) &&
-                    target->type == ST_LABEL) {
-                    target->marked = TRUE;
+                    scan->next->next &&
+                    scan->next->next->type == ST_LABEL) {
+                    scan->next->next->marked = TRUE;
                 }
                 break;
             default:
@@ -315,7 +317,7 @@ static void removeunusedlabels(Statement* stmt) {
                 if ((label = InlineAsm_GetReferencedLabel(scan))) {
                     label->stmt->marked = TRUE;
                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                 if ((label = InlineAsm_GetReferencedLabel2(scan))) {
                     label->stmt->marked = TRUE;
                 }
@@ -373,7 +375,7 @@ static void optimizebranches(Statement* stmt) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (35)
 #endif
@@ -392,7 +394,7 @@ void SetVarUsage(Object* obj, Boolean noregister) {
 
     vi = obj->u.var.info;
     vi->used = TRUE;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 (0x4B1C84..0x4B1CA5): the statement-weighted count is taken
     // with the global optimizer on too, on top of the IRO's own count
     if (1) {
@@ -410,15 +412,140 @@ void SetVarUsage(Object* obj, Boolean noregister) {
         vi->noregister = TRUE;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (49)
 #endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -20 // b95 asserts
+#if MWCC_ARM
+// b137 (0x4E9DE0): the flag says the value's address is taken (an EINFO operand): the object then
+// stays out of registers
+static void checkexpression(ENode* expr, Boolean addressed) {
+    ENodeList* list;
+    CIRStreamAsmOperand* op;
+
+    while (1) {
+        switch (expr->type) {
+            case EOBJREF:
+                SetVarUsage(expr->data.objref, !addressed);
+                return;
+            case EINDIRECT:
+                expr = expr->data.monadic;
+                if (ENODE_IS(expr, EOBJREF)) {
+                    SetVarUsage(expr->data.objref, FALSE);
+                    return;
+                }
+                break;
+            case EFUNCCALL:
+            case EFUNCCALLP:
+                copt_isleaffunction = FALSE;
+                checkexpression(expr->data.funccall.funcref, addressed);
+                for (list = expr->data.funccall.args; list; list = list->next) {
+                    checkexpression(list->node, addressed);
+                }
+                return;
+            case ECOND:
+            case ECONDASS:
+                checkexpression(expr->data.cond.cond, addressed);
+                checkexpression(expr->data.cond.expr1, addressed);
+                checkexpression(expr->data.cond.expr2, addressed);
+                return;
+            case EMUL:
+            case EMULV:
+            case EDIV:
+            case EMODULO:
+            case EADDV:
+            case ESUBV:
+            case EADD:
+            case ESUB:
+            case ESHL:
+            case ESHR:
+            case ELESS:
+            case EGREATER:
+            case ELESSEQU:
+            case EGREATEREQU:
+            case EEQU:
+            case ENOTEQU:
+            case EAND:
+            case EXOR:
+            case EOR:
+            case ELAND:
+            case ELOR:
+            case EASS:
+            case EMULASS:
+            case EDIVASS:
+            case EMODASS:
+            case EADDASS:
+            case ESUBASS:
+            case ESHLASS:
+            case ESHRASS:
+            case EANDASS:
+            case EXORASS:
+            case EORASS:
+            case ECOMMA:
+            case EMIN:
+            case EMAX:
+            case EPMODULO:
+            case EROTL:
+            case EROTR:
+            case EBCLR:
+            case EBTST:
+            case EBSET:
+            case EPOINTERSTAR:
+            case EDOTSTAR:
+                checkexpression(expr->data.diadic.left, addressed);
+                expr = expr->data.diadic.right;
+                break;
+            case EPOSTINC:
+            case EPOSTDEC:
+            case EPREINC:
+            case EPREDEC:
+            case EMONMIN:
+            case EBINNOT:
+            case ELOGNOT:
+            case EFORCELOAD:
+            case ETYPCON:
+            case EBITFIELD:
+                expr = expr->data.monadic;
+                break;
+            case ENULLCHECK:
+                checkexpression(expr->data.nullcheck.nullcheckexpr, addressed);
+                expr = expr->data.nullcheck.condexpr;
+                break;
+            case EINTCONST:
+            case EFLOATCONST:
+            case EPRECOMP:
+            case ELABEL:
+            case ESCOPEBEGIN:
+            case ESCOPEEND:
+                return;
+            case ESTRINGCONST:
+                return;
+            case EINFO:
+                if (expr->data.info.expr) {
+                    checkexpression(expr->data.info.expr, TRUE);
+                }
+                return;
+            case EGCCASM:
+                for (op = CIRSTREAM_DATA(expr)->gccasm.outputs; op; op = op->next) {
+                    checkexpression(op->expr, addressed);
+                }
+                for (op = CIRSTREAM_DATA(expr)->gccasm.inputs; op; op = op->next) {
+                    checkexpression(op->expr, addressed);
+                }
+                return;
+            default:
+                CError_FATAL(550);
+        }
+    }
+}
+#else
 static void checkexpression(ENode* expr) {
     ENodeList* list;
 
@@ -481,7 +608,7 @@ static void checkexpression(ENode* expr) {
             case EXORASS:
             case EORASS:
             case ECOMMA:
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
             case EMIN:
             case EMAX:
 #endif
@@ -526,7 +653,7 @@ static void checkexpression(ENode* expr) {
             case ESCOPEBEGIN:
             case ESCOPEEND:
 #else
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case EVECTOR128CONST:
 #endif
 #endif
@@ -542,11 +669,33 @@ static void checkexpression(ENode* expr) {
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#endif
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
 
+#if MWCC_ARM
+void func_004A1A40(ExceptionAction* actions);
+
+// b137 (0x4EA0A0): 3.0.1's loop of COpt_Optimizer, with the exception actions
+static void checklocalusage(Statement* stmt) {
+    Statement* scan;
+
+    for (scan = stmt; scan; scan = scan->next) {
+        if (scan->type >= ST_EXPRESSION && scan->type <= ST_ENDCATCHDTOR && scan->expr) {
+            curstmtvalue = scan->value;
+            checkexpression(scan->expr, FALSE);
+        } else if (scan->type == ST_ASM) {
+            curstmtvalue = scan->value;
+            InlineAsm_CheckLocalUsage(scan);
+        }
+        func_004A1A40(scan->dobjstack);
+    }
+}
+#else
 static void checklocalusage(Statement* stmt) {
     Statement* scan;
 
@@ -560,10 +709,13 @@ static void checklocalusage(Statement* stmt) {
         }
     }
 }
+#endif
 
 #if MWCCPSP
 // 3.0.1: one referenced label per asm statement; a loop's start also
 // colours the statement its label points at; ST_GOTOEXPR is not expected.
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT -119 // b95 asserts
 static void colorcode(Statement* stmt) {
     CLabel* label;
     SwitchCase* swcase;
@@ -620,7 +772,11 @@ static void colorcode(Statement* stmt) {
         stmt = stmt->next;
     }
 }
+#undef CError_B95_SHIFT
+#define CError_B95_SHIFT 0
 #else
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -119 // b87 asserts
 static void colorcode(Statement* stmt) {
     CLabel* label;
     SwitchCase* swcase;
@@ -628,7 +784,7 @@ static void colorcode(Statement* stmt) {
     while (stmt && !stmt->marked) {
         stmt->marked = TRUE;
         switch (stmt->type) {
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
             case ST_GOTOEXPR:
                 return;
 #endif
@@ -653,7 +809,7 @@ static void colorcode(Statement* stmt) {
                 if ((label = InlineAsm_GetReferencedLabel(stmt))) {
                     colorcode(label->stmt);
                 }
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
                 if ((label = InlineAsm_GetReferencedLabel2(stmt))) {
                     colorcode(label->stmt);
                 }
@@ -680,6 +836,8 @@ static void colorcode(Statement* stmt) {
         stmt = stmt->next;
     }
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #endif
 
 static void removeunusedcode(Statement* stmt) {
@@ -744,6 +902,12 @@ static void COpt_Optimize(Object* obj, Statement* stmt) {
 #endif
         if (scan->type == ST_NOP) {
             *ptr = scan->next;
+#if MWCC_ARM
+        } else if (scan->type == ST_EXPRESSION &&
+                   (ENODE_IS(scan->expr, EINTCONST) || ENODE_IS(scan->expr, EOBJREF))) {
+            // b137 (0x4EA2D8): a constant or an object as a statement goes too
+            *ptr = scan->next;
+#endif
         } else {
             ptr = &scan->next;
         }
@@ -760,7 +924,7 @@ static void COpt_ELABELCallBack(ENode* expr) {
     expr->data.label->stmt->flags |= StmtFlag_KeepLabel;
 }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 neither marks the ELABELs nor runs the return check here
 void COpt_SimpleOptimizer(Object* obj, Statement* stmt) {
     static_for_inlines = TRUE;
@@ -792,7 +956,11 @@ void COpt_SimpleOptimizer(Object* obj, Statement* stmt) {
 // 3.0.1 (0x4A1A40): the objects a statement's exception actions use are
 // marked used (destroyed locals also not in a register). The second object
 // of EAT_DESTROYLOCALCOND is the local again, as in the original.
+#if MWCC_ARM
+static void MarkActionObject(Object* obj, Boolean noregister) { // b137: 0x4E9D90
+#else
 static inline void MarkActionObject(Object* obj, Boolean noregister) {
+#endif
     VarInfo* vi;
 
     if (obj) {
@@ -869,22 +1037,34 @@ void func_004A1A40(ExceptionAction* actions) {
 // optimizer); no return check here; every statement's exception actions are
 // checked too.
 Statement* COpt_Optimizer(Object* obj, Statement* stmt) {
+#if !MWCC_ARM
     Statement* scan;
+#endif
     int level;
 
     copt_isleaffunction = TRUE;
     if (copts.globaloptimizer) {
         stmt = IRO_Optimizer(obj, stmt);
     } else {
+#if MWCC_ARM
+        level = (SInt8)copts.optimization_level; // b137: copts +0x1FB
+        copts.optimization_level = 0;
+        stmt = IRO_Optimizer(obj, stmt);
+        copts.optimization_level = level;
+#else
         level = (SInt8)copts.optimizationlevel;
         copts.optimizationlevel = 0;
         stmt = IRO_Optimizer(obj, stmt);
         copts.optimizationlevel = level;
+#endif
     }
 
     static_for_inlines = FALSE;
     COpt_Optimize(obj, stmt);
 
+#if MWCC_ARM
+    checklocalusage(stmt->next); // b137: 0x4EA0A0
+#else
     for (scan = stmt->next; scan; scan = scan->next) {
         if (scan->type >= ST_EXPRESSION && scan->type <= ST_ENDCATCHDTOR && scan->expr) {
             curstmtvalue = scan->value;
@@ -895,6 +1075,7 @@ Statement* COpt_Optimizer(Object* obj, Statement* stmt) {
         }
         func_004A1A40(scan->dobjstack);
     }
+#endif
     return stmt;
 }
 #else
@@ -902,7 +1083,7 @@ Statement* COpt_Optimizer(Object* obj, Statement* stmt) {
     copt_isleaffunction = TRUE;
     if (copts.globaloptimizer) {
         stmt = IRO_Optimizer(obj, stmt);
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     } else {
         SInt8 level = copts.optimizationlevel;
         copts.optimizationlevel = 0;

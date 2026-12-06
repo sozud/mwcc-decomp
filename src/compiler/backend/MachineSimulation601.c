@@ -4,6 +4,11 @@
 
 #define latency m601_latency
 #define initialize m601_initialize
+#if MWCC_ARM // b137: CPrep.c calls it (C_Compiler_Setup)
+#define M601_INIT_LINKAGE
+#else
+#define M601_INIT_LINKAGE static
+#endif
 #define can_issue m601_can_issue
 #define issue m601_issue
 #define advance_clock m601_advance_clock
@@ -32,7 +37,7 @@ static struct {
 #endif
 
 static int latency(PCode* instr);
-static void initialize(void);
+M601_INIT_LINKAGE void initialize(void);
 static int can_issue(PCode* instr);
 static void issue(PCode* instr);
 static void advance_clock(void);
@@ -556,7 +561,7 @@ static int latency(PCode* instr) {
     return cycles;
 }
 
-static void initialize(void) {
+M601_INIT_LINKAGE void initialize(void) {
     int stage;
 
     for (stage = 0; stage < NumStages; stage++) {

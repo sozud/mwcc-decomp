@@ -8,7 +8,12 @@
 extern "C" {
 #endif
 
+#if MWCCPSP && defined(__cplusplus)
+// C++ (b137's .cpp files): the typedef below takes the name, so the tag cannot have it
+typedef enum TypeTypeEnum {
+#else
 typedef enum TypeType {
+#endif
     TYPEVOID = 0,
     TYPEINT,
     TYPEFLOAT,
@@ -23,7 +28,7 @@ typedef enum TypeType {
     TYPEPOINTER,
     TYPEARRAY,
     TYPEOBJCID,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TYPETEMPLDEPEXPR,
     TYPEILLEGAL = -1
 } TypeType;
@@ -40,7 +45,7 @@ typedef SInt8
 } TypeType;
 #endif
 
-#if !MWCCPSP // 3.0.1 uses natural alignment here (Type.size stays at +4)
+#if !MWCCPSP || MWCC_ARM // 3.0.1 uses natural alignment here (Type.size stays at +4)
 #pragma pack(push, 2)
 #endif
 #endif
@@ -98,8 +103,16 @@ struct TypeStruct {
     SInt32 size;
     HashNameNode* name;
     StructMember* members;
+#if MWCC_ARM
+    // b137: 0x12 bytes, align before stype, and a flag byte (CParser_Setup sets bit 0 of
+    // catchinfostruct's and ptmstruct's)
+    SInt16 align;
+    char stype;
+    UInt8 flags;
+#else
     char stype;
     SInt16 align;
+#endif
 };
 
 struct StructMember {
@@ -133,6 +146,9 @@ struct ClassList {
     TypeClass* base;
     SInt32 offset;
     SInt32 voffset;
+#if MWCC_ARM
+    UInt32 unk10; // b137: access at +0x14 (CClass_GetPathAccess); not known yet
+#endif
     AccessType access;
     Boolean is_virtual;
 };
@@ -143,6 +159,10 @@ struct VClassList {
     SInt32 offset;
     SInt32 voffset;
     Boolean has_override;
+#if MWCC_ARM
+    UInt8 unk11
+        [0xF]; // b137: 0x20 bytes (AddVBaseToList); base at +4 and offset at +8, the rest not known yet
+#endif
 };
 
 struct ClassFriend {
@@ -164,6 +184,9 @@ struct VTable {
     TypeClass* owner;
     SInt32 offset;
     SInt32 size;
+#if MWCC_ARM
+    UInt8 unk10[0x12]; // b137: 0x22 bytes (CABI_AddVTable); the new fields are not known yet
+#endif
 };
 
 struct TypeClass {
@@ -172,10 +195,10 @@ struct TypeClass {
     NameSpace* nspace;
     HashNameNode* classname;
     ClassList* bases;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     VClassList* vbases;
     ObjMemberVar* ivars;
-#if MWCC_CORE != MWCC_CORE_B52
+#if !MWCC_OLD_LATE
     ClassFriend* friends;
 #endif
 #else
@@ -187,19 +210,26 @@ struct TypeClass {
 #endif
     VTable* vtable;
     SOMInfo* sominfo;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52 || MWCC_CORE == MWCC_CORE_B233
+#if !MWCC_OLD || OLD_IS(OLD_233)
 // b69: no Objective-C (CDecl_CompleteType reads flags at +0x26); 2.3.3 has it
-// (flags at +0x2A, dispmap.py: CABI/CClass)
-#if !MWCCPSP
+// (flags at +0x2A, dispmap.py: CABI/CClass), its back end too
+#if OLD_IS(OLD_233)
     ObjCInfo* objcinfo;
 #endif
 #endif
+#if MWCC_ARM
+    UInt32 flags; // b137: 32 bits at +0x22 (CClass_IsTrivialCopyClass tests 0x20000)
+#else
     UInt16 flags;
+#endif
     SInt8 mode;
     SInt8 action;
     SInt16 align;
     UInt8 eflags;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+    UInt8 unk2B[6]; // b137: 0x32 bytes (TemplClass's templ__params at +0x3E); not known yet
+#endif
+#if MWCC_OLD
 };
 
 #else
@@ -263,7 +293,7 @@ struct FuncArg {
     UInt32 qual;
     SInt16 sclass;
     Boolean is_array;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
     Boolean is_deferred; // 3.0.1: the default argument is parsed later
 #endif
@@ -278,6 +308,12 @@ struct TypeFunc {
     Type* functype;
     UInt32 qual;
     UInt32 flags;
+#if MWCC_ARM
+    // b137: TypeMethod's theclass at +0x1E (CScope_SetFunctionScope); CDecl_ParseDirectFuncDecl
+    // ors DeclInfo's +0x7C into the second half
+    UInt16 unk1A;
+    UInt16 unk1C;
+#endif
 };
 
 enum {
@@ -291,7 +327,7 @@ enum {
     FUNC_PTM = 0x80,
     FUNC_AUTO_GENERATED = 0x100,
     FUNC_INTRINSIC = 0x200,
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3 tests 0x400 where GC 2.0 tests FUNC_IS_TEMPL (CExpr_IsTemplateFunc
     // 0x46F7F0 and 15 more aligned sites); NOTHROW takes the freed value (unverified)
     FUNC_NOTHROW = 0x100000,
@@ -299,7 +335,7 @@ enum {
     FUNC_NOTHROW = 0x400,
 #endif
     FUNC_AUTO_INLINE = 0x800,
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     // 2.3.3: CClass_IsConstructor (0x462CA0) tests 0x2000, CClass_IsDestructor
     // (0x462CD0) 0x4000; FUNC_OBJC_METHOD's value is unverified
     FUNC_OBJC_METHOD = 0x1000,
@@ -313,22 +349,37 @@ enum {
     FUNC_CONST = 0x8000,
     FUNC_VOLATILE = 0x10000,
     FUNC_FLAGS_CV = FUNC_CONST | FUNC_VOLATILE,
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     FUNC_IS_TEMPL = 0x400,
 #else
     FUNC_IS_TEMPL = 0x100000,
 #endif
+#if OLD_IS(OLD_233)
+    // 2.3.3: CInline_AddInlineFunctionAction (0x46D2C0) sets 0x800000 and 0x8000000,
+    // CClass_FindOVFunc (0x463AD0) and CClass_GetCovariantType 0x20000000
+    FUNC_TEMPLATE_ACTION = 0x800000,
+    FUNC_COVARIANT = 0x20000000,
+    FUNC_IS_TEMPL_INSTANCE = 0x8000000,
+#else
     FUNC_TEMPLATE_ACTION = 0x200000,
     FUNC_COVARIANT = 0x400000,
     FUNC_IS_TEMPL_INSTANCE = 0x800000,
+#endif
     FUNC_IS_TEMPL_ANY = FUNC_IS_TEMPL | FUNC_IS_TEMPL_INSTANCE,
     FUNC_FLAGS_4000000 = 0x4000000,
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_ARM
+    FUNC_FLAGS_ARM_40000000 =
+        0x40000000, // b137 sets it on new function types (CDecl_NewConvFuncType)
+#endif
+#if MWCC_OLD
     FUNC_FLAGS_10000000 = 0x10000000
 };
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 // b52 (is_typeequal 0x4F...: and 0xF0018001): the cv qualifiers count too
 #define FUNC_CALL_CONV_MASK (0xF0000000 | FUNC_PASCAL | FUNC_FLAGS_CV)
+#elif OLD_IS(OLD_233)
+// 2.3.3 (is_typeequal 0x42EEA0: and 0x17000001): FUNC_COVARIANT's 0x20000000 is not among them
+#define FUNC_CALL_CONV_MASK (0x17000000 | FUNC_PASCAL)
 #else
 #define FUNC_CALL_CONV_MASK (0xF0000000 | FUNC_PASCAL)
 #endif
@@ -350,6 +401,10 @@ struct TypeMemberFunc {
     Type* functype;
     UInt32 qual;
     UInt32 flags;
+#if MWCC_ARM
+    UInt16 unk1A; // as TypeFunc's
+    UInt16 unk1C;
+#endif
     TypeClass* theclass;
     SInt32 vtbl_index;
     SInt32 funcid;
@@ -362,7 +417,7 @@ struct TypeBitfield {
     Type* bitfieldtype;
     char offset;
     char bitlength;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     char suppressAlignment;
 #endif
 #if VERSION == VERSION_GC_2_5
@@ -381,7 +436,7 @@ typedef enum TypeTemplDepType {
 } TypeTemplDepType;
 
 struct TypeTemplDep {
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     TypeType type;
     SInt32 size;
     TypeTemplDepType dtype;
@@ -416,20 +471,20 @@ struct TypeTemplDep {
             Type* type;
             ENode* size;
         } bitfield;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
         ENode* typeofexpr; // TEMPLDEP_TYPEOF
 #endif
 #endif
     } u;
 };
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 #define TEMPLDEP_TYPEOF 8 // 3.0.1: __typeof__ of a template-dependent expression
 #endif
 #endif
 
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 // 3.0.1 array types (CDecl_NewArrayType, 0x4C3110) carry the element count
 typedef struct TypeArray301 {
@@ -438,6 +493,9 @@ typedef struct TypeArray301 {
     Type* target;
     UInt32 qual;
     SInt32 count; // size / target->size, 0 if the element size is unknown
+#if MWCC_ARM
+    UInt8 unk12[2]; // b137: 0x14 bytes (CDecl_NewArrayType); not known yet
+#endif
 } TypeArray301;
 #endif
 #if MWCCPSP
@@ -468,14 +526,14 @@ struct TypeObjCID {
 struct TypeList {
     TypeList* next;
     Type* type;
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 };
 
 #pragma pack(pop)
 #else
 };
 
-#if !MWCCPSP
+#if !MWCCPSP || MWCC_ARM
 #pragma pack(pop)
 #endif
 #endif
@@ -504,8 +562,8 @@ struct TypeList {
 #define IS_TYPE_STRUCT(ty) ((ty)->type == TYPESTRUCT)
 #define IS_TYPE_CLASS(ty) ((ty)->type == TYPECLASS)
 #define IS_TYPE_SOM_CLASS(ty) ((ty)->type == TYPECLASS && TYPE_CLASS(ty)->sominfo)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD
+#if OLD_IS(OLD_233)
 #define B69_OBJCINFO(tclass) ((tclass)->objcinfo)
 #else // no Objective-C in b69 (TypeClass has no objcinfo)
 #define B69_OBJCINFO(tclass) ((ObjCInfo*)0)
@@ -520,7 +578,7 @@ struct TypeList {
 #define IS_TYPE_NONMETHOD(ty) (IS_TYPE_FUNC(ty) && !IS_TYPEFUNC_METHOD(TYPE_FUNC(ty)))
 #define IS_TYPE_NONSTATIC_METHOD(ty) (IS_TYPE_METHOD(ty) && !TYPE_METHOD(ty)->is_static)
 #define IS_TYPE_STATIC_METHOD(ty) (IS_TYPE_METHOD(ty) && TYPE_METHOD(ty)->is_static)
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define IS_TYPEFUNC_NONSTATIC_METHOD(ty) (IS_TYPEFUNC_METHOD(ty) && !TYPE_METHOD(ty)->is_static)
 #define IS_TYPE_TEMPLATE(ty) ((ty)->type == TYPETEMPLATE)
 #define IS_TYPE_POINTER(ty) ((ty)->type == TYPEPOINTER || (ty)->type == TYPEARRAY)
@@ -539,7 +597,7 @@ struct TypeList {
 #define IS_TYPE_ARRAY(ty) ((ty)->type == TYPEARRAY)
 #define IS_TYPE_BITFIELD(ty) ((ty)->type == TYPEBITFIELD)
 #define IS_TYPE_TEMPLDEPEXPR(ty) ((ty)->type == TYPETEMPLDEPEXPR)
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
 #if MWCCPSP
 extern unsigned char CTemplTool_IsTemplDepExpr(struct ENode* expr); // 3.0.1
 #define ENODE_IS_TEMPLDEPEXPR(expr) CTemplTool_IsTemplDepExpr(expr)
@@ -569,7 +627,7 @@ extern unsigned char CTemplTool_IsTemplDepExpr(struct ENode* expr); // 3.0.1
 #define IS_TYPE_VEC2X32FLOAT(ty) \
     (IS_TYPE_FLOAT(ty) && TYPE_INTEGRAL(ty)->integral == IT_VEC2X32FLOAT)
 #define IS_TYPE_FLOAT_NOT_VEC2X32FLOAT(ty) ((ty)->type == TYPEFLOAT && !IS_TYPE_VEC2X32FLOAT(ty))
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #define TYPE_IS_SOFT_FLOAT(ty) (COPTS_X.soft_float && IS_TYPE_FLOAT_NOT_VEC2X32FLOAT(ty))
 #else
 #if MWCCPSP

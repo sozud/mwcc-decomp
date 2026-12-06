@@ -192,7 +192,7 @@ typedef struct LoopPattern {
     CInt64 shift;
 } LoopPattern;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -345,13 +345,13 @@ static void UnrollWhileLoopBody(
         }
     } while (++pass < 8);
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline on // b69 calls the header inlines out of line here
 #endif
@@ -509,7 +509,7 @@ static int PatternMatchLoop(
 
     return TRUE;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #if defined(__MWERKS__)
 #pragma dont_inline reset
 #endif
@@ -1113,7 +1113,7 @@ static UInt32 UnrollForLoop(
     unrolledBodyEntryTest = list.tail;
 
     label = IRO_NewLabel();
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     IRO_InitList(&list);
     gotoNd = IRO_NewLinear(IROLinearOp1Arg);
     gotoNd->index = ++IRO_NumLinear;
@@ -1193,7 +1193,7 @@ static UInt32 UnrollForLoop(
     newfnode1->last = unrolledBodyEntryTest;
     fnode2->nextnode = newfnode1;
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
     newfnode2 = NULL;
 #else
     newfnode2 = IRO_NewFlowGraphNode();
@@ -1778,7 +1778,7 @@ void IRO_TestConstantIterationCount(
                     loopvar2 = loopvar3;
                     loopvar1 = factor;
                 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
                 // b69 0x4D929A: leaves after the first factor for any stride
                 // (== 1 and > 1 both exit), so the factor tried is the largest
                 if (vectorStride >= 1) {

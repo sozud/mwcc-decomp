@@ -4,10 +4,131 @@
 #include "driver/Files.h"
 #include "driver/MsDos.h"
 #if MWCCPSP
+#include "driver/PluginSpecs.h"
 #include <string.h>
 #endif
 
 extern "C" {
+#if MWCCPSP
+#pragma pack(push, 2)
+// a CWPLUGIN_API 2 plugin's file info: the file is a Windows path
+typedef struct PluginFileInfo2 {
+    Boolean fullsearch;
+    char dependencyType;
+    SInt32 isdependentoffile;
+    Boolean suppressload;
+    Boolean padding;
+    const char* filedata;
+    SInt32 filedatalength;
+    short filedatatype;
+    short fileID;
+    char filespec[260]; // +0x14
+    Boolean alreadyincluded; // +0x118
+    Boolean recordbrowseinfo; // +0x119
+#if MWCC_ARM
+    SInt32 unk11A; // +0x11A
+    UInt8 reservedARM[12];
+#endif
+} PluginFileInfo2;
+
+// a CWPLUGIN_API 1 plugin's file info: the file is a Mac FSSpec
+typedef struct PluginFileInfo1 {
+    Boolean fullsearch;
+    char dependencyType;
+    SInt32 isdependentoffile;
+    Boolean suppressload;
+    Boolean padding;
+    const char* filedata;
+    SInt32 filedatalength;
+    short filedatatype;
+    short fileID;
+    char filespec[70]; // +0x14
+    Boolean alreadyincluded; // +0x5A
+    Boolean recordbrowseinfo; // +0x5B
+#if MWCC_ARM
+    SInt32 unk5C; // +0x5C
+#endif
+} PluginFileInfo1;
+
+// a CWPLUGIN_API 2 plugin's message ref
+typedef struct PluginMessageRef2 {
+    char sourcefile[260];
+    SInt32 linenumber; // +0x104
+    short tokenoffset;
+    short tokenlength;
+    SInt32 selectionoffset;
+    SInt32 selectionlength;
+} PluginMessageRef2;
+
+// a CWPLUGIN_API 2 plugin's project file info: a Windows path and FILETIMEs
+typedef struct PluginProjectFileInfo2 {
+    char filespec[260];
+    OSTime moddate; // +0x104
+    short segment; // +0x10C
+    Boolean hasobjectcode;
+    Boolean hasresources;
+    Boolean isresourcefile;
+    Boolean weakimport;
+    Boolean initbefore;
+    Boolean gendebug;
+    OSTime objmoddate; // +0x114
+    char dropinname[256]; // +0x11C
+    short fileID; // +0x21C
+    Boolean recordbrowseinfo;
+    Boolean reserved;
+    OSType filetype; // +0x220
+    OSType filecreator;
+    Boolean hasunitdata; // +0x228
+    Boolean mergeintooutput;
+    UInt32 unitdatadependencytag; // +0x22A
+} PluginProjectFileInfo2;
+
+// a CWPLUGIN_API 1 plugin's project file info: a Mac FSSpec and Mac times
+typedef struct PluginProjectFileInfo1 {
+    char filespec[70];
+    UInt32 moddate; // +0x46
+    short segment; // +0x4A
+    Boolean hasobjectcode;
+    Boolean hasresources;
+    Boolean isresourcefile;
+    Boolean weakimport;
+    Boolean initbefore;
+    Boolean gendebug;
+    UInt32 objmoddate; // +0x52
+    char dropinname[32]; // +0x56
+    short fileID; // +0x76
+    Boolean recordbrowseinfo;
+    Boolean reserved;
+    OSType filetype; // +0x7A
+    OSType filecreator;
+    Boolean hasunitdata; // +0x82
+    Boolean mergeintooutput;
+    UInt32 unitdatadependencytag; // +0x84
+} PluginProjectFileInfo1;
+#pragma pack(pop)
+
+typedef struct ShellMessageRef {
+    OSSpec sourcefile;
+    SInt32 linenumber;
+    short tokenoffset;
+    short tokenlength;
+    SInt32 selectionoffset;
+    SInt32 selectionlength;
+} ShellMessageRef;
+
+static void func_004163E0(
+    CWPluginContext context, ShellMessageRef* out, const PluginMessageRef2* in
+);
+static void func_00416440(CWPluginContext context, const ShellFileInfo* in, PluginFileInfo2* out);
+static void func_004164A0(CWPluginContext context, const ShellFileInfo* in, PluginFileInfo1* out);
+static void func_00416500(
+    CWPluginContext context, const CWProjectFileInfo* in, PluginProjectFileInfo2* out
+);
+static void func_00416630(
+    CWPluginContext context, const CWProjectFileInfo* in, PluginProjectFileInfo1* out
+);
+#endif
+
 static Boolean ValidateContext(CWPluginContext context) {
     return (context && context->shellSignature == 'CWIE') &&
         !(context->request == reqInitialize ||
@@ -26,6 +147,28 @@ static Boolean ValidateInitTermContext(CWPluginContext context) {
 static Boolean IsVCSContext(CWPluginContext context) {
     return context && (context->pluginType == CWDROPINVCSTYPE);
 }
+
+#if MWCCPSP
+// 0x415710: a shell spec for this plugin
+int func_00415710(CWPluginContext context, const OSSpec* spec, void* pluginspec) {
+    return func_004246F0(func_00424690(context), spec, pluginspec);
+}
+
+// 0x415730: a plugin's spec for the shell
+int func_00415730(CWPluginContext context, const CWFileSpec* pluginspec, OSSpec* spec) {
+    return func_004246A0(func_00424690(context), pluginspec, spec);
+}
+
+// 0x415750: a shell time for this plugin
+void func_00415750(CWPluginContext context, OSTime time, void* filetime) {
+    func_004247F0(func_00424690(context), &time, filetime);
+}
+
+// 0x415770: a plugin's time for the shell
+void func_00415770(CWPluginContext context, const void* filetime, OSTime* time) {
+    func_00424750(func_00424690(context), filetime, time);
+}
+#endif
 
 CW_CALLBACK CWGetPluginRequest(CWPluginContext context, SInt32* request) {
     if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
@@ -51,11 +194,33 @@ CW_CALLBACK CWGetAPIVersion(CWPluginContext context, SInt32* version) {
     return cwNoErr;
 }
 #if MWCCPSP
+CW_CALLBACK CWGetCallbackOSError(CWPluginContext context, SInt32* error) {
+    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
+        return cwErrInvalidParameter;
+    }
+    if (error == NULL) {
+        return cwErrInvalidParameter;
+    }
+    if (func_00424690(context) == 1) {
+        *(SInt16*)error = (SInt16)context->callbackOSError;
+    } else {
+        *error = context->callbackOSError;
+    }
+    return cwNoErr;
+}
 
-#endif
-#if MWCCPSP
-// 0x415710: converts a shell spec for the plugin's API version
-extern "C" void func_00415710(CWPluginContext context, const OSSpec* spec, CWFileSpec* out);
+// 0x415890
+CW_CALLBACK CWSetPluginOSError(CWPluginContext context, SInt32 err) {
+    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
+        return cwErrInvalidParameter;
+    }
+    if (func_00424690(context) == 1) {
+        context->pluginOSError = (SInt16)err;
+    } else {
+        context->pluginOSError = err;
+    }
+    return cwNoErr;
+}
 #endif
 
 CW_CALLBACK CWGetProjectFile(CWPluginContext context, CWFileSpec* projectSpec) {
@@ -117,179 +282,6 @@ CW_CALLBACK CWGetFileInfo(
 #endif
 
 #if MWCCPSP
-// a CWPLUGIN_API 2 plugin's file info: the file is a Windows path
-#pragma pack(push, 2)
-typedef struct PluginFileInfo2 {
-    Boolean fullsearch;
-    char dependencyType;
-    SInt32 isdependentoffile;
-    Boolean suppressload;
-    Boolean padding;
-    const char* filedata;
-    SInt32 filedatalength;
-    short filedatatype;
-    short fileID;
-    char filespec[260]; // +0x14
-    Boolean alreadyincluded; // +0x118
-    Boolean recordbrowseinfo; // +0x119
-} PluginFileInfo2;
-
-// a CWPLUGIN_API 1 plugin's file info: the file is a Mac FSSpec
-typedef struct PluginFileInfo1 {
-    Boolean fullsearch;
-    char dependencyType;
-    SInt32 isdependentoffile;
-    Boolean suppressload;
-    Boolean padding;
-    const char* filedata;
-    SInt32 filedatalength;
-    short filedatatype;
-    short fileID;
-    char filespec[70]; // +0x14
-    Boolean alreadyincluded; // +0x5A
-    Boolean recordbrowseinfo; // +0x5B
-} PluginFileInfo1;
-
-// a CWPLUGIN_API 2 plugin's message ref
-typedef struct PluginMessageRef2 {
-    char sourcefile[260];
-    SInt32 linenumber; // +0x104
-    short tokenoffset;
-    short tokenlength;
-    SInt32 selectionoffset;
-    SInt32 selectionlength;
-} PluginMessageRef2;
-
-// a CWPLUGIN_API 2 plugin's project file info: a Windows path and FILETIMEs
-typedef struct PluginProjectFileInfo2 {
-    char filespec[260];
-    OSTime moddate; // +0x104
-    short segment; // +0x10C
-    Boolean hasobjectcode;
-    Boolean hasresources;
-    Boolean isresourcefile;
-    Boolean weakimport;
-    Boolean initbefore;
-    Boolean gendebug;
-    OSTime objmoddate; // +0x114
-    char dropinname[256]; // +0x11C
-    short fileID; // +0x21C
-    Boolean recordbrowseinfo;
-    Boolean reserved;
-    OSType filetype; // +0x220
-    OSType filecreator;
-    Boolean hasunitdata; // +0x228
-    Boolean mergeintooutput;
-    UInt32 unitdatadependencytag; // +0x22A
-} PluginProjectFileInfo2;
-
-// a CWPLUGIN_API 1 plugin's project file info: a Mac FSSpec and Mac times
-typedef struct PluginProjectFileInfo1 {
-    char filespec[70];
-    UInt32 moddate; // +0x46
-    short segment; // +0x4A
-    Boolean hasobjectcode;
-    Boolean hasresources;
-    Boolean isresourcefile;
-    Boolean weakimport;
-    Boolean initbefore;
-    Boolean gendebug;
-    UInt32 objmoddate; // +0x52
-    char dropinname[32]; // +0x56
-    short fileID; // +0x76
-    Boolean recordbrowseinfo;
-    Boolean reserved;
-    OSType filetype; // +0x7A
-    OSType filecreator;
-    Boolean hasunitdata; // +0x82
-    Boolean mergeintooutput;
-    UInt32 unitdatadependencytag; // +0x84
-} PluginProjectFileInfo1;
-#pragma pack(pop)
-
-extern "C" {
-extern SInt32 func_00424690(CWPluginContext context);
-extern int func_00415730(CWPluginContext context, const void* pluginspec, OSSpec* spec);
-}
-
-// 0x416440: the shell's file info for a CWPLUGIN_API 2 plugin
-extern "C" void func_00416440(
-    CWPluginContext context, const ShellFileInfo* in, PluginFileInfo2* out
-) {
-    out->filedata = in->filedata;
-    out->filedatalength = in->filedatalength;
-    out->filedatatype = in->filedatatype;
-    out->fileID = in->fileID;
-    func_00415710(context, &in->filespec, reinterpret_cast<CWFileSpec*>(out->filespec));
-    out->alreadyincluded = in->alreadyincluded;
-    out->recordbrowseinfo = in->recordbrowseinfo;
-}
-
-// 0x4164A0: the shell's file info for a CWPLUGIN_API 1 plugin (a Mac file spec)
-extern "C" void func_004164A0(
-    CWPluginContext context, const ShellFileInfo* in, PluginFileInfo1* out
-) {
-    out->filedata = in->filedata;
-    out->filedatalength = in->filedatalength;
-    out->filedatatype = in->filedatatype;
-    out->fileID = in->fileID;
-    func_00415710(context, &in->filespec, reinterpret_cast<CWFileSpec*>(out->filespec));
-    out->alreadyincluded = in->alreadyincluded;
-    out->recordbrowseinfo = in->recordbrowseinfo;
-}
-
-extern "C" {
-extern void func_00415750(CWPluginContext context, OSTime time, void* filetime);
-}
-
-// 0x416500: the shell's project file info for a CWPLUGIN_API 2 plugin
-extern "C" void func_00416500(
-    CWPluginContext context, const CWProjectFileInfo* in, PluginProjectFileInfo2* out
-) {
-    func_00415710(context, &in->filespec, reinterpret_cast<CWFileSpec*>(out->filespec));
-    func_00415750(context, in->moddate, &out->moddate);
-    out->segment = in->segment;
-    out->hasobjectcode = in->hasobjectcode;
-    out->hasresources = in->hasresources;
-    out->isresourcefile = in->isresourcefile;
-    out->weakimport = in->weakimport;
-    out->initbefore = in->initbefore;
-    out->gendebug = in->gendebug;
-    func_00415750(context, in->objmoddate, &out->objmoddate);
-    OS_NameSpecToString(&in->dropinname, out->dropinname, 260);
-    out->fileID = in->fileID;
-    out->recordbrowseinfo = in->recordbrowseinfo;
-    out->filetype = in->filetype;
-    out->filecreator = in->filecreator;
-    out->hasunitdata = in->hasunitdata;
-    out->mergeintooutput = in->mergeintooutput;
-    out->unitdatadependencytag = in->unitdatadependencytag;
-}
-
-// 0x416630: the shell's project file info for a CWPLUGIN_API 1 plugin
-extern "C" void func_00416630(
-    CWPluginContext context, const CWProjectFileInfo* in, PluginProjectFileInfo1* out
-) {
-    func_00415710(context, &in->filespec, reinterpret_cast<CWFileSpec*>(out->filespec));
-    func_00415750(context, in->moddate, &out->moddate);
-    out->segment = in->segment;
-    out->hasobjectcode = in->hasobjectcode;
-    out->hasresources = in->hasresources;
-    out->isresourcefile = in->isresourcefile;
-    out->weakimport = in->weakimport;
-    out->initbefore = in->initbefore;
-    out->gendebug = in->gendebug;
-    func_00415750(context, in->objmoddate, &out->objmoddate);
-    OS_NameSpecToString(&in->dropinname, out->dropinname, 260);
-    out->fileID = in->fileID;
-    out->recordbrowseinfo = in->recordbrowseinfo;
-    out->filetype = in->filetype;
-    out->filecreator = in->filecreator;
-    out->hasunitdata = in->hasunitdata;
-    out->mergeintooutput = in->mergeintooutput;
-    out->unitdatadependencytag = in->unitdatadependencytag;
-}
-
 // 0x4159F0: the shell's project file info, converted for this plugin
 CW_CALLBACK CWGetFileInfo(
     CWPluginContext context,
@@ -338,6 +330,10 @@ CW_CALLBACK CWFindAndLoadFile(CWPluginContext context, const char* filename, CWF
     info.dependencyType = fileinfo->dependencyType;
     info.isdependentoffile = fileinfo->isdependentoffile;
     info.suppressload = fileinfo->suppressload;
+#if MWCC_ARM
+    // b137 reads it at the API 2 offset whatever the plugin API
+    info.unk21A = reinterpret_cast<PluginFileInfo2*>(fileinfo)->unk11A;
+#endif
     result = context->callbacks->cbFindAndLoadFile(
         context, filename, reinterpret_cast<CWFileInfo*>(&info)
     );
@@ -458,6 +454,60 @@ CW_CALLBACK CWGetFileText(
 }
 #endif
 
+#if MWCC_ARM
+// 0x41F180: a file's text mapped into memory by the shell (handled: it is text); API 15 on
+CW_CALLBACK CWPluginCallbackC0(
+    CWPluginContext context,
+    const CWFileSpec* filespec,
+    const char** text,
+    SInt32* textLength,
+    Boolean* handled,
+    CWMemHandle* handle
+) {
+    OSSpec spec;
+
+    if (context->apiVersion < 15) {
+        return cwErrRequestFailed;
+    }
+    if (!ValidateContext(context)) {
+        return cwErrInvalidParameter;
+    }
+    if (!filespec) {
+        return cwErrInvalidParameter;
+    }
+    if (!text) {
+        return cwErrInvalidParameter;
+    }
+    if (!textLength) {
+        return cwErrInvalidParameter;
+    }
+    if (!handled) {
+        return cwErrInvalidParameter;
+    }
+    if (!handle) {
+        return cwErrInvalidParameter;
+    }
+    func_00415730(context, filespec, &spec); // the shell's spec
+    return context->callbacks->cbGetFileTextExtended(
+        context, reinterpret_cast<const CWFileSpec*>(&spec), text, textLength, handled, handle
+    );
+}
+
+// 0x41F2B0: and released
+CW_CALLBACK CWPluginCallbackC4(CWPluginContext context, CWMemHandle handle) {
+    if (context->apiVersion < 15) {
+        return cwErrRequestFailed;
+    }
+    if (!ValidateContext(context)) {
+        return cwErrInvalidParameter;
+    }
+    if (!handle) {
+        return cwErrInvalidParameter;
+    }
+    return context->callbacks->cbReleaseFileTextExtended(context, handle);
+}
+#endif
+
 CW_CALLBACK CWReleaseFileText(CWPluginContext context, const char* text) {
     if (!ValidateContext(context)) {
         return cwErrInvalidParameter;
@@ -468,25 +518,6 @@ CW_CALLBACK CWReleaseFileText(CWPluginContext context, const char* text) {
     }
     return context->callbacks->cbReleaseFileText(context, text);
 }
-#if MWCCPSP
-
-#endif
-#if MWCCPSP
-typedef struct ShellMessageRef {
-    OSSpec sourcefile;
-    SInt32 linenumber;
-    short tokenoffset;
-    short tokenlength;
-    SInt32 selectionoffset;
-    SInt32 selectionlength;
-} ShellMessageRef;
-
-// 0x4163E0: converts a plugin message ref for the shell
-extern "C" void func_004163E0(
-    CWPluginContext context, ShellMessageRef* out, const PluginMessageRef2* in
-);
-#endif
-
 CW_CALLBACK CWReportMessage(
     CWPluginContext context,
     const CWMessageRef* msgRef,
@@ -557,9 +588,6 @@ CW_CALLBACK CWGetNamedPreferences(
 }
 
 #if MWCCPSP
-extern "C" int func_00415730(CWPluginContext context, const void* pluginspec, OSSpec* spec);
-extern "C" void func_00415770(CWPluginContext context, const void* filetime, OSTime* time);
-
 // 0x415F60: the shell takes its own spec and time (converted from the plugin's)
 CW_CALLBACK CWSetModDate(
     CWPluginContext context, const CWFileSpec* filespec, CWFileTime* moddate, Boolean isGenerated
@@ -596,9 +624,6 @@ CW_CALLBACK CWSetModDate(
 }
 #endif
 
-#if MWCCPSP
-extern "C" int func_00415730(CWPluginContext context, const void* pluginspec, OSSpec* spec);
-#endif
 CW_CALLBACK CWAddProjectEntry(
     CWPluginContext context,
     const CWFileSpec* fileSpec,
@@ -659,6 +684,18 @@ CW_CALLBACK CWAllocateMemory(
     return context->callbacks->cbAllocateMemory(context, size, isPermanent, ptr);
 }
 #endif
+#if MWCC_ARM
+// mwccarm b137 0x41F6E0
+CW_CALLBACK CWFreeMemory(CWPluginContext context, void* ptr, Boolean isPermanent) {
+    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
+        return cwErrInvalidParameter;
+    }
+    if (!ptr) {
+        return cwNoErr;
+    }
+    return context->callbacks->cbFreeMemory(context, ptr, isPermanent);
+}
+#endif
 
 CW_CALLBACK CWAllocMemHandle(
     CWPluginContext context, SInt32 size, Boolean useTempMemory, CWMemHandle* handle
@@ -678,6 +715,16 @@ CW_CALLBACK CWFreeMemHandle(CWPluginContext context, CWMemHandle handle) {
     }
     return context->callbacks->cbFreeMemHandle(context, handle);
 }
+
+#if MWCCPSP || MWCC_OLD_LATE
+// 0x416210
+CW_CALLBACK CWResizeMemHandle(CWPluginContext context, CWMemHandle handle, SInt32 newSize) {
+    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
+        return cwErrInvalidParameter;
+    }
+    return context->callbacks->cbResizeMemHandle(context, handle, newSize);
+}
+#endif
 
 CW_CALLBACK CWLockMemHandle(
     CWPluginContext context, CWMemHandle handle, Boolean moveHi, void** ptr
@@ -702,69 +749,6 @@ CW_CALLBACK CWDonePluginRequest(CWPluginContext, CWResult resultCode) {
     return resultCode;
 }
 
-#if MWCCPSP
-// 0x415890
-CW_CALLBACK CWSetPluginOSError(CWPluginContext context, SInt32 err) {
-    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
-        return cwErrInvalidParameter;
-    }
-    if (func_00424690(context) == 1) {
-        context->pluginOSError = (SInt16)err;
-    } else {
-        context->pluginOSError = err;
-    }
-    return cwNoErr;
-}
-
-// 0x416210
-CW_CALLBACK CWResizeMemHandle(CWPluginContext context, CWMemHandle handle, SInt32 newSize) {
-    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
-        return cwErrInvalidParameter;
-    }
-    return context->callbacks->cbResizeMemHandle(context, handle, newSize);
-}
-
-// 0x416390: a plugin tells which CWPLUGIN_API its file specs follow
-CW_CALLBACK CWSetPluginAPI(CWPluginContext context, SInt32 api) {
-    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
-        return cwErrInvalidParameter;
-    }
-#if MWCCPS2
-    shellContextType* sc = static_cast<shellContextType*>(context->shellContext);
-    if (api == 1) {
-        goto set;
-    }
-    if (api == 2) {
-        goto set;
-    }
-    return cwErrInvalidParameter;
-set:
-    sc->pluginAPI = api;
-    return cwNoErr;
-#else
-    if (api == 1 || api == 2) {
-        static_cast<shellContextType*>(context->shellContext)->pluginAPI = api;
-        return cwNoErr;
-    }
-    return cwErrInvalidParameter;
-#endif
-}
-
-// 0x4163E0
-extern "C" void func_004163E0(
-    CWPluginContext context, ShellMessageRef* out, const PluginMessageRef2* in
-) {
-    func_00415730(context, in->sourcefile, &out->sourcefile);
-    out->linenumber = in->linenumber;
-    out->tokenoffset = in->tokenoffset;
-    out->tokenlength = in->tokenlength;
-    out->selectionoffset = in->selectionoffset;
-    out->selectionlength = in->selectionlength;
-}
-#endif
-#if MWCCPSP
-
-#endif
 CW_CALLBACK CWCheckoutLicense(
     CWPluginContext context,
     const char* featureName,
@@ -787,4 +771,129 @@ CW_CALLBACK CWCheckinLicense(CWPluginContext context, SInt32 cookie) {
     }
     return context->callbacks->cbCheckinLicense(context, cookie);
 }
+
+#if MWCCPSP
+// 0x416390: a plugin tells which CWPLUGIN_API its file specs follow
+CW_CALLBACK CWSetPluginAPI(CWPluginContext context, SInt32 api) {
+    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
+        return cwErrInvalidParameter;
+    }
+#if MWCC_PS2_SHARED
+    shellContextType* sc = static_cast<shellContextType*>(context->shellContext);
+    if (api == 1) {
+        goto set;
+    }
+    if (api == 2) {
+        goto set;
+    }
+    return cwErrInvalidParameter;
+set:
+    sc->pluginAPI = api;
+    return cwNoErr;
+#else
+    if (api == 1 || api == 2) {
+        static_cast<shellContextType*>(context->shellContext)->pluginAPI = api;
+        return cwNoErr;
+    }
+    return cwErrInvalidParameter;
+#endif
+}
+
+#if MWCC_ARM
+// 0x41FA60: whether the shell runs under the IDE on this host
+CW_CALLBACK b137_func_0041FA60(CWPluginContext context, Boolean* value) {
+    if (!ValidateContext(context) && !ValidateInitTermContext(context)) {
+        return cwErrInvalidParameter;
+    }
+    if (!value) {
+        return cwErrInvalidParameter;
+    }
+    *value = context->ideLocal;
+    return cwNoErr;
+}
+#endif
+
+static void func_004163E0(
+    CWPluginContext context, ShellMessageRef* out, const PluginMessageRef2* in
+) {
+    func_00415730(context, reinterpret_cast<const CWFileSpec*>(in->sourcefile), &out->sourcefile);
+    out->linenumber = in->linenumber;
+    out->tokenoffset = in->tokenoffset;
+    out->tokenlength = in->tokenlength;
+    out->selectionoffset = in->selectionoffset;
+    out->selectionlength = in->selectionlength;
+}
+
+static void func_00416440(CWPluginContext context, const ShellFileInfo* in, PluginFileInfo2* out) {
+    out->filedata = in->filedata;
+    out->filedatalength = in->filedatalength;
+    out->filedatatype = in->filedatatype;
+    out->fileID = in->fileID;
+    func_00415710(context, &in->filespec, out->filespec);
+    out->alreadyincluded = in->alreadyincluded;
+    out->recordbrowseinfo = in->recordbrowseinfo;
+#if MWCC_ARM
+    out->unk11A = in->unk21A;
+#endif
+}
+
+static void func_004164A0(CWPluginContext context, const ShellFileInfo* in, PluginFileInfo1* out) {
+    out->filedata = in->filedata;
+    out->filedatalength = in->filedatalength;
+    out->filedatatype = in->filedatatype;
+    out->fileID = in->fileID;
+    func_00415710(context, &in->filespec, out->filespec);
+    out->alreadyincluded = in->alreadyincluded;
+    out->recordbrowseinfo = in->recordbrowseinfo;
+#if MWCC_ARM
+    out->unk5C = in->unk21A;
+#endif
+}
+
+static void func_00416500(
+    CWPluginContext context, const CWProjectFileInfo* in, PluginProjectFileInfo2* out
+) {
+    func_00415710(context, &in->filespec, out->filespec);
+    func_00415750(context, in->moddate, &out->moddate);
+    out->segment = in->segment;
+    out->hasobjectcode = in->hasobjectcode;
+    out->hasresources = in->hasresources;
+    out->isresourcefile = in->isresourcefile;
+    out->weakimport = in->weakimport;
+    out->initbefore = in->initbefore;
+    out->gendebug = in->gendebug;
+    func_00415750(context, in->objmoddate, &out->objmoddate);
+    OS_NameSpecToString(&in->dropinname, out->dropinname, 260);
+    out->fileID = in->fileID;
+    out->recordbrowseinfo = in->recordbrowseinfo;
+    out->filetype = in->filetype;
+    out->filecreator = in->filecreator;
+    out->hasunitdata = in->hasunitdata;
+    out->mergeintooutput = in->mergeintooutput;
+    out->unitdatadependencytag = in->unitdatadependencytag;
+}
+
+static void func_00416630(
+    CWPluginContext context, const CWProjectFileInfo* in, PluginProjectFileInfo1* out
+) {
+    func_00415710(context, &in->filespec, out->filespec);
+    func_00415750(context, in->moddate, &out->moddate);
+    out->segment = in->segment;
+    out->hasobjectcode = in->hasobjectcode;
+    out->hasresources = in->hasresources;
+    out->isresourcefile = in->isresourcefile;
+    out->weakimport = in->weakimport;
+    out->initbefore = in->initbefore;
+    out->gendebug = in->gendebug;
+    func_00415750(context, in->objmoddate, &out->objmoddate);
+    OS_NameSpecToString(&in->dropinname, out->dropinname, 260);
+    out->fileID = in->fileID;
+    out->recordbrowseinfo = in->recordbrowseinfo;
+    out->filetype = in->filetype;
+    out->filecreator = in->filecreator;
+    out->hasunitdata = in->hasunitdata;
+    out->mergeintooutput = in->mergeintooutput;
+    out->unitdatadependencytag = in->unitdatadependencytag;
+}
+#endif
 }

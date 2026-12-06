@@ -26,7 +26,7 @@
 #include "compiler/types.h"
 #if MWCCPSP
 #include "compiler/CMachine.h"
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #include "compiler/CScope.h"
 #include <string.h>
 #if !defined(EAT_UNK18)
@@ -41,7 +41,7 @@
 #include <string.h>
 
 #endif
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 // b210 keeps the scalarization helpers out of line
 #define IROVARS_NOINLINE __declspec(noinline)
 #else
@@ -49,7 +49,7 @@
 #endif
 #endif
 
-#if !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD
 #pragma pack(push, 2)
 #endif
 typedef struct IndirectRecordMatch {
@@ -68,13 +68,13 @@ typedef struct IndirectRecord {
     Type* type;
     struct IndirectRecord* next;
     IndirectRecordMatch* matches;
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     // b210: natural alignment, 0x28 bytes (0x596E00 allocates 0x28)
 #else
     IROLinear* replacement;
 #endif
 } IndirectRecord;
-#if !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD
 #pragma pack(pop)
 #endif
 
@@ -102,7 +102,7 @@ Boolean IRO_IsModifyOp[MAXEXPR];
 Boolean IRO_IsAssignOp[MAXEXPR];
 #endif
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 static void CheckAddress(IROLinear* nd, Boolean* resultFlag);
 static Boolean CheckAddressConsistency(IROLinear* nd, VarRecord* var, SInt32 addend, Type* type);
 static void DisableEntries(IndirectRecord* irec);
@@ -288,7 +288,7 @@ void IRO_InitializeIRO_IsModifyOpArray(void) {
     IRO_IsModifyOp[EDEFINE] = FALSE;
     IRO_IsModifyOp[EREUSE] = FALSE;
     IRO_IsModifyOp[EASSBLK] = FALSE;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     IRO_IsModifyOp[EVECTOR128CONST] = FALSE;
 #endif
     IRO_IsModifyOp[ECONDASS] = TRUE;
@@ -469,7 +469,7 @@ void IRO_InitializeIRO_IsAssignOpArray(void) {
     IRO_IsAssignOp[EDEFINE] = FALSE;
     IRO_IsAssignOp[EREUSE] = FALSE;
     IRO_IsAssignOp[EASSBLK] = FALSE;
-#if !MWCC_CORE || MWCC_CORE > MWCC_CORE_B52
+#if !MWCC_OLD
     IRO_IsAssignOp[EVECTOR128CONST] = FALSE;
 #endif
     IRO_IsAssignOp[ECONDASS] = TRUE;
@@ -517,7 +517,7 @@ VarRecord* IRO_FindVar(Object* object, Boolean create, Boolean allowRegister) {
         object->varptr = var;
     }
 
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (var) {
         IRO_CheckVar(IRO_VarCheckList, var);
     }
@@ -526,7 +526,7 @@ VarRecord* IRO_FindVar(Object* object, Boolean create, Boolean allowRegister) {
     if (var && (IRO_CheckVar(IRO_VarCheckList, var), !allowRegister)) {
 #endif
         var->noregister = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (IRO_IsLocalObject(object) &&
             object->u.var.info &&
             object->u.var.info->noregister == 0) {
@@ -577,13 +577,13 @@ VarRecord* IRO_FindVar(Object* object, Boolean create, Boolean allowRegister) {
 
     if (var && !allowRegister) {
         var->noregister = TRUE;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         // 2.3.3 (0x4B8C55..0x4B8C6F): the local's VarInfo is marked
         // noregister for good (ResetVars, 0x4B8C80, clears only the
         // VarRecord), so a local whose address IRO ever saw stays in memory
         if (object->datatype == DLOCAL && object->u.var.info) {
             object->u.var.info->noregister = 1;
-#elif MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#elif MWCC_OLD
         if (object->datatype == DLOCAL && (vi = object->u.var.info) && vi->noregister == 0) {
             vi->noregister = 2;
 #else
@@ -604,7 +604,7 @@ void ResetVars(void) {
 
     for (var = IRO_FirstVar; var; var = var->next) {
         var->noregister = FALSE;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         continue;
 #endif
         if (var->object && var->object->datatype == DLOCAL && var->object->u.var.info) {
@@ -702,7 +702,7 @@ static inline void FindVarEH(Object* object, Boolean lookupOnly, Boolean allowRe
     }
     if (var && !allowRegister) {
         var->noregister = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (IRO_IsLocalObject(object) &&
             object->u.var.info &&
             object->u.var.info->noregister == 0) {
@@ -826,7 +826,7 @@ static inline VarRecord* FindVar(Object* object, Boolean allowRegister) {
 
     if (var && !allowRegister) {
         var->noregister = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         if (IRO_IsLocalObject(object) &&
             object->u.var.info &&
             object->u.var.info->noregister == 0) {
@@ -841,18 +841,23 @@ static inline VarRecord* FindVar(Object* object, Boolean allowRegister) {
     return var;
 }
 
+//! @matching_workaround locals for the node and the test give the original's registers
 void IRO_FindAllVars(void) {
     IROLinear* linear;
     Object* obj;
+    ENode* node;
+    Boolean isVar;
 
+    linear = IRO_FirstLinear;
     IRO_NumVars = 0;
     IRO_FirstVar = IRO_LastVar = NULL;
 
-    for (linear = IRO_FirstLinear; linear; linear = linear->next) {
-        if (IS_LINEAR_ENODE(linear, EOBJREF)) {
-            obj = linear->u.node->data.objref;
-            if (obj->datatype == DLOCAL || obj->datatype == DDATA || obj->datatype == DABSOLUTE) {
-                FindVar(obj, (linear->flags & IROLF_Ind) != 0);
+    for (; linear; linear = linear->next) {
+        if (linear->type == IROLinearOperand && ENODE_IS((node = linear->u.node), EOBJREF)) {
+            obj = node->data.objref;
+            isVar = obj->datatype == DLOCAL || Inline_IsObjectData(obj);
+            if (isVar) {
+                FindVar(obj, (linear->flags & IROLF_NotAddr) != 0);
             } else {
                 obj->varptr = NULL;
             }
@@ -890,7 +895,7 @@ void IRO_FindAllVars(void) {
         if (IS_LINEAR_ENODE(linear, EOBJREF)) {
             obj = linear->u.node->data.objref;
             if (Inline_IsObjectData(obj) || obj->datatype == DLOCAL) {
-                IRO_FindVar(obj, TRUE, (linear->flags & IROLF_Ind) != 0);
+                IRO_FindVar(obj, TRUE, (linear->flags & IROLF_NotAddr) != 0);
             } else {
                 obj->varptr = NULL;
             }
@@ -956,14 +961,14 @@ void IRO_UpdateVars(void) {
         if (linear->type == IROLinearOperand && linear->u.node->type == EOBJREF) {
             obj = linear->u.node->data.objref;
             if (obj->datatype == DLOCAL || obj->datatype == DDATA || obj->datatype == DABSOLUTE) {
-                notaddr = (linear->flags & IROLF_Ind) || !(linear->flags & IROLF_Reffed);
+                notaddr = (linear->flags & IROLF_NotAddr) || !(linear->flags & IROLF_Reffed);
                 var = obj->varptr;
                 if (var) {
                     IRO_CheckVar(IRO_VarCheckList, var);
                 }
                 if (var && !notaddr) {
                     var->noregister = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (IRO_IsLocalObject(obj) &&
                         obj->u.var.info &&
                         obj->u.var.info->noregister == 0) {
@@ -990,7 +995,7 @@ void IRO_UpdateVars(void) {
                 }
                 if (var && !notaddr) {
                     var->noregister = TRUE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (IRO_IsLocalObject(obj) &&
                         obj->u.var.info &&
                         obj->u.var.info->noregister == 0) {
@@ -1140,7 +1145,7 @@ VarRecord* IRO_FindAssigned(IROLinear* linear) {
     }
 
 // 2.3.3's IRO_FindAssigned (0x4B90B0): a bitfield store assigns no variable
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
     if (IS_LINEAR_MONADIC(linear, EBITFIELD)) {
         IRO_IsBitField = TRUE;
         linear = linear->u.monadic;
@@ -1174,6 +1179,8 @@ VarRecord* IRO_FindAssigned(IROLinear* linear) {
 #if !MWCCPSP
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -1 // b119 asserts
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT -1 // b87 asserts
 static void GetKillsByIndirectAssignment(IROLinear* linear) {
     IROListNode* resultList;
     IROListNode* scan;
@@ -1194,7 +1201,7 @@ static void GetKillsByIndirectAssignment(IROLinear* linear) {
         linear->type == IROLinearOp1Arg &&
         linear->nodetype == EINDIRECT &&
         (inner = linear->u.monadic) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         COPTS_T.opt_pointer_analysis &&
 #else
         copts.opt_pointer_analysis &&
@@ -1262,10 +1269,12 @@ static void GetKillsByIndirectAssignment(IROLinear* linear) {
         Bv_Or(IRO_FuncKills, IRO_VarKills);
     }
 }
+#undef CError_B87_SHIFT
+#define CError_B87_SHIFT 0
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 
-#if MWCCPSP && !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST)
 #line 1151 "IroDependsKills.c"
 #endif
 static void GetKillsByFunctionCall(IROLinear* linear) {
@@ -1283,7 +1292,7 @@ static void GetKillsByFunctionCall(IROLinear* linear) {
     result = FALSE;
 
     if ((inner = linear->u.funccall.callee) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         COPTS_T.opt_pointer_analysis &&
 #else
         copts.opt_pointer_analysis &&
@@ -1383,7 +1392,7 @@ static void GetKillsByFunctionCall(IROLinear* linear) {
         Bv_Or(IRO_FuncKills, IRO_VarKills);
     }
 }
-#if MWCCPSP && !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST)
 #line 1265 "IroVars.c"
 #endif
 
@@ -1455,12 +1464,16 @@ extern void func_0054FC80(ExceptionAction* action, void (*func)(Object*, void*),
 extern VarRecord* func_0057B6C0(void);
 extern Boolean func_0057B770(void);
 extern Boolean func_0057B7A0(Object* obj);
+#if MWCC_ARM
+extern Boolean BackEnd_ErrnoKnown(void); // BackEndMacros.c
+extern VarRecord* BackEnd_FindErrnoVar(void);
+#endif
 extern void* CABI_GetSizeTType(void);
 
 // 0x569B40: what nd may change: the buffer argument of __clear(void*,
 // size_t), only the errno variable for a library function that sets nothing
 // else, else the variables a store of its size (or any write) may reach
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #define MWCCPS2_B52_ON 1
 #endif
 void func_00569B40(BitVector* bv, IROLinear* nd) {
@@ -1472,7 +1485,8 @@ void func_00569B40(BitVector* bv, IROLinear* nd) {
     SInt32 size;
     BitVector** table;
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if !MWCCPS2 || PS2_SINCE(120) // b95 (0x571430) and b119 (0x57B230) have no __clear case
+#if MWCC_OLD_LATE
     if (!MWCCPS2_B52_ON &&
         nd->type == IROLinearFunccall &&
         (callee = nd->u.funccall.callee)->type == IROLinearOperand &&
@@ -1520,7 +1534,30 @@ void func_00569B40(BitVector* bv, IROLinear* nd) {
         Bv_SetBit(var->index, bv);
         return;
     }
-#if MWCC_CORE == MWCC_CORE_B52
+#endif
+#if MWCC_ARM
+    // b137: a call of a function whose type declares its effects (opt_obeyfunceffects) changes
+    // nothing, or only errno
+    if (nd->type == IROLinearFunccall &&
+        copts.opt_obeyfunceffects &&
+        ((nd->u.funccall.functype->unk1C & 3) == 3 || (nd->u.funccall.functype->unk1C & 1))) {
+        Bv_Clear(bv);
+        if (!(nd->u.funccall.functype->unk1C & 4)) {
+            return;
+        }
+        if (BackEnd_ErrnoKnown()) {
+            if ((var = BackEnd_FindErrnoVar())) {
+                Bv_SetBit(var->index, bv);
+            }
+            return;
+        }
+        IRO_Dump(
+            "IRO_SetFuncKills: node %d is treated worst-case since 'errno' is not known\n",
+            nd->index
+        );
+    }
+#else
+#if MWCC_OLD_LATE
     if (nd->type == IROLinearFunccall &&
         (callee = nd->u.funccall.callee)->type == IROLinearOperand &&
         callee->u.node->type == EOBJREF &&
@@ -1539,6 +1576,7 @@ void func_00569B40(BitVector* bv, IROLinear* nd) {
         }
         return;
     }
+#endif
     if (nd->type == IROLinearOp1Arg && nd->nodetype == EINDIRECT && (nd->flags & IROLF_Assigned)) {
         size = nd->rtype->size;
         if (size > 0x400) {
@@ -1547,7 +1585,7 @@ void func_00569B40(BitVector* bv, IROLinear* nd) {
         table = IRO_SizeKills;
     } else {
         size = 0;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
         table = IRO_SizeKills;
 #else
         table = &IRO_KillWritable;
@@ -1561,8 +1599,8 @@ void func_00569B40(BitVector* bv, IROLinear* nd) {
     }
 }
 
-#if MWCCPS2
-#if MWCCPS2 && MWCCPSP_NATIVE // (here, before a #line, so no assert line moves)
+#if MWCC_PS2_SHARED
+#if MWCC_PS2_SHARED && MWCCPSP_NATIVE // (here, before a #line, so no assert line moves)
 // b210 keeps one record list (0x6204EC/0x6204E8) for these and
 // IroScalarization301.c's records (func_0057FD30 fills it through
 // func_005810B0 here); the hybrid binds both names to it, natively the
@@ -1573,11 +1611,18 @@ extern IndirectRecord* data_00608C90;
 #define IRO_LastIndirectRecord data_00608C90
 #endif
 #line 1410 "IroDependsKills.c" // b210 names this part in its asserts
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroDependsKills.c"
+#endif
 #endif
 // 0x56A880: an object of an exception action
-#if MWCCPSP && !MWCCPS2
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD_LATE
 #line 1391 "IroDependsKills.c"
 #endif
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT -1 // b119 asserts (b95 too)
 static void KillExceptionObject(Object* obj, void* arg) {
     VarRecord* var;
     int index;
@@ -1588,22 +1633,15 @@ static void KillExceptionObject(Object* obj, void* arg) {
     CError_ASSERT(774, index != 0);
     Bv_SetBit(index, IRO_VarKills);
 }
-#if MWCCPSP && !MWCCPS2
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT 0
+#if PSP_BEFORE(PSP_SHARED_FIRST) || MWCC_OLD_LATE
 #line 1404 "IroVars.c"
 #endif
 
-static inline Boolean ListHasObject(IROListNode* scan) {
-    IROLinear* nd;
-
-    for (nd = scan->list.head; nd != scan->list.tail->next; nd = nd->next) {
-        if (nd->type == IROLinearOperand && nd->u.node->type == EOBJREF) {
-            return TRUE;
-        }
-    }
-    return FALSE;
-}
-
 // 0x56A900
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT -1 // b119 asserts (b95 too)
 static void GetKillsByIndirectAssignment(IROLinear* linear) {
     IROListNode* resultList;
     IROListNode* scan;
@@ -1612,13 +1650,14 @@ static void GetKillsByIndirectAssignment(IROLinear* linear) {
     IROLinear* inner;
     IROLinear* ptr;
     Boolean result;
+    Boolean foundLinear;
     Object* obj;
     VarRecord* var;
     int index;
 
     inner = linear->u.monadic;
     result = FALSE;
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     if (inner &&
         inner->type == IROLinearOp1Arg &&
         inner->nodetype == EINDIRECT &&
@@ -1639,7 +1678,18 @@ static void GetKillsByIndirectAssignment(IROLinear* linear) {
         PointerAnalysis_LookupLinearNodePointerExpr(FunctionName, ptr, &resultList);
         if (resultList) {
             for (scan = resultList; scan; scan = scan->nextList) {
-                if (!scan->list.head || !scan->list.tail || !ListHasObject(scan)) {
+                if (!scan->list.head || !scan->list.tail) {
+                    result = TRUE;
+                    break;
+                }
+                foundLinear = FALSE;
+                for (nd = scan->list.head; nd != scan->list.tail->next; nd = nd->next) {
+                    if (nd->type == IROLinearOperand && nd->u.node->type == EOBJREF) {
+                        foundLinear = TRUE;
+                        break;
+                    }
+                }
+                if (!foundLinear) {
                     result = TRUE;
                     break;
                 }
@@ -1675,6 +1725,8 @@ static void GetKillsByIndirectAssignment(IROLinear* linear) {
         Bv_Or(data_00624DA8, IRO_VarKills);
     }
 }
+#undef CError_B119_SHIFT
+#define CError_B119_SHIFT 0
 
 // 0x56A520
 #undef CError_B119_SHIFT
@@ -1781,8 +1833,18 @@ static void GetKillsByFunctionCall(IROLinear* linear) {
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT 0
 
-#if MWCCPS2
+static inline Boolean IsOrdinaryCall(IROLinear* linear) {
+    return linear->type == IROLinearFunccall &&
+        !(linear->u.funccall.functype->flags & FUNC_INTRINSIC);
+}
+
+#if MWCC_PS2_SHARED
 #line 1595 "IroVars.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroVars.c"
+#endif
 #endif
 // 0x56A300
 void IRO_GetKills(IROLinear* linear) {
@@ -1806,10 +1868,35 @@ void IRO_GetKills(IROLinear* linear) {
             }
             break;
         case IROLinearFunccall:
-            if (!(linear->u.funccall.functype->flags & FUNC_INTRINSIC) ||
-                copts.opt_intrinsicfunctioncallscanhavesideeffects) {
+#if MWCC_ARM
+            // b137: a function whose type declares its effects kills nothing, or only errno
+            if (IsOrdinaryCall(linear) || copts.opt_intrinsicfunctioncallscanhavesideeffects) {
+                TypeFunc* tfunc = linear->u.funccall.functype;
+
+                if (copts.opt_obeyfunceffects && ((tfunc->unk1C & 3) == 3 || (tfunc->unk1C & 1))) {
+                    if (tfunc->unk1C & 4) {
+                        if (BackEnd_ErrnoKnown()) {
+                            if ((var = BackEnd_FindErrnoVar())) {
+                                Bv_SetBit(var->index, IRO_VarKills);
+                            }
+                        } else {
+                            IRO_Dump(
+                                "IRO_SetFuncKills: node %d is treated worst-case since 'errno' is not "
+                                "known\n",
+                                linear->index
+                            );
+                            GetKillsByFunctionCall(linear);
+                        }
+                    }
+                } else {
+                    GetKillsByFunctionCall(linear);
+                }
+            }
+#else
+            if (IsOrdinaryCall(linear) || copts.opt_intrinsicfunctioncallscanhavesideeffects) {
                 GetKillsByFunctionCall(linear);
             }
+#endif
             break;
         case IROLinearAsm:
             if (IRO_GetAsmEffectsHook && linear->u.asm_stmt) {
@@ -1880,7 +1967,14 @@ void IRO_CheckInit(void) {
         for (nd = fnode->first; nd; nd = nd->next) {
             if (nd->type == IROLinearOperand && nd->u.node->type == EOBJREF) {
                 if (!(nd->flags & IROLF_Ind)) {
+#if MWCC_ARM
+                    // b137 (0x54C500): a reference under an EINFO node is not a definition
+                    if (!(nd->flags & IROLF_InInfo) &&
+                        (var = IRO_FindVar(nd->u.node->data.objref, FALSE, FALSE))) {
+#else
                     if ((var = IRO_FindVar(nd->u.node->data.objref, FALSE, FALSE))) {
+#endif
+#line 1723 // the older compilers' assert lines
                         Bv_SetBit(var->index, fnode->gen);
                     }
                 } else if (!(nd->flags & IROLF_Assigned) || (nd->flags & IROLF_Used)) {
@@ -1950,7 +2044,7 @@ void IRO_CheckInit(void) {
         for (nd = IRO_FirstLinear; nd; nd = nd->next) {
             if (nd->type == IROLinearBeginCatch && nd->stmt) {
                 for (act = nd->stmt->dobjstack; act; act = act->prev) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                     if (act->type == EAT_CATCHBLOCK &&
                         act->data.catch_block.catch_object &&
 #else
@@ -1972,7 +2066,11 @@ void IRO_CheckInit(void) {
                 if (!IsTempName(olist->object->name) && !is_volatile_object(olist->object)) {
                     if (!IS_TYPE_CLASS(olist->object->type) ||
                         !CClass_IsEmpty(TYPE_CLASS(olist->object->type))) {
+#if MWCC_ARM // b137: a VarInfo holds a source position, not a token
+                        CError_SetErrorToken(TSTREAM_POS_TOKEN(&vi->deftoken));
+#else
                         CError_SetErrorToken(&vi->deftoken);
+#endif
                         CError_Warning(
                             ERR_VARIABLE_NOT_INITIALIZED_BEFORE_BEING_USED,
                             olist->object->name->name
@@ -2156,6 +2254,11 @@ static void RewriteIndDec(void) {
 // b210 keeps this in IroScalarization.c (asserts at 197/203) and renews the
 // linear flags afterwards
 #line 1881 "IroScalarization.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroScalarization.c"
+#endif
 #undef CError_PS2_SHIFT
 #define CError_PS2_SHIFT (197 - 1525)
 #endif
@@ -2191,8 +2294,8 @@ void IRO_RewriteBitFieldTemps(void) {
 #endif
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
-#if MWCC_CORE != MWCC_CORE_B52
+#if MWCC_OLD
+#if !MWCC_OLD_LATE
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-1)
 #endif
@@ -2201,6 +2304,11 @@ void IRO_RewriteBitFieldTemps(void) {
 #if MWCCPS2 || !MWCCPSP // 3.0.1 (PSP): src/psp/optimizer/IroScalarization301.c
 #if MWCCPS2
 #line 1 "IroScalarization.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroScalarization.c"
+#endif
 extern void func_0054FC80(
     ExceptionAction* action, void (*func)(Object*, void*), void* arg
 ); // IroUtil.c
@@ -2337,6 +2445,11 @@ IROVARS_NOINLINE static Boolean FunctionCallMightUseOrKillAnyAddressedVar(IROLin
     return result;
 }
 #line 2037 "IroVars.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroVars.c"
+#endif
 #else
 IROVARS_NOINLINE static Boolean FunctionCallMightUseOrKillAnyAddressedVar(IROLinear* funccall) {
     IROListNode* nextList;
@@ -2458,6 +2571,11 @@ IROVARS_NOINLINE static Boolean FunctionCallMightUseOrKillAnyAddressedVar(IROLin
 #if MWCCPS2
 // b210 compiles the scalarization pass as IroScalarization.c (its asserts name it)
 #line 1 "IroScalarization.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroScalarization.c"
+#endif
 #endif
 IROVARS_NOINLINE static Boolean IndirectMightUseOrKillAnyAddressedVar(IROLinear* indirect) {
 #if MWCCPS2
@@ -2547,6 +2665,11 @@ IROVARS_NOINLINE static Boolean IndirectMightUseOrKillAnyAddressedVar(IROLinear*
 }
 #if MWCCPS2
 #line 2247 "IroVars.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroVars.c"
+#endif
 #endif
 
 #if MWCCPS2
@@ -2568,6 +2691,11 @@ void IRO_ScalarizeClassDataMembers(void) {
 }
 
 #line 1 "IroScalarization.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroScalarization.c"
+#endif
 // b210 0x5961C0 (b219 0x5804A0): asm statements report their operands
 // through IRO_GetAsmEffectsHook; the replacement linears get unqualified
 // types and the variable keeps the replacement address
@@ -2713,6 +2841,11 @@ void IRO_ScalarizeClassDataMembers301(void) {
     IRO_CheckForUserBreak();
 }
 #line 2414 "IroVars.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroVars.c"
+#endif
 #else
 void IRO_ScalarizeClassDataMembers(void) {
     IROLinear* nd;
@@ -2859,6 +2992,11 @@ void IRO_ScalarizeClassDataMembers(void) {
 
 #if MWCCPS2
 #line 1 "IroScalarization.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroScalarization.c"
+#endif
 extern void func_00551310(IROAddrRecord301* rec, void (*dealloc)(void*)); // IroUtil.c
 
 // b210 0x596B60 (b219 0x580E40): a sum's addends go through an address
@@ -2927,6 +3065,11 @@ IROVARS_NOINLINE static void CheckAddress(IROLinear* nd, Boolean* resultFlag) {
     }
 }
 #line 2625 "IroVars.c"
+//! @matching_workaround CW 8.3 keeps __FILE__ across #line
+#if PS2_BEFORE(103)
+#undef CError_FILE
+#define CError_FILE "IroVars.c"
+#endif
 #else
 IROVARS_NOINLINE static int CheckAddress(IROLinear* nd, Boolean* resultFlag) {
     IROLinear* inner;
@@ -2990,7 +3133,7 @@ IROVARS_NOINLINE static int CheckAddress(IROLinear* nd, Boolean* resultFlag) {
 }
 #endif
 
-#if MWCCPS2
+#if MWCC_PS2
 // b210 0x596E00 (b219 0x5810B0): CheckAddressConsistency with the bit range
 // worked out by its caller
 __declspec(noinline) static Boolean CheckAddressBits(
@@ -3305,7 +3448,7 @@ static void DisableEntries(IndirectRecord* irec) {
     }
 }
 
-#if MWCCPS2
+#if MWCC_PS2
 static Boolean ObjectIsArg(Object* obj) {
     ObjectList* scan;
 
@@ -3346,7 +3489,7 @@ static void CountRefToObject(Object* object, int depth) {
 
 #undef CError_B119_SHIFT
 #define CError_B119_SHIFT -3 // b119 asserts
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (-515)
 #endif
@@ -3360,12 +3503,12 @@ void IRO_CountARef(IROLinear* node, int depth) {
         if ((node->flags & IROLF_Used) && (node->flags & IROLF_Assigned)) {
             CountRefToObject(object, depth);
         }
-        if (!(node->flags & IROLF_Immind) && !object->u.var.info->noregister) {
+        if (!(node->flags & IROLF_ImmindOrInfo) && !object->u.var.info->noregister) {
             object->u.var.info->noregister = 2;
         }
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef CError_B52_SHIFT
 #define CError_B52_SHIFT (0)
 #endif
@@ -3415,7 +3558,7 @@ void IRO_CountUsage(void) {
                     IRO_CountARef(node, fnode->loopdepth);
                 } else if (IS_LINEAR_MONADIC(node, EINDIRECT)) {
                     IRO_CountDoubleInd(node->u.monadic, fnode->loopdepth);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 } else if (node->type == IROLinearAsm &&
                            IRO_GetAsmEffectsHook &&
                            node->u.asm_stmt) {
@@ -3456,15 +3599,29 @@ extern SInt32 IRO_MaxKillSize;
 extern BitVector* IRO_SizeKills[0x401];
 extern BitVector* IRO_KillAll;
 extern BitVector* IRO_KillWritable;
+#if MWCC_ARM
+// defined here for the native build (3.0.1 defines them in a unit we do not have yet)
+BitVector* data_00624DA8;
+SInt32 IRO_MaxKillSize;
+BitVector* IRO_SizeKills[0x401];
+BitVector* IRO_KillAll;
+BitVector* IRO_KillWritable;
+#endif
 
 static Boolean MayBeWritten(Object* obj) {
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
     // b52 (0x51EF30) has no read-only test: a const object is killed too
     return TRUE;
 #endif
+#if PS2_BEFORE(95)
+    // b87 (0x570FD0): only a destructor makes a read-only class object writable
+    return !CParser_IsReadOnly(obj->type, obj->qual) ||
+        (IS_TYPE_CLASS(obj->type) && CClass_Destructor(TYPE_CLASS(obj->type)));
+#else
     return !CParser_IsReadOnly(obj->type, obj->qual) ||
         (IS_TYPE_CLASS(obj->type) &&
          (CClass_Constructor(TYPE_CLASS(obj->type)) || CClass_Destructor(TYPE_CLASS(obj->type))));
+#endif
 }
 
 static void NeedVector(BitVector** bv) {
@@ -3511,7 +3668,7 @@ void IRO_ComputeKillSets(void) {
             if (MayBeWritten(obj)) {
                 NeedVector(&IRO_KillWritable);
                 Bv_SetBit(var->index, IRO_KillWritable);
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                 // b52 (0x51F155): the size table it reads (0x5A2810) has every
                 // addressed or global variable; the global/static subset goes
                 // to a second table (0x5A180C) nothing here reads
@@ -3524,7 +3681,7 @@ void IRO_ComputeKillSets(void) {
                         obj->sclass != TK_STATIC;
 #endif
                     if (!isGlobal &&
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
                         (!(obj->datatype == DDATA || obj->datatype == DABSOLUTE) ||
                          obj->sclass != TK_STATIC ||
                          0 /* 3.0.1 u.data.islocalstatic: b52 has none (as b69; unverified) */)) {
@@ -3576,7 +3733,7 @@ static Boolean FunctionCallMightUseOrKillAnyAddressedVar(IROLinear* funccall) {
     result = FALSE;
 
     funcnd = funccall->u.funccall.callee;
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (funcnd && COPTS_T.opt_pointer_analysis && funcnd->pointsToFunction && FunctionName) {
 #else
     if (funcnd && copts.opt_pointer_analysis && funcnd->pointsToFunction && FunctionName) {
@@ -3678,7 +3835,7 @@ static Boolean FunctionCallMightUseOrKillAnyAddressedVar(IROLinear* funccall) {
 
     return result;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -3699,7 +3856,7 @@ static Boolean IndirectMightUseOrKillAnyAddressedVar(IROLinear* indirect) {
         indirect->type == IROLinearOp1Arg &&
         indirect->nodetype == EINDIRECT &&
         (indirect = indirect->u.monadic) &&
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
         COPTS_T.opt_pointer_analysis &&
 #else
         copts.opt_pointer_analysis &&
@@ -3753,11 +3910,11 @@ static Boolean IndirectMightUseOrKillAnyAddressedVar(IROLinear* indirect) {
     return result;
 }
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-1)
 #endif
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
 // 2.3.3's IRO_ScalarizeClassDataMembers (0x4B95A0): CheckAddress over the
 // EINDIRECTs, then one temporary per enabled record; no RewriteIndDec, no
 // call or asm safety scan, no bitfields, and each match is duplicated once
@@ -3852,7 +4009,7 @@ void IRO_ScalarizeClassDataMembers(void) {
     IRO_CheckForUserBreak();
 }
 #endif
-#if MWCC_CORE != MWCC_CORE_B233
+#if !OLD_IS(OLD_233)
 void IRO_ScalarizeClassDataMembers(void) {
     IROLinear* nd;
     Object* obj;
@@ -3991,12 +4148,12 @@ void IRO_ScalarizeClassDataMembers(void) {
     IRO_CheckForUserBreak();
 }
 #endif
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
 
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT (-1)
 #endif
@@ -4008,7 +4165,7 @@ static int CheckAddress(IROLinear* nd, Boolean* resultFlag) {
     SInt32 hi;
 
     inner = nd->u.monadic;
-#if MWCC_CORE != MWCC_CORE_B233 // 2.3.3's CheckAddress (0x4B9800) does not look through EBITFIELD
+#if !OLD_IS(OLD_233) // 2.3.3's CheckAddress (0x4B9800) does not look through EBITFIELD
     if (inner->type == IROLinearOp1Arg && inner->nodetype == EBITFIELD) {
         inner = inner->u.monadic;
     }
@@ -4062,7 +4219,7 @@ static int CheckAddress(IROLinear* nd, Boolean* resultFlag) {
 
     return FALSE;
 }
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52
+#if MWCC_OLD
 #undef CError_B69_SHIFT
 #define CError_B69_SHIFT 0
 #endif
@@ -4087,7 +4244,7 @@ static int CheckAddressConsistency(IROLinear* nd, VarRecord* var, SInt32 addend,
         end_bit = start_bit + 8 * type->size - 1;
     }
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     if (var->noregister && !COPTS_T.opt_pointer_analysis) {
 #else
     if (var->noregister && !copts.opt_pointer_analysis) {
@@ -4282,7 +4439,7 @@ IROLinear* IRO_FindAssignedObjRef(IROLinear* linear, Boolean* isBitfield) {
 }
 
 // 0x5587B0: the variable an assignment stores to
-#if MWCCPS2
+#if MWCC_PS2_SHARED
 VarRecord* IRO_FindAssigned301(IROLinear* linear, Boolean* isBitfield) {
     IROLinear* dst;
     IROLinear* ref;
@@ -4327,7 +4484,7 @@ VarRecord* IRO_FindAssigned301(IROLinear* linear, Boolean* isBitfield) {
         }
         ref = IRO_FindAssignedObjRef(dst, isBitfield);
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (ref == NULL) {
         return NULL;
     }

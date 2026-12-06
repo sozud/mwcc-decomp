@@ -95,7 +95,7 @@ static void GetToolVersionInfo(void) {
     if (VerQueryValueA(
             info, "\\StringFileInfo\\040904B0\\LegalCopyright", (LPVOID*)&value, &length
         )) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         copy = toolVersionInfo.copyright = xmalloc(NULL, strlen(value) + 3); // b210 (0x40DC30)
 #else
         copy = toolVersionInfo.copyright = xmalloc(NULL, strlen(value) + 2);
@@ -150,16 +150,16 @@ static const char* Plugin_GetDisplayName(Plugin* pl) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
-const char* Plugin_GetDropInName(Plugin* pl) {
+const char* Plugin_GetDropInName(const Plugin* pl) {
     const char* name;
 #if MWCCPSP
     OS_ASSERT(262, pl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(258, pl);
 #else
     OS_ASSERT(263, pl);
@@ -176,12 +176,12 @@ const char* Plugin_GetDropInName(Plugin* pl) {
         return "(no name found)";
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -191,7 +191,7 @@ const VersionInfo* Plugin_GetVersionInfo(Plugin* pl) {
 #if MWCCPSP
     OS_ASSERT(275, pl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(271, pl);
 #else
     OS_ASSERT(276, pl);
@@ -208,7 +208,7 @@ const VersionInfo* Plugin_GetVersionInfo(Plugin* pl) {
         return &fakeversion;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -216,7 +216,11 @@ const VersionInfo* Plugin_GetVersionInfo(Plugin* pl) {
 char* Plugin_GetVersionInfoASCII(Plugin* pl) {
     const VersionInfo* vi;
     char* buffer;
+#if MWCCPSP
+    char vernum[20];
+#else
     char vernum[16];
+#endif
     char* bptr;
 
     if (!pl && useToolVersion) {
@@ -245,15 +249,19 @@ char* Plugin_GetVersionInfoASCII(Plugin* pl) {
     }
 }
 
-DropInFlags* Plugin_GetDropInFlags(Plugin* pl) {
+#if MWCC_ARM
+#undef OS_ARM_SHIFT
+#define OS_ARM_SHIFT 66
+#endif
+DropInFlags* Plugin_GetDropInFlags(const Plugin* pl) {
     static DropInFlags retdf;
     const DropInFlags* df;
     SInt32 dfsize;
 
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
     OS_ASSERT(328, pl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(324, pl);
 #else
     OS_ASSERT(329, pl);
@@ -273,7 +281,7 @@ DropInFlags* Plugin_GetDropInFlags(Plugin* pl) {
     }
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -283,7 +291,7 @@ OSType Plugin_GetPluginType(Plugin* pl) {
 #if MWCCPSP
     OS_ASSERT(344, pl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(340, pl);
 #else
     OS_ASSERT(345, pl);
@@ -297,12 +305,12 @@ OSType Plugin_GetPluginType(Plugin* pl) {
         return 'NONE';
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -314,7 +322,7 @@ const CWTargetList* Plugin_CL_GetTargetList(Plugin* pl) {
     OS_ASSERT(357, pl);
     OS_ASSERT(358, pl->cl_cb != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(353, pl);
     OS_ASSERT(354, pl->cl_cb != NULL);
 #else
@@ -333,12 +341,12 @@ const CWTargetList* Plugin_CL_GetTargetList(Plugin* pl) {
         return &faketl;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -349,7 +357,7 @@ const CWPanelList* Plugin_GetPanelList(Plugin* pl) {
 #if MWCCPSP
     OS_ASSERT(380, pl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(376, pl);
 #else
     OS_ASSERT(381, pl);
@@ -366,12 +374,12 @@ const CWPanelList* Plugin_GetPanelList(Plugin* pl) {
         return &fakepnl;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -383,7 +391,7 @@ const CWExtMapList* Plugin_CL_GetExtMapList(Plugin* pl) {
     OS_ASSERT(400, pl);
     OS_ASSERT(401, pl->cl_cb != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(396, pl);
     OS_ASSERT(397, pl->cl_cb != NULL);
 #else
@@ -402,12 +410,12 @@ const CWExtMapList* Plugin_CL_GetExtMapList(Plugin* pl) {
         return &fakeel;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -417,7 +425,7 @@ const OSFileTypeMappingList* Plugin_GetFileTypeMappingList(Plugin* pl) {
 #if MWCCPSP
     OS_ASSERT(421, pl);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(417, pl);
 #else
     OS_ASSERT(422, pl);
@@ -434,12 +442,12 @@ const OSFileTypeMappingList* Plugin_GetFileTypeMappingList(Plugin* pl) {
         return NULL;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -451,7 +459,7 @@ const CWObjectFlags* Plugin_CL_GetObjectFlags(Plugin* pl) {
     OS_ASSERT(433, pl);
     OS_ASSERT(434, pl->cl_cb != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(429, pl);
     OS_ASSERT(430, pl->cl_cb != NULL);
 #else
@@ -472,7 +480,7 @@ const CWObjectFlags* Plugin_CL_GetObjectFlags(Plugin* pl) {
         return &fake;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -552,7 +560,7 @@ Boolean Plugin_MatchesType(Plugin* pl, OSType type, OSType lang, Boolean exact) 
     return FALSE;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -562,7 +570,7 @@ Boolean Plugin_Pr_MatchesPlugin(Plugin* pl, CLPluginInfo* pluginfo, OSType cpu, 
 #if MWCCPSP
     OS_ASSERT(565, pl->pr_cb != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(561, pl->pr_cb != NULL);
 #else
     OS_ASSERT(566, pl->pr_cb != NULL);
@@ -580,12 +588,12 @@ Boolean Plugin_Pr_MatchesPlugin(Plugin* pl, CLPluginInfo* pluginfo, OSType cpu, 
         return FALSE;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (-1)
 #endif
@@ -595,7 +603,7 @@ Boolean Plugin_Pr_MatchesPanels(Plugin* pl, int numPanels, const char** panelNam
 #if MWCCPSP
     OS_ASSERT(577, pl->pr_cb != NULL);
 #else
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(573, pl->pr_cb != NULL);
 #else
     OS_ASSERT(578, pl->pr_cb != NULL);
@@ -613,7 +621,7 @@ Boolean Plugin_Pr_MatchesPanels(Plugin* pl, int numPanels, const char** panelNam
         return FALSE;
     }
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -649,7 +657,7 @@ Boolean Plugin_CL_WriteObjectFile(
 ) {
     OSSpec outoss;
 
-#if MWCC_CORE == MWCC_CORE_B233
+#if OLD_IS(OLD_233)
     OS_ASSERT(585, pl->cl_cb != NULL);
     OS_ASSERT(586, data != NULL && srcfss != NULL && outfss != NULL);
 #else
@@ -709,7 +717,7 @@ static Boolean SupportedPlugin(Plugin* pl, const char** reason) {
         *reason = "GetDropInFlags callback not found";
         return FALSE;
     }
-#if MWCCPS2
+#if MWCC_PS2_SHARED
     if (pl->cb->GetDropInFlags(&df, &dfsize) != cwNoErr) {
 #else
     if (pl->cb->GetDropInFlags(&df, &dfsize)) {
@@ -771,7 +779,7 @@ static Boolean SupportedPlugin(Plugin* pl, const char** reason) {
             (cof->flags & 0x3FFFFFFF) ||
             (cof->flags & 0xC0000000) == 0xC0000000) {
 #else
-#if MWCC_CORE && MWCC_CORE <= MWCC_CORE_B52 && MWCC_CORE != MWCC_CORE_B011126
+#if MWCC_OLD && !OLD_IS(OLD_011126)
         // (011126 0x409A70: the old test, any flag but the top one is invalid)
         if (cof->version < 2 ||
             cof->flags & 0x3FFFFFFF ||
@@ -811,6 +819,79 @@ static Boolean VerifyPanels(Plugin* pl) {
     return !failed;
 }
 
+#if MWCC_ARM
+// b137: a plugin can come from a DLL (--plugin-path, --plugin-dir); the record keeps the module
+// and where the plugin came from
+extern int __stdcall OS_FreeLibrary(void* library);
+
+Plugin* Plugin_New(
+    const BasePluginCallbacks* cb,
+    const CompilerLinkerPluginCallbacks* cl_cb,
+    const ParserPluginCallbacks* pr_cb,
+    const OSSpec* spec,
+    void* library
+) {
+    Plugin* p;
+
+    p = xmalloc(NULL, sizeof(Plugin));
+    if (!p) {
+        return NULL;
+    }
+    if (!cb) {
+        return NULL;
+    }
+
+    p->cb = xmalloc(NULL, sizeof(BasePluginCallbacks));
+    if (!p->cb) {
+        return NULL;
+    }
+    *p->cb = *cb;
+
+    if (cl_cb) {
+        p->cl_cb = xmalloc(NULL, sizeof(CompilerLinkerPluginCallbacks));
+        if (!p->cl_cb) {
+            return NULL;
+        }
+        *p->cl_cb = *cl_cb;
+    } else {
+        p->cl_cb = NULL;
+    }
+
+    if (pr_cb) {
+        p->pr_cb = xmalloc(NULL, sizeof(ParserPluginCallbacks));
+        if (!p->pr_cb) {
+            return NULL;
+        }
+        *p->pr_cb = *pr_cb;
+    } else {
+        p->pr_cb = NULL;
+    }
+
+    if (spec) {
+        p->spec = *spec;
+    } else {
+        p->spec = clState.programSpec;
+    }
+    p->library = library;
+    p->context = NULL;
+    p->cached_ascii_version = NULL;
+    p->next = NULL;
+    return p;
+}
+
+void Plugin_Free(Plugin* pl) {
+    if (pl) {
+        xfree(pl->cb);
+        xfree(pl->cl_cb);
+        xfree(pl->pr_cb);
+        xfree(pl->cached_ascii_version);
+        if (pl->library) {
+            OS_FreeLibrary(pl->library);
+        }
+        xfree(pl);
+    }
+}
+#else
 Plugin* Plugin_New(
     const BasePluginCallbacks* cb,
     const CompilerLinkerPluginCallbacks* cl_cb,
@@ -871,6 +952,8 @@ void Plugin_Free(Plugin* pl) {
         xfree(pl);
     }
 }
+
+#endif
 
 Boolean Plugin_VerifyPanels(Plugin* pl) {
     if (!VerifyPanels(pl)) {
@@ -1143,7 +1226,7 @@ Plugin* Plugins_CL_MatchTarget(Plugin* list, OSType cpu, OSType os, OSType type,
     scan = list ? list : pluginlist;
     pick = NULL;
     while (scan) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         if (scan->cl_cb != NULL) {
 #else
         if (scan->cl_cb) {
@@ -1263,6 +1346,31 @@ Plugin* Plugins_GetPostLinker(Plugin* list, OSType cpu, OSType os) {
     return pick;
 }
 
+#if MWCCPSP
+Plugin* Plugins_GetDisassembler(Plugin* list, OSType cpu, OSType os) {
+    Plugin* scan;
+    Plugin* pick;
+
+    scan = list ? list : pluginlist;
+    pick = NULL;
+    while (scan) {
+        if (Plugin_MatchesType(scan, CWDROPINLINKERTYPE, Lang_Any, TRUE)) {
+            if (!(Plugin_GetDropInFlags(scan)->dropinflags & cantDisassemble)) {
+                if (Plugin_CL_MatchesTarget(scan, cpu, os, FALSE)) {
+                    pick = scan;
+                    if (Plugin_CL_MatchesTarget(scan, cpu, os, TRUE)) {
+                        break;
+                    }
+                }
+            }
+        }
+        scan = scan->next;
+    }
+
+    return pick;
+}
+#endif
+
 Plugin* Plugins_GetParserForPlugin(
     Plugin* list,
     OSType style,
@@ -1328,7 +1436,7 @@ Plugin* Plugins_GetParserForPlugin(
     return pick;
 }
 
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT (22)
 #endif
@@ -1360,10 +1468,8 @@ int Plugins_GetPluginList(Plugin* list, int* numPlugins, CLPluginInfo** pluginIn
         OS_ASSERT(1295, df != NULL);
         OS_ASSERT(1296, vi != NULL);
 #else
-#if MWCC_CORE && \
-    MWCC_CORE <= MWCC_CORE_B52 && \
-    MWCC_CORE != MWCC_CORE_B011126 // 011126: the older lines
-#if MWCC_CORE == MWCC_CORE_B233
+#if MWCC_OLD && !OLD_IS(OLD_011126) // 011126: the older lines
+#if OLD_IS(OLD_233)
         OS_ASSERT(1265, df != NULL);
         OS_ASSERT(1266, vi != NULL);
 #else
@@ -1386,7 +1492,7 @@ int Plugins_GetPluginList(Plugin* list, int* numPlugins, CLPluginInfo** pluginIn
 
     return TRUE;
 }
-#if MWCC_CORE == MWCC_CORE_B52
+#if MWCC_OLD_LATE
 #undef OS_B52_SHIFT
 #define OS_B52_SHIFT 0
 #endif
@@ -1449,7 +1555,7 @@ int Plugin_AddFileTypeMappings(Plugin* pl, OSFileTypeMappings** mlist) {
     if (!ftml) {
         return TRUE;
     } else {
-#if MWCCPSP
+#if MWCCPSP || MWCC_OLD_LATE
         OS_AddFileTypeMappingList(NULL, ftml); // 0x40FC10
 #else
         AddFileTypeMappingList(NULL, ftml);
@@ -1466,7 +1572,7 @@ int Plugins_AddFileTypeMappingsForTarget(
     }
 
     while (list) {
-#if MWCCPS2
+#if MWCC_PS2_SHARED
         if (list->cl_cb == NULL || Plugin_CL_MatchesTarget(list, cpu, os, FALSE)) {
 #else
         if (!list->cl_cb || Plugin_CL_MatchesTarget(list, cpu, os, FALSE)) {
